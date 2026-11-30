@@ -1,6 +1,15 @@
 # Estado do projeto — Raion CRM
 
-## Ponto de retomada (30/11/2026, tarde)
+## Ponto de retomada (30/11/2026, noite)
+
+- **Produção:** `main` em `7c21f9d` (#448). Item 11 dos testes do Evandro concluído:
+  - #448: a estimativa passa a cobrir rural, comercial e industrial em baixa tensão (grupo A fica fora). Residencial vai para B1, rural para B2 rural geral (cooperativa de eletrificação rural, irrigação e desconto noturno ficam fora) e comercial, industrial e "outro" para B3. Sem tipo de cliente, estima como residencial, com a ressalva `tipo_cliente_presumido` (a pendência `enquadramento_ausente` saiu). Tarifas B2 e B3 da ANEEL para as 89 distribuidoras com B1, geradas por `scripts/aneel/gerar-tarifas-b2-b3.mjs` (vigências e valores iguais aos da B1 em todas). `negocios.icms` opcional (vazio = o da empresa), com o campo "ICMS da conta (%)" em Conta de luz e local; entra na estimativa pela conta, no cálculo do kit e na vigência do cálculo. Autoconsumo padrão de 30% para todas as classes. Migration `20261228100000_classes_b2_b3_icms_negocio.sql` aplicada em 30/11 antes do merge (tag `migracao-pr448-93bffb3`; dry-run 46475456032, aplicação 46475694555), autorizada e aprovada pelo Evandro no `producao-banco`.
+- **Testes da #448:** lint, typecheck, suíte inteira e os e2e 07, 10 a 13, 15, 42 e 43 (novo) passaram localmente. `rls.test.ts › auditoria` falha também na `main` com a mesma stack local (anterior à #448, a investigar).
+- **Pendência:** CEEE-D e DMED não têm tarifa oficial em nenhuma classe (a vigência de 22/11 saiu na ANEEL depois da carga da B1); carregar só com OK do Evandro.
+- **Próximo:** aguardando comando. Com prévia em canvas antes: cartão com entrada (ex.: R$ 5 mil + 10x) e tipo de sistema (string, híbrido, bateria, BESS). Seguem os pendentes da retomada anterior.
+- **Ambiente:** worktree `C:\dev\crm-classes` removido; a stack local `evandro---crm` está de pé e já tem a migration da #448.
+
+## Ponto de retomada anterior (30/11/2026, tarde)
 
 - **Produção:** `main` em `aefac9f` (#446). Testes do Evandro de 30/11/2026, itens 1 a 10, concluídos em três PRs mescladas em 30/11, nesta ordem:
   - #444 (sem migration), correções do novo negócio, do kit e das condições: o telefone ou e-mail repetido vira uma frase só; saiu o aviso "Compatibilidade técnica não verificada" (a engenharia é das empresas) e a caixa "Detalhes técnicos" do kit; a distribuidora tem lista própria (`campo-sugestoes.tsx`, só as que começam com o digitado, no tema do site); o kit cabe na largura (container queries); a fatura já anexada não é pedida de novo; máscara de moeda (`campo-moeda.tsx`: 24000 → 24.000,00); as condições de pagamento ficam na sessão ao trocar de aba (`use-rascunho-sessao.ts`).
