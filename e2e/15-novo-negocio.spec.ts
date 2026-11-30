@@ -47,7 +47,7 @@ test.describe("Novo negócio — computador", () => {
 
     // Sem ligação: a prévia não fecha a conta e o envio para no passo 2 com a mensagem.
     await expect(page.getByRole("region", { name: "Resultado" }).getByText("Escolha a ligação (mono, bi ou trifásica).")).toBeVisible();
-    await page.getByRole("textbox", { name: "Valor do negócio" }).fill("3000000");
+    await page.getByRole("textbox", { name: "Valor do negócio" }).fill("30000");
     await page.getByRole("button", { name: "Criar negócio" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Escolha a ligação: ela muda o cálculo." })).toBeVisible();
 
