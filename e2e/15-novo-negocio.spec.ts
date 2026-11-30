@@ -22,11 +22,20 @@ test.describe("Novo negócio — computador", () => {
     await entrarComo(page, base.usuarios.vendedor, base.senha);
     await preencherNovoNegocio(page, "Cliente Horizonte (fictício)", "45900000020", "1.200");
     await escolher(page, "Tipo de cliente", "Residencial");
-    // A lista de distribuidoras só ganha opções depois do primeiro caractere (clicar não abre todas de uma vez).
-    const opcoesDistribuidora = page.locator("#distribuidoras-conhecidas option");
+    // Lista própria (no tema do site): fechada até o primeiro caractere; mostra só as que começam com o digitado.
+    const campoDistribuidora = page.getByRole("combobox", { name: "Distribuidora" });
+    const opcoesDistribuidora = page.getByRole("listbox", { name: "Distribuidora" }).getByRole("option");
+    await campoDistribuidora.click();
     await expect(opcoesDistribuidora).toHaveCount(0);
-    await page.getByRole("combobox", { name: "Distribuidora" }).fill("Copel");
-    expect(await opcoesDistribuidora.count()).toBeGreaterThan(0);
+    await campoDistribuidora.fill("C");
+    await expect(opcoesDistribuidora.first()).toBeVisible();
+    const comC = await opcoesDistribuidora.allInnerTexts();
+    expect(comC.length).toBeGreaterThan(0);
+    expect(comC.every((o) => /^c/i.test(o))).toBe(true);
+    await campoDistribuidora.fill("Cop");
+    await opcoesDistribuidora.filter({ hasText: /^Copel$/ }).click();
+    await expect(campoDistribuidora).toHaveValue("Copel");
+    await expect(opcoesDistribuidora).toHaveCount(0);
 
     // 1.200 kWh + folga de 15% → 19 módulos (1.413,6 kWh/mês) = 100%. Quatro a menos: 15 × 620 W × 120 = 1.116 kWh = 93%.
     await expect(autonomia(page)).toHaveText("100%");
@@ -38,7 +47,7 @@ test.describe("Novo negócio — computador", () => {
 
     // Sem ligação: a prévia não fecha a conta e o envio para no passo 2 com a mensagem.
     await expect(page.getByRole("region", { name: "Resultado" }).getByText("Escolha a ligação (mono, bi ou trifásica).")).toBeVisible();
-    await page.getByRole("textbox", { name: "Valor do negócio" }).fill("3000000");
+    await page.getByRole("textbox", { name: "Valor do negócio" }).fill("30000");
     await page.getByRole("button", { name: "Criar negócio" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Escolha a ligação: ela muda o cálculo." })).toBeVisible();
 

@@ -267,29 +267,28 @@ export function FormularioEletroposto({
                 required
               />
             </div>
-            {duplicados.map((d) => (
-              <div key={d.contatoId} className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                {d.visivel ? (
-                  <>
-                    Já existe o contato <strong>{d.nome}</strong> com esse telefone.{" "}
-                    <button
-                      type="button"
-                      className="font-medium underline"
-                      onClick={() => {
-                        setContato({ id: d.contatoId, nome: d.nome, telefone: null, email: null });
-                        setModo("existente");
-                      }}
-                    >
-                      Usar este contato
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    Esse telefone já é de um cliente{d.responsavel ? <> de <strong>{d.responsavel}</strong></> : null}. Fale com o seu gestor antes de seguir.
-                  </>
-                )}
+            {duplicados
+              .filter((d) => d.visivel)
+              .map((d) => (
+                <div key={d.contatoId} className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                  Já existe o contato <strong>{d.nome}</strong> com esse telefone.{" "}
+                  <button
+                    type="button"
+                    className="font-medium underline"
+                    onClick={() => {
+                      setContato({ id: d.contatoId, nome: d.nome, telefone: null, email: null });
+                      setModo("existente");
+                    }}
+                  >
+                    Usar este contato
+                  </button>
+                </div>
+              ))}
+            {duplicados.some((d) => !d.visivel) ? (
+              <div className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                Esse telefone já existe. Fale com o seu gestor antes de seguir.
               </div>
-            ))}
+            ) : null}
           </>
         )}
         {enderecoExistente ? (

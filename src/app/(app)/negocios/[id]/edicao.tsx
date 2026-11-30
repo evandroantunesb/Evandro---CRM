@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { CampoArquivo } from "@/components/campo-arquivo";
+import { CampoMoeda } from "@/components/campo-moeda";
 import { Botao, Campo, Mensagem, Selecao } from "@/components/ui";
 import { registrarAnexo } from "@/lib/acoes/anexos";
 import { editarNegocio } from "@/lib/acoes/negocios";
@@ -31,6 +32,7 @@ export function EdicaoNegocio({
   podeEditarValor = true,
   eletroposto = false,
   precoSugerido = null,
+  faturaAnexada = null,
 }: {
   secao: "comercial" | "tecnico";
   /** Empresa do negócio (pasta da fatura no Storage). */
@@ -69,12 +71,16 @@ export function EdicaoNegocio({
   eletroposto?: boolean;
   /** Preço sugerido pela tabela de preços (Compras P4b/P4c), se o negócio tem. */
   precoSugerido?: number | null;
+  /** Nome da fatura do gerador já anexada (a mais recente), ou nulo. */
+  faturaAnexada?: string | null;
 }) {
   const router = useRouter();
   const [resultado, setResultado] = useState<ResultadoAcao>(null);
   const [pendente, iniciar] = useTransition();
   // Sem o reset automático, o arquivo escolhido ficaria no campo: limpa só ele depois que a fatura chega.
   const [versaoArquivo, setVersaoArquivo] = useState(0);
+  // Com fatura já anexada, o campo só aparece se o vendedor quiser trocar.
+  const [trocarFatura, setTrocarFatura] = useState(false);
 
   /**
    * Salva sem limpar o formulário (nada do que foi digitado se perde se o servidor recusar).
@@ -102,6 +108,7 @@ export function EdicaoNegocio({
         return setResultado({ ok: false, mensagem: `Dados salvos, mas a fatura não foi anexada (${falha}). Salve de novo para tentar outra vez.` });
       }
       setVersaoArquivo((v) => v + 1);
+      setTrocarFatura(false);
       setResultado({ ok: true, mensagem: "Salvo." });
     });
   }
@@ -131,14 +138,13 @@ export function EdicaoNegocio({
             ))}
           </Selecao>
           <div className="flex flex-col gap-1">
-            <Campo
+            <CampoMoeda
               rotulo="Valor (R$)"
               name="valor"
-              inputMode="decimal"
               required={!eletroposto}
               readOnly={!podeEditarValor}
               placeholder={eletroposto ? "Vazio até o cliente escolher o modelo" : undefined}
-              defaultValue={negocio.valor != null ? String(negocio.valor).replace(".", ",") : ""}
+              valorInicial={negocio.valor != null ? String(negocio.valor).replace(".", ",") : ""}
             />
             {precoSugerido != null && (
               <p className="text-xs text-texto-2">
@@ -174,12 +180,11 @@ export function EdicaoNegocio({
         </>
       ) : (
         <>
-          <Campo
+          <CampoMoeda
             rotulo="Valor da conta de energia (R$)"
             name="valor_conta_energia"
-            inputMode="decimal"
             placeholder="ex.: 450,00"
-            defaultValue={negocio.valorContaEnergia != null ? String(negocio.valorContaEnergia).replace(".", ",") : ""}
+            valorInicial={negocio.valorContaEnergia != null ? String(negocio.valorContaEnergia).replace(".", ",") : ""}
           />
           <Campo
             rotulo="Consumo médio (12 meses, kWh)"
@@ -209,12 +214,11 @@ export function EdicaoNegocio({
             </p>
           </div>
           <div className="flex flex-col gap-1">
-            <Campo
+            <CampoMoeda
               rotulo="Iluminação pública (R$/mês)"
               name="iluminacao_publica_mensal"
-              inputMode="decimal"
               placeholder="20,00"
-              defaultValue={negocio.iluminacaoPublica.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              valorInicial={negocio.iluminacaoPublica.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             />
             <p className="text-xs text-texto-2">
               Começa com R$ 20,00 de média. Ajuste pelo valor da fatura do cliente; vazio ou zero se ele não paga. Entra igual
@@ -247,7 +251,18 @@ export function EdicaoNegocio({
             <p className="text-xs text-texto-2">Vazio, o contrato usa o endereço do cliente. Preencha só quando a usina for em outro lugar.</p>
           </div>
           <div className="md:col-span-2">
-            <CampoArquivo key={versaoArquivo} rotulo="Fatura de energia (opcional)" name="anexo_fatura_energia" accept="image/*,.pdf" />
+            {faturaAnexada && !trocarFatura ? (
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                <span className="text-texto-2">
+                  Fatura de energia anexada: <span className="break-all text-texto">{faturaAnexada}</span> (em Arquivos).
+                </span>
+                <button type="button" className="font-medium text-dourado-texto underline" onClick={() => setTrocarFatura(true)}>
+                  Anexar outra
+                </button>
+              </p>
+            ) : (
+              <CampoArquivo key={versaoArquivo} rotulo="Fatura de energia (opcional)" name="anexo_fatura_energia" accept="image/*,.pdf" />
+            )}
           </div>
         </>
       )}

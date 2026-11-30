@@ -221,18 +221,8 @@ test.describe("estados do cálculo", () => {
     await page.getByLabel("Consumo médio (kWh/mês)").fill("710");
     await expect(porId(page, "estimativa-incompleta")).toBeVisible();
 
-    // Detalhes técnicos: recolhido, só leitura, sem percentual nem campo editável.
-    const det = porId(page, "detalhes-tecnicos");
-    await expect(det).toHaveCount(1);
-    expect(await estaAberto(det)).toBe(false);
-    await det.locator("summary").click();
-    expect(await estaAberto(det)).toBe(true);
-    await expect(det).toContainText("Só leitura");
-    await expect(det.getByRole("textbox")).toHaveCount(0);
-    await expect(det.getByRole("spinbutton")).toHaveCount(0);
-    await expect(det.getByRole("combobox")).toHaveCount(0);
-    await expect(det.getByText("Percentual do Fio B")).toHaveCount(0);
-    expect(await det.innerText()).not.toMatch(/\d\s*%/);
+    // A caixa "Detalhes técnicos" saiu em 30/11/2026: o Fio B continua automático, sem nada para mostrar ou digitar.
+    await expect(porId(page, "detalhes-tecnicos")).toHaveCount(0);
   });
 
   test("(b) sem consumo nem qualificação: pendências do vendedor (nenhuma da empresa); salvar grava o kit e a conta, sem cálculo", async ({ page }) => {

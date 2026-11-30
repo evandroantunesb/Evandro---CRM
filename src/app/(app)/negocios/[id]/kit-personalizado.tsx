@@ -1,5 +1,6 @@
 "use client";
 
+import { CampoMoeda } from "@/components/campo-moeda";
 import { useActionState, useMemo, useState } from "react";
 import { EditorComponentesKit, type LinhaComponente } from "@/components/kit-componentes";
 import { useEnvioSemReset } from "@/components/envio-sem-reset";
@@ -17,7 +18,7 @@ import {
   type MotivoDesatualizacao,
 } from "@/lib/calculo-vigencia";
 import type { Pendencia } from "@/lib/estimativa-financeira";
-import { formatarDataIso, formatarMoeda, formatarNumeroBr, hojeEmSaoPaulo, lerNumeroBr } from "@/lib/formatacao";
+import { formatarMoeda, formatarNumeroBr, hojeEmSaoPaulo, lerNumeroBr } from "@/lib/formatacao";
 import { estadoSalvoDoKit } from "@/lib/kit-formulario";
 import { analisarLinhas, resumoProblemasKit } from "@/lib/kit-linhas";
 import { MENSAGEM_REMOCAO_COM_CALCULO } from "@/lib/negocio-dados";
@@ -26,7 +27,6 @@ import {
   resolverTarifa,
   tarifaOficialRsKwh,
   textoRessalva,
-  textoVigencia,
   type BaseTributaria,
   type ContextoEstimativa,
   type TarifaGd,
@@ -132,10 +132,6 @@ function textoEconomia(economiaMensal: number | null) {
   return economiaMensal > 0 ? `${formatarMoeda(economiaMensal)}/mês` : TEXTO_SEM_ECONOMIA;
 }
 
-function percentual(v: number) {
-  return `${(v * 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
-}
-
 const ROTULO_NAO_VERIFICAVEL: Record<EntradaNaoVerificavel, string> = {
   tarifa: "tarifa",
   tipo_ligacao: "tipo de ligação",
@@ -179,78 +175,6 @@ function separarPendencias(pendencias: Pendencia[]) {
 function juntar(itens: string[]) {
   if (itens.length <= 1) return itens.join("");
   return `${itens.slice(0, -1).join(", ")} e ${itens[itens.length - 1]}`;
-}
-
-/** Dados que o detalhe técnico mostra (Fio B automático, nunca digitado). */
-type DadosTecnicos = {
-  distribuidora: string;
-  ato?: string | null;
-  vigenciaInicio: string;
-  vigenciaFim: string;
-  fioBRsMwh: number;
-  percentualLegal: number;
-  dataReferencia: string;
-  disponibilidadeKwh: number;
-  tipoLigacao: TipoLigacao;
-  tarifaKwh: number;
-  tarifaOrigem: string | null;
-  tarifaBaseTributaria: BaseTributaria | null;
-  kwhCompensado?: number | null;
-  kwhNaoCompensado?: number | null;
-  custoFioB?: number | null;
-};
-
-function dadosTecnicosDaPrevia(previa: ResultadoCalculo, tipoLigacao: TipoLigacao, tarifaKwh: number): DadosTecnicos | null {
-  if (previa.estado !== "completa") return null;
-  const r = previa.retrato;
-  return {
-    distribuidora: r.distribuidora,
-    ato: r.ato,
-    vigenciaInicio: r.vigenciaInicio,
-    vigenciaFim: r.vigenciaFim,
-    fioBRsMwh: r.fioBRsMwh,
-    percentualLegal: r.percentualLegalFioB,
-    dataReferencia: r.dataReferencia,
-    disponibilidadeKwh: r.disponibilidadeKwh,
-    tipoLigacao,
-    tarifaKwh,
-    tarifaOrigem: r.tarifaOrigem,
-    tarifaBaseTributaria: r.tarifaBaseTributaria,
-    kwhCompensado: previa.kwhCompensado,
-    kwhNaoCompensado: previa.kwhNaoCompensado,
-    custoFioB: previa.custoFioB,
-  };
-}
-
-function dadosTecnicosDoSalvo(c: CalculoSalvo): DadosTecnicos | null {
-  if (
-    c.estadoFinanceiro !== "completo" ||
-    c.distribuidora == null ||
-    c.vigenciaInicio == null ||
-    c.vigenciaFim == null ||
-    c.fioBRsMwh == null ||
-    c.percentualLegalFioB == null ||
-    c.dataReferencia == null ||
-    c.disponibilidadeKwh == null
-  ) {
-    return null;
-  }
-  return {
-    distribuidora: c.distribuidora,
-    vigenciaInicio: c.vigenciaInicio,
-    vigenciaFim: c.vigenciaFim,
-    fioBRsMwh: c.fioBRsMwh,
-    percentualLegal: c.percentualLegalFioB,
-    dataReferencia: c.dataReferencia,
-    disponibilidadeKwh: c.disponibilidadeKwh,
-    tipoLigacao: c.tipoLigacao,
-    tarifaKwh: c.tarifaKwh,
-    tarifaOrigem: c.tarifaOrigem ?? null,
-    tarifaBaseTributaria: c.tarifaBaseTributaria ?? null,
-    kwhCompensado: c.kwhCompensado,
-    kwhNaoCompensado: c.kwhNaoCompensado,
-    custoFioB: c.custoFioB,
-  };
 }
 
 /** Premissas PRESUMIDAS (não informadas pelo vendedor): sempre visíveis, fora do bloco recolhido. */
@@ -439,49 +363,6 @@ function MensagemKitSalvo({
         " O cálculo anterior foi mantido só como histórico: foi feito por uma fórmula antiga, que não foi validada, e não vale como resultado atual."}
       {!tecnicoSalvo && calculoAnterior === "incompleto" && " O resultado técnico anterior foi mantido, mas não vale como resultado atual."}
     </p>
-  );
-}
-
-/** Fio B é calculado pelo motor, não digitado: aqui só leitura e recolhido. */
-function DetalhesTecnicos({ dados }: { dados: DadosTecnicos | null }) {
-  return (
-    <details data-testid="detalhes-tecnicos" className="rounded-md border border-zinc-200 px-3 py-2 text-sm">
-      <summary className="cursor-pointer font-medium text-zinc-700">Detalhes técnicos</summary>
-      {dados ? (
-        <ul className="mt-2 list-disc pl-5 text-xs text-zinc-600">
-          <li>
-            Tarifa (T): R$ {formatarNumeroBr(dados.tarifaKwh)}/kWh,{" "}
-            {dados.tarifaBaseTributaria ? ROTULO_BASE[dados.tarifaBaseTributaria] : "base não declarada"} —{" "}
-            {dados.tarifaOrigem === "oficial_aneel" ? "tarifa oficial ANEEL (TE + TUSD)" : "informada pelo vendedor"}.
-          </li>
-          <li>
-            Fio B (TUSD_FioB, sem tributos): R$ {formatarNumeroBr(Math.round(dados.fioBRsMwh * 10000) / 10000)}/MWh — {dados.distribuidora}
-            {dados.ato ? `, ${dados.ato}` : ""}, vigência {textoVigencia(dados.vigenciaInicio, dados.vigenciaFim)}.
-          </li>
-          <li>
-            Percentual legal (Lei 14.300, art. 27) em {dados.dataReferencia.slice(0, 4)}: {percentual(dados.percentualLegal)} — energia
-            compensada a R$ {formatarNumeroBr(Math.round(((dados.percentualLegal * dados.fioBRsMwh) / 1000) * 100000) / 100000)}/kWh.
-          </li>
-          <li>
-            Custo de disponibilidade (REN 1.000, art. 291): {numeroBr(dados.disponibilidadeKwh)} kWh ({ROTULO_TIPO_LIGACAO[dados.tipoLigacao]}).
-          </li>
-          {dados.kwhCompensado != null && (
-            <li>
-              Energia compensada: {numeroBr(dados.kwhCompensado)} kWh
-              {dados.custoFioB != null ? ` (custo de ${formatarMoeda(dados.custoFioB)})` : ""}; injetada e não compensada no mês:{" "}
-              {numeroBr(dados.kwhNaoCompensado ?? 0)} kWh.
-            </li>
-          )}
-          <li>Data de referência: {formatarDataIso(dados.dataReferencia)}.</li>
-        </ul>
-      ) : (
-        <p className="mt-2 text-zinc-600">
-          O Fio B é calculado automaticamente a partir da tarifa oficial da distribuidora vigente na data do cálculo e do percentual
-          legal do ano. Aparece aqui quando a estimativa estiver completa.
-        </p>
-      )}
-      <p className="mt-2 text-xs text-zinc-500">Só leitura: o vendedor informa consumo, tarifa (com a base tributária), kit e preço.</p>
-    </details>
   );
 }
 
@@ -761,7 +642,6 @@ export function KitPersonalizado({
   );
 
   if (calculo && !editando) {
-    const tecnicosSalvos = dadosTecnicosDoSalvo(calculo);
     // Método v2 com a projeção gravada: números, payback e 25 anos. Completo de antes do v2: aviso para recalcular.
     const resultadoV2: ResultadoV2Salvo | null =
       calculo.metodo === METODO_GD2_PISO_V2 && calculo.v2 && calculo.contaSemSolar != null && calculo.contaComSolar != null && calculo.economiaMensal != null
@@ -1001,7 +881,6 @@ export function KitPersonalizado({
           </ul>
         )}
         {calculo.observacoes && <p className="text-sm text-zinc-600">{calculo.observacoes}</p>}
-        <DetalhesTecnicos dados={calculoDesatualizado ? null : tecnicosSalvos} />
         <p className="text-xs text-zinc-400">
           Estimativa do modo comercial (sem simulação de engenharia) — confirme com o time técnico antes de fechar.
         </p>
@@ -1090,13 +969,12 @@ export function KitPersonalizado({
           O kit é salvo mesmo sem o consumo em kWh. Só o valor da conta em R$ não é usado como consumo.
         </p>
       )}
-      <Campo
+      <CampoMoeda
         rotulo="Valor médio da fatura (R$, opcional)"
         name="valorFaturaMedio"
-        inputMode="decimal"
         placeholder="ex.: 450,00"
-        value={valorFaturaMedio}
-        onChange={(e) => setValorFaturaMedio(e.target.value)}
+        valor={valorFaturaMedio}
+        aoMudar={setValorFaturaMedio}
       />
       {faturaCampoVazia && valorFaturaMedioPadrao != null && (
         <p data-testid="kit-fatura-salva" className="-mt-2 text-xs text-zinc-400">
@@ -1192,7 +1070,6 @@ export function KitPersonalizado({
         <Mensagem resultado={resultado} />
       )}
       {historico && blocoHistorico}
-      <DetalhesTecnicos dados={previa ? dadosTecnicosDaPrevia(previa, tipoLigacao, numero(tarifaKwh) ?? 0) : null} />
     </form>
   );
 }

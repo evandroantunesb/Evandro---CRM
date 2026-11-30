@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
+import { CampoMoeda } from "@/components/campo-moeda";
+import { useRascunhoSessao } from "@/components/use-rascunho-sessao";
 import { CLASSE_ENTRADA, Campo, Selecao } from "@/components/ui";
 import { MAX_PARCELAS, MEIOS_PARCELAMENTO, ROTULO_MEIO_PARCELAMENTO, type MeioParcelamento } from "@/lib/condicoes-pagamento";
 import {
@@ -27,7 +29,7 @@ import {
   type ModoTaxaVendedor,
   type RegrasCondicoes,
 } from "@/lib/condicoes-pagamento-proposta";
-import { formatarMoeda, lerNumeroBr } from "@/lib/formatacao";
+import { digitarMoedaBr, formatarMoeda, lerNumeroBr } from "@/lib/formatacao";
 import { AvisoDesconto, PrecoDoSistema, SolicitarAoGestor } from "./solicitar-ao-gestor";
 
 type Financiamento = NonNullable<EntradaCondicoes["financiamento"]>;
@@ -65,25 +67,27 @@ export function CondicoesPagamento({
   const meiosDisponiveis = MEIOS_PARCELAMENTO.filter((m) => regras.taxas[m].length > 0 || taxaPeloVendedor(m, regras));
   const maxDesconto = descontoPermitido(regras);
 
-  const [aVista, setAVista] = useState(true);
-  const [desconto, setDesconto] = useState("0");
+  // Rascunho por negócio: trocar de aba (ex.: voltar a Conta e sistema) não zera o que foi preenchido.
+  const rascunho = `condicoes-pagamento:${negocioId}:`;
+  const [aVista, setAVista] = useRascunhoSessao(`${rascunho}aVista`, true);
+  const [desconto, setDesconto] = useRascunhoSessao(`${rascunho}desconto`, "0");
   // Valor à vista digitado em R$ (nulo = calculado a partir do %).
-  const [valorDigitado, setValorDigitado] = useState<string | null>(null);
-  const [parcelado, setParcelado] = useState(MEIOS_PARCELAMENTO.some((m) => regras.taxas[m].length > 0));
-  const [meio, setMeio] = useState<MeioParcelamento>(meiosDisponiveis[0] ?? "cartao");
+  const [valorDigitado, setValorDigitado] = useRascunhoSessao<string | null>(`${rascunho}valorDigitado`, null);
+  const [parcelado, setParcelado] = useRascunhoSessao(`${rascunho}parcelado`, MEIOS_PARCELAMENTO.some((m) => regras.taxas[m].length > 0));
+  const [meio, setMeio] = useRascunhoSessao<MeioParcelamento>(`${rascunho}meio`, meiosDisponiveis[0] ?? "cartao");
   // Por meio: as parcelas marcadas para aparecer (padrão: todas as configuradas).
-  const [parcelasMarcadas, setParcelasMarcadas] = useState(() =>
+  const [parcelasMarcadas, setParcelasMarcadas] = useRascunhoSessao(`${rascunho}parcelasMarcadas`, () =>
     Object.fromEntries(
       MEIOS_PARCELAMENTO.map((m) => [m, taxaPeloVendedor(m, regras) ? PARCELAS_SUGERIDAS : regras.taxas[m].map((t) => t.parcelas)]),
     ) as Record<MeioParcelamento, number[]>,
   );
   // Cartão com a taxa do vendedor: taxa ao mês ou uma taxa por parcela.
-  const [modoTaxa, setModoTaxa] = useState<ModoTaxaVendedor>("mensal");
-  const [taxaMensalCartao, setTaxaMensalCartao] = useState("");
-  const [taxasPorParcela, setTaxasPorParcela] = useState<Record<number, string>>({});
-  const [repassarTaxas, setRepassarTaxas] = useState(true);
-  const [financiamento, setFinanciamento] = useState(false);
-  const [dadosFinanciamento, setDadosFinanciamento] = useState<Financiamento>({
+  const [modoTaxa, setModoTaxa] = useRascunhoSessao<ModoTaxaVendedor>(`${rascunho}modoTaxa`, "mensal");
+  const [taxaMensalCartao, setTaxaMensalCartao] = useRascunhoSessao(`${rascunho}taxaMensalCartao`, "");
+  const [taxasPorParcela, setTaxasPorParcela] = useRascunhoSessao<Record<number, string>>(`${rascunho}taxasPorParcela`, {});
+  const [repassarTaxas, setRepassarTaxas] = useRascunhoSessao(`${rascunho}repassarTaxas`, true);
+  const [financiamento, setFinanciamento] = useRascunhoSessao(`${rascunho}financiamento`, false);
+  const [dadosFinanciamento, setDadosFinanciamento] = useRascunhoSessao<Financiamento>(`${rascunho}dadosFinanciamento`, {
     instituicao: "",
     entrada: "",
     carenciaDias: 90,
@@ -91,9 +95,9 @@ export function CondicoesPagamento({
     taxaMensal: "",
     opcoes: [opcaoVazia()],
   });
-  const [personalizado, setPersonalizado] = useState(false);
-  const [partes, setPartes] = useState<Parte[]>([parteVazia(), parteVazia()]);
-  const [observacao, setObservacao] = useState(observacaoSugerida.trim().slice(0, LIMITES_CONDICOES.observacao));
+  const [personalizado, setPersonalizado] = useRascunhoSessao(`${rascunho}personalizado`, false);
+  const [partes, setPartes] = useRascunhoSessao<Parte[]>(`${rascunho}partes`, [parteVazia(), parteVazia()]);
+  const [observacao, setObservacao] = useRascunhoSessao(`${rascunho}observacao`, observacaoSugerida.trim().slice(0, LIMITES_CONDICOES.observacao));
 
   const entrada: EntradaCondicoes = {
     aVista: aVista ? { desconto, ...(valorDigitado != null ? { valor: valorDigitado } : {}) } : null,
@@ -184,7 +188,7 @@ export function CondicoesPagamento({
             <input
               value={valorDigitado ?? (temPreco && descontoValido ? reaisEditaveis(valorAVista(preco, descontoLido)) : "")}
               onChange={(e) => {
-                const texto = e.target.value;
+                const texto = digitarMoedaBr(e.target.value);
                 setValorDigitado(texto);
                 const v = lerNumeroBr(texto);
                 if (temPreco && v != null && Number.isFinite(v) && v > 0 && v <= preco) setDesconto(percentual(descontoDoValor(preco, v)));
@@ -315,12 +319,11 @@ export function CondicoesPagamento({
             maxLength={LIMITES_CONDICOES.instituicao}
             onChange={(e) => setDadosFinanciamento((f) => ({ ...f, instituicao: e.target.value }))}
           />
-          <Campo
+          <CampoMoeda
             rotulo="Entrada (R$)"
-            inputMode="decimal"
             placeholder="0"
-            value={dadosFinanciamento.entrada}
-            onChange={(e) => setDadosFinanciamento((f) => ({ ...f, entrada: e.target.value }))}
+            valor={dadosFinanciamento.entrada}
+            aoMudar={(texto) => setDadosFinanciamento((f) => ({ ...f, entrada: texto }))}
           />
           <Selecao rotulo="Carência" value={dadosFinanciamento.carenciaDias} onChange={(e) => setDadosFinanciamento((f) => ({ ...f, carenciaDias: Number(e.target.value) }))}>
             {CARENCIAS_FINANCIAMENTO.map((d) => (
@@ -402,12 +405,11 @@ export function CondicoesPagamento({
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <Campo rotulo="Parcelas" inputMode="numeric" placeholder="60" value={o.parcelas} onChange={(e) => mudarFinanciamento(i, "parcelas", e.target.value)} />
-                  <Campo
+                  <CampoMoeda
                     rotulo="Parcela (R$)"
-                    inputMode="decimal"
                     placeholder="690,00"
-                    value={o.valorParcela}
-                    onChange={(e) => mudarFinanciamento(i, "valorParcela", e.target.value)}
+                    valor={o.valorParcela}
+                    aoMudar={(texto) => mudarFinanciamento(i, "valorParcela", texto)}
                   />
                 </div>
               </div>
@@ -438,7 +440,7 @@ export function CondicoesPagamento({
                 )}
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                <Campo rotulo="Valor (R$)" inputMode="decimal" value={parte.valor} onChange={(e) => mudarParte(i, "valor", e.target.value)} />
+                <CampoMoeda rotulo="Valor (R$)" valor={parte.valor} aoMudar={(texto) => mudarParte(i, "valor", texto)} />
                 <Selecao rotulo="Forma" value={parte.forma} onChange={(e) => mudarParte(i, "forma", e.target.value)}>
                   {FORMAS_PERSONALIZADO.map((f) => (
                     <option key={f} value={f}>

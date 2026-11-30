@@ -38,6 +38,8 @@ export function EdicaoDados({ ficha, secao }: { ficha: Ficha; secao: "comercial"
       podeEditarValor={pode(atual.papel, EDITAR_VALOR_NEGOCIO)}
       precoSugerido={ficha.precoSugeridoKit}
       eletroposto={ehEletroposto}
+      // A fatura enviada no Novo negócio (ou aqui) já está nos arquivos: a mais recente, para não pedir de novo.
+      faturaAnexada={ficha.anexos?.find((a) => a.categoria === "fatura_gerador")?.nome ?? null}
     />
   );
 }
