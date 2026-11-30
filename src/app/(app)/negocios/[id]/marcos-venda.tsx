@@ -46,6 +46,7 @@ export function MarcosVenda({
   obra,
   proposta = null,
   hrefBase = "",
+  hrefProposta,
   soVenda = false,
   children,
 }: {
@@ -57,6 +58,8 @@ export function MarcosVenda({
   /** Situação da proposta (fora dos marcos do fechamento), quando quem vê pode emitir proposta. */
   proposta?: Marco | null;
   hrefBase?: string;
+  /** Destino do passo "Proposta" no lugar de `hrefBase#proposta` (ex.: Conta e sistema antes da primeira proposta). */
+  hrefProposta?: string;
   /** A ação de fechamento (componente `Fechamento`), ao lado do próximo passo. */
   children?: ReactNode;
 }) {
@@ -64,18 +67,19 @@ export function MarcosVenda({
   // O contador "x de 3 marcos" só vale para a jornada completa.
   const progresso = soVenda ? null : marcos.progresso;
   const proximo = proximoPassoDaVenda(marcos, proposta, soVenda);
+  const hrefDe = (ancora: string) => (ancora === "#proposta" && hrefProposta ? hrefProposta : `${hrefBase}${ancora}`);
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
         <ol className="flex min-w-0 flex-1 items-start">
           {etapas.map((m, i) => (
-            <ItemMarco key={m.titulo} marco={m} hrefBase={hrefBase} ultimo={i === etapas.length - 1} />
+            <ItemMarco key={m.titulo} marco={m} href={m.ancora ? hrefDe(m.ancora) : null} ultimo={i === etapas.length - 1} />
           ))}
         </ol>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           {proximo && (
             <Link
-              href={`${hrefBase}${proximo}`}
+              href={hrefDe(proximo)}
               className="group inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-acao px-5 text-sm font-semibold text-sobre-acao transition-colors hover:bg-acao-forte sm:flex-none md:min-h-10"
             >
               {PROXIMO_PASSO[proximo]}
@@ -103,7 +107,7 @@ export function MarcosVenda({
   );
 }
 
-function ItemMarco({ marco, hrefBase, ultimo }: { marco: Marco; hrefBase: string; ultimo: boolean }) {
+function ItemMarco({ marco, href, ultimo }: { marco: Marco; href: string | null; ultimo: boolean }) {
   const icone = ICONE[marco.estado];
   const titulo = <span className="text-xs font-semibold text-texto md:text-sm">{marco.titulo}</span>;
   return (
@@ -115,8 +119,8 @@ function ItemMarco({ marco, hrefBase, ultimo }: { marco: Marco; hrefBase: string
       <span aria-hidden className={`relative flex size-7 shrink-0 items-center justify-center rounded-full ${icone.classe}`}>
         {icone.conteudo}
       </span>
-      {marco.ancora ? (
-        <Link href={`${hrefBase}${marco.ancora}`} className="underline-offset-2 hover:underline">
+      {href ? (
+        <Link href={href} className="underline-offset-2 hover:underline">
           {titulo}
         </Link>
       ) : (

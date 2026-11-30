@@ -9,6 +9,7 @@ import { SecaoFioB } from "./pdf-fio-b";
 import { SecaoGeracaoMensal } from "./pdf-geracao-mensal";
 import {
   coberturaDoConsumo,
+  consumoDaEmissao,
   dataBr,
   economiaDaEmissao,
   fioBDaEmissao,
@@ -144,6 +145,7 @@ function Rodape({ dados, e }: { dados: DadosEmissaoSimples; e: ReturnType<typeof
 function Capa({ dados, imagens, p }: { dados: DadosEmissaoSimples; imagens: ImagensDoPdf; p: ReturnType<typeof paletaDaEmpresa> }) {
   const s = dados.sistema;
   const cobertura = coberturaDoConsumo(dados);
+  const consumo = consumoDaEmissao(dados);
   const emitida = new Date(dados.emissao.emitidaEm).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
   const inversor = s.componentes.find((c) => c.tipo === "inversor");
   const economia = economiaDaEmissao(dados);
@@ -194,21 +196,27 @@ function Capa({ dados, imagens, p }: { dados: DadosEmissaoSimples; imagens: Imag
             <Text style={{ fontSize: 19, ...TITULO, color: p.acento, marginTop: 6 }}>{`${numero(s.potenciaKwp)} kWp`}</Text>
             <Text style={{ fontSize: 8.5, color: p.suave, marginTop: 4 }}>Soma dos módulos do kit</Text>
           </View>
-          <View style={cartaoBase}>
-            {s.geracao ? (
-              <>
-                <Text style={{ fontSize: 7.5, ...NEGRITO, letterSpacing: 0.8, color: p.suave }}>GERAÇÃO ESTIMADA</Text>
-                <Text style={{ fontSize: 19, ...TITULO, marginTop: 6 }}>{`${numero(Math.round(s.geracao.kwhMes))} kWh/mês`}</Text>
-                <Text style={{ fontSize: 8.5, color: p.suave, marginTop: 4 }}>{cobertura != null ? `cobre ${numero(cobertura)}% do seu consumo` : "Estimativa comercial"}</Text>
-              </>
-            ) : (
-              <>
-                <Text style={{ fontSize: 7.5, ...NEGRITO, letterSpacing: 0.8, color: p.suave }}>CONSUMO INFORMADO</Text>
-                <Text style={{ fontSize: 19, ...TITULO, marginTop: 6 }}>{`${numero(s.consumoMedioKwh)} kWh/mês`}</Text>
-                <Text style={{ fontSize: 8.5, color: p.suave, marginTop: 4 }}>Média informada pelo cliente</Text>
-              </>
-            )}
-          </View>
+          {s.geracao || consumo ? (
+            <View style={cartaoBase}>
+              {s.geracao ? (
+                <>
+                  <Text style={{ fontSize: 7.5, ...NEGRITO, letterSpacing: 0.8, color: p.suave }}>GERAÇÃO ESTIMADA</Text>
+                  <Text style={{ fontSize: 19, ...TITULO, marginTop: 6 }}>{`${numero(Math.round(s.geracao.kwhMes))} kWh/mês`}</Text>
+                  <Text style={{ fontSize: 8.5, color: p.suave, marginTop: 4 }}>{cobertura != null ? `cobre ${numero(cobertura)}% do seu consumo` : "Estimativa comercial"}</Text>
+                </>
+              ) : consumo ? (
+                <>
+                  <Text style={{ fontSize: 7.5, ...NEGRITO, letterSpacing: 0.8, color: p.suave }}>
+                    {consumo.origem === "estimado" ? "CONSUMO ESTIMADO" : "CONSUMO INFORMADO"}
+                  </Text>
+                  <Text style={{ fontSize: 19, ...TITULO, marginTop: 6 }}>{`${numero(consumo.kwh)} kWh/mês`}</Text>
+                  <Text style={{ fontSize: 8.5, color: p.suave, marginTop: 4 }}>
+                    {consumo.origem === "estimado" ? "Estimado pelo valor da conta" : "Média informada pelo cliente"}
+                  </Text>
+                </>
+              ) : null}
+            </View>
+          ) : null}
           {economia ? (
             <View style={cartaoBase}>
               <Text style={{ fontSize: 7.5, ...NEGRITO, letterSpacing: 0.8, color: p.suave }}>ECONOMIA ESTIMADA</Text>
@@ -237,6 +245,7 @@ function Capa({ dados, imagens, p }: { dados: DadosEmissaoSimples; imagens: Imag
 function SecoesSistema({ dados, e, p }: { dados: DadosEmissaoSimples; e: ReturnType<typeof criarEstilos>; p: ReturnType<typeof paletaDaEmpresa> }) {
   const s = dados.sistema;
   const cobertura = coberturaDoConsumo(dados);
+  const consumo = consumoDaEmissao(dados);
   const mensal = mensalDaEmissao(dados);
   return (
     <>
@@ -260,19 +269,19 @@ function SecoesSistema({ dados, e, p }: { dados: DadosEmissaoSimples; e: ReturnT
                 <Text style={e.miniSub}>{`cerca de ${numero(Math.round(s.geracao.kwhMes * 12))} kWh/ano`}</Text>
               </View>
             ) : null}
-            {cobertura != null ? (
+            {cobertura != null && consumo ? (
               <View style={e.mini}>
                 <Text style={e.miniRotulo}>COBERTURA</Text>
                 <Text style={e.miniValor}>{`${numero(cobertura)}%`}</Text>
-                <Text style={e.miniSub}>{`do consumo de ${numero(s.consumoMedioKwh)} kWh`}</Text>
+                <Text style={e.miniSub}>{`do consumo ${consumo.origem === "estimado" ? "estimado " : ""}de ${numero(consumo.kwh)} kWh`}</Text>
               </View>
-            ) : (
+            ) : consumo ? (
               <View style={e.mini}>
                 <Text style={e.miniRotulo}>CONSUMO</Text>
-                <Text style={e.miniValor}>{`${numero(s.consumoMedioKwh)} kWh`}</Text>
-                <Text style={e.miniSub}>por mês, informado</Text>
+                <Text style={e.miniValor}>{`${numero(consumo.kwh)} kWh`}</Text>
+                <Text style={e.miniSub}>{consumo.origem === "estimado" ? "por mês, estimado pela conta" : "por mês, informado"}</Text>
               </View>
-            )}
+            ) : null}
           </View>
           {s.geracao ? <Text style={{ fontSize: 7.5, color: p.suave, marginTop: 9, lineHeight: 1.4 }}>{textoPremissaGeracao(dados)}</Text> : null}
         </View>

@@ -1,3 +1,5 @@
+import { ArrowRight } from "lucide-react";
+import Link from "next/link";
 import { Cartao } from "@/components/ui";
 import type { BaseTributaria } from "@/lib/tarifa-gd";
 import { type TipoComponenteKit, type TipoLigacao } from "@/lib/tipos";
@@ -134,6 +136,16 @@ export function AbaSistema({ ficha }: { ficha: Ficha }) {
         }
       />
     </Cartao>
+    {/* Depois da conta e do kit, o próximo passo da proposta: pagamento e emissão (30/11/2026). */}
+    {ficha.abas.some((a) => a.id === "proposta") && (
+      <Link
+        href={`/negocios/${negocio.id}?aba=proposta#proposta`}
+        className="group inline-flex min-h-11 items-center justify-center gap-2 self-end rounded-full bg-acao px-5 text-sm font-semibold text-sobre-acao transition-colors hover:bg-acao-forte md:min-h-10"
+      >
+        Continuar para a proposta
+        <ArrowRight size={16} aria-hidden className="transition-transform duration-200 ease-raion group-hover:translate-x-0.5" />
+      </Link>
+    )}
     </div>
   );
 }

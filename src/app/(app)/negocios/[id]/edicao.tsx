@@ -81,6 +81,8 @@ export function EdicaoNegocio({
   const [versaoArquivo, setVersaoArquivo] = useState(0);
   // Com fatura já anexada, o campo só aparece se o vendedor quiser trocar.
   const [trocarFatura, setTrocarFatura] = useState(false);
+  // Consumo médio controlado: a tabela mês a mês completa o preenche com a média (30/11/2026).
+  const [consumoMedio, setConsumoMedio] = useState(negocio.consumoMedioKwh != null ? String(negocio.consumoMedioKwh).replace(".", ",") : "");
 
   /**
    * Salva sem limpar o formulário (nada do que foi digitado se perde se o servidor recusar).
@@ -191,7 +193,8 @@ export function EdicaoNegocio({
             name="consumo_medio_kwh"
             inputMode="decimal"
             placeholder="ex.: 450"
-            defaultValue={negocio.consumoMedioKwh != null ? String(negocio.consumoMedioKwh).replace(".", ",") : ""}
+            value={consumoMedio}
+            onChange={(e) => setConsumoMedio(e.target.value)}
           />
           <Campo
             rotulo="Tarifa efetiva da conta (R$/kWh, para estimar consumo)"
@@ -225,7 +228,7 @@ export function EdicaoNegocio({
               na conta com e sem solar: não muda a economia. Ao mudar, o cálculo do kit fica desatualizado até recalcular.
             </p>
           </div>
-          <ConsumoMesAMes inicial={negocio.consumoMensalKwh} consumoMedio={negocio.consumoMedioKwh} />
+          <ConsumoMesAMes inicial={negocio.consumoMensalKwh} aoCompletar={(media) => setConsumoMedio(media.toLocaleString("pt-BR"))} />
           <Campo rotulo="Unidade consumidora" name="unidade_consumidora" defaultValue={negocio.unidadeConsumidora ?? ""} />
           {negocio.consumoEstimadoKwh != null && (
             <p role="status" className="text-xs text-amber-800 md:col-span-2">
@@ -280,7 +283,7 @@ export function EdicaoNegocio({
  * Consumo mês a mês (proposta completa, PR 4; prévia aprovada em 25/11/2026): os 12 meses da fatura, opcionais, só para
  * o gráfico "Geração e consumo mês a mês" da proposta. Campos `consumo_mes_01`…`12`; 12 ou nenhum (o servidor confere).
  */
-function ConsumoMesAMes({ inicial, consumoMedio }: { inicial: number[] | null; consumoMedio: number | null }) {
+function ConsumoMesAMes({ inicial, aoCompletar }: { inicial: number[] | null; aoCompletar: (media: number) => void }) {
   const [valores, setValores] = useState<string[]>(() => MESES_ABREV.map((_, i) => (inicial?.[i] != null ? String(inicial[i]).replace(".", ",") : "")));
   const numeros = valores.map((v) => lerNumeroBr(v));
   const completos = numeros.every((n) => n != null && n >= 0) ? (numeros as number[]) : null;
@@ -293,8 +296,8 @@ function ConsumoMesAMes({ inicial, consumoMedio }: { inicial: number[] | null; c
         <span className="rounded-full bg-superficie-2 px-2.5 py-0.5 text-xs font-medium text-texto-2">opcional</span>
       </div>
       <p className="text-xs leading-relaxed text-texto-2">
-        Copie o histórico de 12 meses da fatura. Serve só para o gráfico &quot;Geração e consumo mês a mês&quot; da proposta;
-        economia e retorno continuam pelo consumo médio. Preencha os 12 ou deixe todos vazios (mês sem consumo = 0).
+        Copie o histórico de 12 meses da fatura para o gráfico &quot;Geração e consumo mês a mês&quot; da proposta. Com os 12
+        preenchidos, o consumo médio passa a ser a média deles. Preencha os 12 ou deixe todos vazios (mês sem consumo = 0).
       </p>
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
         {MESES_ABREV.map((mes, i) => (
@@ -304,7 +307,12 @@ function ConsumoMesAMes({ inicial, consumoMedio }: { inicial: number[] | null; c
               name={`consumo_mes_${String(i + 1).padStart(2, "0")}`}
               inputMode="decimal"
               value={valores[i]}
-              onChange={(ev) => setValores((v) => v.map((x, j) => (j === i ? ev.target.value : x)))}
+              onChange={(ev) => {
+                const novos = valores.map((x, j) => (j === i ? ev.target.value : x));
+                setValores(novos);
+                const n = novos.map((v) => lerNumeroBr(v));
+                if (n.every((x) => x != null && x >= 0)) aoCompletar(mediaDosMeses(n as number[]));
+              }}
               className="min-h-11 w-full rounded-lg border border-linha bg-superficie px-2.5 text-base tabular-nums text-texto"
             />
           </label>
@@ -313,13 +321,9 @@ function ConsumoMesAMes({ inicial, consumoMedio }: { inicial: number[] | null; c
       {completos && (
         <p data-testid="consumo-mes-a-mes-media" className="flex flex-wrap gap-x-4 gap-y-1 rounded-lg bg-superficie px-3 py-2 text-sm text-texto-2">
           <span>
-            Média dos 12 meses: <b className="tabular-nums text-texto">{mediaDosMeses(completos).toLocaleString("pt-BR")} kWh</b>
+            Média dos 12 meses: <b className="tabular-nums text-texto">{mediaDosMeses(completos).toLocaleString("pt-BR")} kWh</b>{" "}
+            (vai para o consumo médio)
           </span>
-          {consumoMedio != null && (
-            <span>
-              Consumo médio informado: <b className="tabular-nums text-texto">{Number(consumoMedio).toLocaleString("pt-BR")} kWh</b>
-            </span>
-          )}
         </p>
       )}
     </fieldset>

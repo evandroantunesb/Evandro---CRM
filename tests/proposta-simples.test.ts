@@ -8,6 +8,7 @@ import {
   RODAPE_SIMPLES,
   RODAPE_SIMPLES_SEM_GERACAO,
   coberturaDoConsumo,
+  consumoDaEmissao,
   extrairConteudoDoModelo,
   hashDosDados,
   jsonCanonico,
@@ -309,8 +310,8 @@ describe("montarDadosEmissaoSimples", () => {
     const dados = dadosValidos();
     expect(dados.preco.valor).toBe(24500);
     expect(dados.sistema.consumoMedioKwh).toBe(450);
-    expect(dados.esquema === 9 && dados.economia).toBeNull();
-    expect(dados.esquema === 9 && dados.textosEconomia).toBeNull();
+    expect(dados.esquema === 10 && dados.economia).toBeNull();
+    expect(dados.esquema === 10 && dados.textosEconomia).toBeNull();
     const resto = { ...dados } as Record<string, unknown>;
     delete resto.economia;
     expect(jsonCanonico(resto)).not.toMatch(/"(economia|payback|conta|fio)/i);
@@ -335,8 +336,6 @@ describe("montarDadosEmissaoSimples", () => {
       { contatoNome: null },
       { valorNegocio: null },
       { valorNegocio: 0 },
-      { consumoMedioKwhNegocio: null },
-      { consumoMedioKwhNegocio: 0 },
       { componentes: [] },
     ];
     for (const c of casos) expect(montarDadosEmissaoSimples(entrada(c)).ok, JSON.stringify(c)).toBe(false);
@@ -351,9 +350,9 @@ describe("montarDadosEmissaoSimples", () => {
     }
   });
 
-  it("emissão nova grava o esquema 9, com as condições por modalidade e a observação", () => {
+  it("emissão nova grava o esquema 10, com as condições por modalidade e a observação", () => {
     const dados = dadosValidos();
-    expect(dados.esquema).toBe(9);
+    expect(dados.esquema).toBe(10);
     expect(dados.comercial.condicoesPagamento).toEqual({
       aVista: { descontoPercentual: 0, valor: 24500 },
       parcelado: null,
@@ -419,7 +418,7 @@ describe("geração e consumo mês a mês (esquema 8)", () => {
 
     const dados = dadosValidos({ curvaGeracao: CURVA, consumoMensalKwhNegocio: CONSUMO_12 });
 
-    expect(dados.esquema).toBe(9);
+    expect(dados.esquema).toBe(10);
 
     const mensal = mensalDaEmissao(dados)!;
 
@@ -459,7 +458,7 @@ describe("geração e consumo mês a mês (esquema 8)", () => {
 
     const dados = dadosValidos({ curvaGeracao: CURVA });
 
-    const semGeracao = { ...dadosValidos({ produtividadeConfirmada: null }), mensal: dados.esquema === 9 ? dados.mensal : null };
+    const semGeracao = { ...dadosValidos({ produtividadeConfirmada: null }), mensal: dados.esquema === 10 ? dados.mensal : null };
 
     expect(lerDadosDaEmissao(semGeracao, hashDosDados(semGeracao))).toEqual({ ok: false });
 
@@ -481,6 +480,7 @@ describe("geração e consumo mês a mês (esquema 8)", () => {
 
     delete v7.mensal;
     delete v7.textosEconomia;
+    delete v7.sistema.consumoOrigem;
 
     expect(lerDadosDaEmissao(v7, hashDosDados(v7))).toEqual({ ok: true, dados: v7 });
 
@@ -594,6 +594,54 @@ describe("limites que seguram cada página A4", () => {
       }),
     );
     expect(r.ok).toBe(true);
+  });
+});
+
+describe("consumo opcional (esquema 10, proposta rápida de 30/11/2026)", () => {
+  const CURVA12 = [1.2, 1.1, 1.05, 0.95, 0.85, 0.8, 0.85, 0.95, 1, 1.05, 1.1, 1.1];
+
+  it("sem consumo nenhum, a proposta sai sem consumo, sem cobertura e sem gráfico mês a mês", () => {
+    const r = montarDadosEmissaoSimples(entrada({ consumoMedioKwhNegocio: null, consumoEstimadoKwhNegocio: null, curvaGeracao: CURVA12 }));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.dados.esquema).toBe(10);
+    expect(r.dados.sistema.consumoMedioKwh).toBeNull();
+    expect(r.dados.sistema.consumoOrigem).toBeNull();
+    expect(consumoDaEmissao(r.dados)).toBeNull();
+    expect(coberturaDoConsumo(r.dados)).toBeNull();
+    expect(mensalDaEmissao(r.dados)).toBeNull();
+    expect(lerDadosDaEmissao(r.dados, hashDosDados(r.dados)).ok).toBe(true);
+  });
+
+  it("só com o valor da conta, usa o consumo estimado e diz que é estimado", () => {
+    const r = montarDadosEmissaoSimples(entrada({ consumoMedioKwhNegocio: null, consumoEstimadoKwhNegocio: 412.345 }));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(consumoDaEmissao(r.dados)).toEqual({ kwh: 412.35, origem: "estimado" });
+  });
+
+  it("o consumo informado vence a média dos 12 meses, que vence o estimado", () => {
+    const meses = [400, 410, 420, 430, 440, 450, 460, 470, 480, 490, 500, 510];
+    const informado = montarDadosEmissaoSimples(entrada({ consumoMedioKwhNegocio: 300, consumoMensalKwhNegocio: meses, consumoEstimadoKwhNegocio: 200 }));
+    const pelosMeses = montarDadosEmissaoSimples(entrada({ consumoMedioKwhNegocio: null, consumoMensalKwhNegocio: meses, consumoEstimadoKwhNegocio: 200 }));
+    expect(informado.ok && consumoDaEmissao(informado.dados)).toEqual({ kwh: 300, origem: "informado" });
+    expect(pelosMeses.ok && consumoDaEmissao(pelosMeses.dados)).toEqual({ kwh: 455, origem: "informado" });
+  });
+
+  it("ao ler, recusa consumo sem origem (ou origem sem consumo) e gráfico sem consumo", () => {
+    const dados = dadosValidos({ curvaGeracao: CURVA12 });
+    const semOrigem = { ...dados, sistema: { ...dados.sistema, consumoOrigem: null } };
+    const origemSemConsumo = { ...dados, sistema: { ...dados.sistema, consumoMedioKwh: null } };
+    for (const d of [semOrigem, origemSemConsumo]) expect(lerDadosDaEmissao(d, hashDosDados(d))).toEqual({ ok: false });
+  });
+
+  it("versões já emitidas (esquema 9) continuam lidas, com o consumo como informado", () => {
+    const dados = dadosValidos();
+    const { consumoOrigem: _origem, ...sistema9 } = dados.sistema;
+    const v9 = { ...dados, esquema: 9, sistema: sistema9 };
+    const lido = lerDadosDaEmissao(v9, hashDosDados(v9));
+    expect(lido.ok).toBe(true);
+    if (lido.ok) expect(consumoDaEmissao(lido.dados)).toEqual({ kwh: 450, origem: "informado" });
   });
 });
 

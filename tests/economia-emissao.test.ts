@@ -193,8 +193,8 @@ describe("emissão com economia (esquema 7)", () => {
     const com = montarDadosEmissaoSimples({ ...ENTRADA, economia: economiaDe() });
     const sem = montarDadosEmissaoSimples(ENTRADA);
     if (!com.ok || !sem.ok) throw new Error("montagem");
-    expect(com.dados).toMatchObject({ esquema: 9, rodape: RODAPE_COM_ECONOMIA, economia: { horizonteAnos: 25, paybackMeses: 71 } });
-    expect(sem.dados).toMatchObject({ esquema: 9, rodape: RODAPE_SIMPLES_SEM_GERACAO, economia: null });
+    expect(com.dados).toMatchObject({ esquema: 10, rodape: RODAPE_COM_ECONOMIA, economia: { horizonteAnos: 25, paybackMeses: 71 } });
+    expect(sem.dados).toMatchObject({ esquema: 10, rodape: RODAPE_SIMPLES_SEM_GERACAO, economia: null });
     // Rodapé trocado na leitura não passa.
     expect(esquemaDadosEmissaoSimples.safeParse({ ...com.dados, rodape: RODAPE_SIMPLES_SEM_GERACAO }).success).toBe(false);
     expect(esquemaDadosEmissaoSimples.safeParse({ ...sem.dados, rodape: RODAPE_COM_ECONOMIA }).success).toBe(false);
@@ -250,7 +250,7 @@ describe("esquema 9: Fio B e parcela × economia congelados (textos aprovados em
     const economia = economiaDe();
     const m = montarDadosEmissaoSimples({ ...COM_FINANCIAMENTO, economia });
     if (!m.ok) throw new Error(m.pendencias.join(" "));
-    expect(m.dados.esquema).toBe(9);
+    expect(m.dados.esquema).toBe(10);
     expect(fioBDaEmissao(m.dados)).toEqual({ anoEmissao: 2026, anos: [...ANOS_FIO_B_PROPOSTA] });
     expect(parcelaEconomiaDaEmissao(m.dados)).toBe(fraseParcelaEconomia(m.dados.comercial.condicoesPagamento, economia!.economiaMensal));
     expect(parcelaEconomiaDaEmissao(m.dados)).toMatch(/48x, com entrada de R\$\s5\.000,00/);
@@ -266,7 +266,7 @@ describe("esquema 9: Fio B e parcela × economia congelados (textos aprovados em
   it("sem economia: nenhum dos dois (mesmo com financiamento)", () => {
     const m = montarDadosEmissaoSimples(COM_FINANCIAMENTO);
     if (!m.ok) throw new Error(m.pendencias.join(" "));
-    expect(m.dados).toMatchObject({ esquema: 9, textosEconomia: null });
+    expect(m.dados).toMatchObject({ esquema: 10, textosEconomia: null });
   });
 
   it("leitura recusa os textos sem economia (e economia sem os textos); o texto gravado vale como foi emitido", () => {
