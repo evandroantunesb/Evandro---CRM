@@ -61,11 +61,10 @@ function incompleta(sobrescrever: SobrescreverEntrada = {}, parametros: typeof P
 const codigosDe = (r: Incompleta) => r.pendencias.map((p) => p.codigo);
 
 // Sem contexto regulatório (enquadramento/distribuidora da qualificação) nem base declarada: incompleta.
-const CODIGOS_DA_EMPRESA = ["enquadramento_ausente", "distribuidora_ausente", "base_tributaria_ausente"];
+const CODIGOS_DA_EMPRESA = ["distribuidora_ausente", "base_tributaria_ausente"];
 
 const MENSAGEM_BASE =
-  "Estimativa financeira incompleta: Informe o tipo de cliente na Qualificação SDR (a estimativa cobre cliente residencial); " +
-  "Informe a distribuidora de energia na Qualificação SDR; Declare se a tarifa informada inclui tributos.";
+  "Estimativa financeira incompleta: Informe a distribuidora de energia na Qualificação SDR; Declare se a tarifa informada inclui tributos.";
 
 describe("consumoComoPersistido (numeric(10,2), half away from zero, semântica decimal)", () => {
   it.each([
@@ -174,7 +173,6 @@ describe("linhaDeCalculo: estimativa incompleta, só o resultado técnico", () =
   it("conta em R$ sem consumo em kWh: incompleta, nunca deriva consumo da fatura ÷ tarifa base", () => {
     const r = incompleta({ consumoMedioKwh: null, valorFaturaMedio: 1000 });
     expect(codigosDe(r)).toEqual([
-      "enquadramento_ausente",
       "distribuidora_ausente",
       "consumo_ausente",
       "consumo_estimado_pela_tarifa_base",

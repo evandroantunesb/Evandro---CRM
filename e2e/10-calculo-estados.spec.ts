@@ -239,7 +239,6 @@ test.describe("estados do cálculo", () => {
     const vendedor = porId(page, "pendencias-vendedor");
     await expect(vendedor).toContainText("O que você pode informar");
     await expect(vendedor.getByRole("listitem")).toHaveText([
-      "Informe o tipo de cliente na Qualificação SDR.",
       "Informe a distribuidora na Qualificação SDR.",
       "Informe o consumo médio em kWh/mês.",
       "Informe se a tarifa inclui tributos (base tributária).",
@@ -251,7 +250,6 @@ test.describe("estados do cálculo", () => {
     // Sem tarifa também: a tarifa entra na lista do vendedor (a ordem é a das pendências do motor: tarifa, depois consumo).
     await page.getByLabel("Tarifa (R$/kWh)").fill("");
     await expect(vendedor.getByRole("listitem")).toHaveText([
-      "Informe o tipo de cliente na Qualificação SDR.",
       "Informe a distribuidora na Qualificação SDR.",
       "Informe a tarifa (R$/kWh).",
       "Informe o consumo médio em kWh/mês.",
@@ -264,7 +262,7 @@ test.describe("estados do cálculo", () => {
     await expect(salvo).toBeVisible();
     await expect(salvo).toContainText("Itens do kit salvos. A conta e a economia ainda não foram calculadas.");
     await expect(salvo).toContainText(
-      "Falta você informar o tipo de cliente na Qualificação SDR, a distribuidora na Qualificação SDR, o consumo médio em kWh/mês e se a tarifa inclui tributos (base tributária).",
+      "Falta você informar a distribuidora na Qualificação SDR, o consumo médio em kWh/mês e se a tarifa inclui tributos (base tributária).",
     );
     await expect(salvo).not.toContainText("Não depende de você");
 

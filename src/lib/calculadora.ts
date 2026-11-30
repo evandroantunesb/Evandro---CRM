@@ -192,6 +192,7 @@ export function calcular(entrada: EntradaCalculo): ResultadoCalculo {
   if (entrada.tipoLigacao === "bifasico") ressalvas.push("bifasico_tres_condutores");
   if (r.energiaDisponivelNaoCompensadaKwh > 0) ressalvas.push("creditos_nao_valorados");
   if (dados.tarifa.pendenciasFonte.includes("tabela4_nao_conferida")) ressalvas.push("tabela4_nao_conferida");
+  if (dados.tipoClientePresumido) ressalvas.push("tipo_cliente_presumido");
   ressalvas.push("payback_indisponivel");
 
   return {
@@ -277,6 +278,7 @@ function calcularV2(
   if (entrada.tipoLigacao === "bifasico") ressalvas.push("bifasico_tres_condutores");
   if (r.energiaDisponivelNaoCompensadaKwh > 0) ressalvas.push("creditos_nao_valorados");
   if (dados.tarifa.pendenciasFonte.includes("tabela4_nao_conferida")) ressalvas.push("tabela4_nao_conferida");
+  if (dados.tipoClientePresumido) ressalvas.push("tipo_cliente_presumido");
   if (projecao.motivoSemPayback === "sem_investimento") ressalvas.push("payback_sem_investimento");
   if (projecao.motivoSemPayback === "inversor_sem_preco") ressalvas.push("payback_sem_preco_inversor");
   if (projecao.motivoSemPayback === "nao_se_paga_no_horizonte") ressalvas.push("payback_fora_do_horizonte");

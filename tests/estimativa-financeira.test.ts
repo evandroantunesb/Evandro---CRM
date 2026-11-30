@@ -18,7 +18,9 @@ import {
   percentualLegalFioB,
   resolverTarifa,
   tarifaOficialRsKwh,
+  ENQUADRAMENTO_DEMAIS_CLASSES,
   ENQUADRAMENTO_P0,
+  ENQUADRAMENTO_RURAL,
   type TarifaGd,
 } from "@/lib/tarifa-gd";
 
@@ -38,6 +40,10 @@ const COPEL: TarifaGd = {
   vigenciaFim: "2027-06-23",
   pendenciasFonte: ["tabela4_nao_conferida"],
 };
+
+// B2 rural e B3 (item 11, 30/11/2026): na Copel, os mesmos valores da B1.
+const COPEL_B2: TarifaGd = { ...COPEL, id: "t2", subgrupo: "B2", subclasse: "rural" };
+const COPEL_B3: TarifaGd = { ...COPEL, id: "t3", subgrupo: "B3", subclasse: "demais_classes" };
 
 const COMPLETA: EntradaEstimativa = {
   contexto: { dataReferencia: "2026-10-22", tipoCliente: "residencial", distribuidoraInformada: "Copel", tarifas: [COPEL] },
@@ -60,7 +66,24 @@ describe("avaliarEstimativa", () => {
   it("entrada completa: sem pendências e com os dados regulatórios resolvidos", () => {
     const r = avaliarEstimativa(COMPLETA);
     expect(r.pendencias).toEqual([]);
-    expect(r.dados).toEqual({ enquadramento: ENQUADRAMENTO_P0, tarifa: COPEL, percentualLegal: 0.6, dataReferencia: "2026-10-22" });
+    expect(r.dados).toEqual({ enquadramento: ENQUADRAMENTO_P0, tipoClientePresumido: false, tarifa: COPEL, percentualLegal: 0.6, dataReferencia: "2026-10-22" });
+  });
+
+  it("sem tipo de cliente: estima como residencial, sem pendência e com o tipo presumido", () => {
+    const r = avaliarEstimativa(com({}, { tipoCliente: null }));
+    expect(r.pendencias).toEqual([]);
+    expect(r.dados).toMatchObject({ enquadramento: ENQUADRAMENTO_P0, tipoClientePresumido: true, tarifa: COPEL });
+  });
+
+  it.each([
+    ["rural", ENQUADRAMENTO_RURAL, COPEL_B2],
+    ["comercial", ENQUADRAMENTO_DEMAIS_CLASSES, COPEL_B3],
+    ["industrial", ENQUADRAMENTO_DEMAIS_CLASSES, COPEL_B3],
+    ["outro", ENQUADRAMENTO_DEMAIS_CLASSES, COPEL_B3],
+  ] as const)("%s: usa a linha oficial da própria classe", (tipoCliente, enquadramento, tarifa) => {
+    const r = avaliarEstimativa(com({}, { tipoCliente, tarifas: [COPEL, COPEL_B2, COPEL_B3] }));
+    expect(r.pendencias).toEqual([]);
+    expect(r.dados).toMatchObject({ enquadramento, tipoClientePresumido: false, tarifa });
   });
 
   it("qualquer pendência zera os dados (nunca meio resultado)", () => {
@@ -76,8 +99,8 @@ describe("avaliarEstimativa", () => {
     ["base com tributos", com({ tarifaBaseBaseTributaria: "com_tributos" }), ["base_tributaria_divergente"]],
     ["tarifa abaixo de N", com({ tarifaBaseRsKwh: 0.12 }), ["tarifa_abaixo_do_fio_b"]],
     ["consumo pela conta em R$ sem tarifa efetiva", com({ consumoMedioKwh: null, consumoOrigem: "estimado_conta" }), ["consumo_ausente", "consumo_estimado_pela_tarifa_base"]],
-    ["tipo de cliente ausente", com({}, { tipoCliente: null }), ["enquadramento_ausente"]],
-    ["comercial", com({}, { tipoCliente: "comercial" }), ["enquadramento_nao_suportado"]],
+    ["comercial sem a linha B3 carregada", com({}, { tipoCliente: "comercial" }), ["distribuidora_sem_tarifa"]],
+    ["tipo de cliente fora da lista", com({}, { tipoCliente: "baixa_tensao" }), ["enquadramento_nao_suportado"]],
     ["distribuidora ausente", com({}, { distribuidoraInformada: "  " }), ["distribuidora_ausente"]],
     ["distribuidora sem tarifa", com({}, { distribuidoraInformada: "Celesc" }), ["distribuidora_sem_tarifa"]],
     ["antes da vigência", com({}, { dataReferencia: "2026-06-23" }), ["fio_b_vigencia_fora"]],
@@ -91,7 +114,6 @@ describe("avaliarEstimativa", () => {
     const e = com({ tarifaBaseRsKwh: null, consumoMedioKwh: null, tarifaBaseBaseTributaria: null }, { tipoCliente: null, distribuidoraInformada: null });
     const r = avaliarEstimativa(e);
     expect(r.pendencias.map((p) => p.codigo)).toEqual([
-      "enquadramento_ausente",
       "distribuidora_ausente",
       "tarifa_base_ausente",
       "consumo_ausente",
@@ -131,10 +153,19 @@ describe("tarifa-gd", () => {
     expect(tarifaOficialRsKwh(COPEL)).toBe(0.76802);
   });
 
-  it("enquadramento: só residencial tem regra", () => {
-    expect(enquadramentoDoTipoCliente("residencial")).toEqual({ situacao: "ok", enquadramento: ENQUADRAMENTO_P0 });
-    expect(enquadramentoDoTipoCliente(null)).toEqual({ situacao: "ausente" });
-    expect(enquadramentoDoTipoCliente("industrial")).toEqual({ situacao: "nao_suportado", tipoCliente: "industrial" });
+  it("enquadramento: residencial B1, rural B2, comercial, industrial e outro B3; sem tipo, residencial presumido", () => {
+    expect(enquadramentoDoTipoCliente("residencial")).toEqual({ situacao: "ok", enquadramento: ENQUADRAMENTO_P0, presumido: false });
+    expect(enquadramentoDoTipoCliente("rural")).toEqual({ situacao: "ok", enquadramento: ENQUADRAMENTO_RURAL, presumido: false });
+    for (const t of ["comercial", "industrial", "outro"])
+      expect(enquadramentoDoTipoCliente(t)).toEqual({ situacao: "ok", enquadramento: ENQUADRAMENTO_DEMAIS_CLASSES, presumido: false });
+    expect(enquadramentoDoTipoCliente(null)).toEqual({ situacao: "ok", enquadramento: ENQUADRAMENTO_P0, presumido: true });
+    expect(enquadramentoDoTipoCliente("  ")).toEqual({ situacao: "ok", enquadramento: ENQUADRAMENTO_P0, presumido: true });
+    expect(enquadramentoDoTipoCliente("grupo_a")).toEqual({ situacao: "nao_suportado", tipoCliente: "grupo_a" });
+  });
+
+  it("a linha oficial é a da classe: a B1 não serve para comercial", () => {
+    expect(resolverTarifa([COPEL], "copel", ENQUADRAMENTO_DEMAIS_CLASSES, "2026-10-22").situacao).toBe("sem_tarifa");
+    expect(resolverTarifa([COPEL, COPEL_B3], "copel", ENQUADRAMENTO_DEMAIS_CLASSES, "2026-10-22")).toEqual({ situacao: "ok", tarifa: COPEL_B3 });
   });
 
   it("nome da distribuidora normalizado (acento, maiúsculas, espaços)", () => {
@@ -151,9 +182,9 @@ describe("tarifa-gd", () => {
 });
 
 describe("auxiliares", () => {
-  it("pendenciasSemDados: sem nenhum dado, pede enquadramento, distribuidora, tarifa, consumo e base", () => {
+  it("pendenciasSemDados: sem nenhum dado, pede distribuidora, tarifa, consumo e base", () => {
     expect(pendenciasSemDados().map((p) => p.codigo)).toEqual(
-      expect.arrayContaining(["enquadramento_ausente", "distribuidora_ausente", "tarifa_base_ausente", "consumo_ausente", "base_tributaria_ausente"]),
+      expect.arrayContaining(["distribuidora_ausente", "tarifa_base_ausente", "consumo_ausente", "base_tributaria_ausente"]),
     );
   });
 

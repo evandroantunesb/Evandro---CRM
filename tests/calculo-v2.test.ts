@@ -133,7 +133,7 @@ describe("linhaDeCalculo: colunas do v2 e coerência com o banco", () => {
     tarifaKwh: T,
     tarifaBaseTributaria: "sem_tributos" as const,
   };
-  const linha = (extra: { autoconsumoFracao?: number | null; precoInversor?: number | null; precoKit?: number } = {}, tributos = { icms: 0.19, pis_cofins: 0.0763 }) => {
+  const linha = (extra: { autoconsumoFracao?: number | null; precoInversor?: number | null; precoKit?: number; icms?: number | null } = {}, tributos = { icms: 0.19, pis_cofins: 0.0763 }) => {
     const r = linhaDeCalculo("empresa", { ...entrada, ...extra }, { ...PARAMETROS, ...tributos }, CONTEXTO);
     if (!r.ok) throw new Error(r.mensagem);
     return r.linha;
@@ -159,6 +159,15 @@ describe("linhaDeCalculo: colunas do v2 e coerência com o banco", () => {
     expect(l.autoconsumo_fracao).toBe(PREMISSAS_PROJECAO.autoconsumoResidencial);
     expect(l.payback_meses).toBeGreaterThan(0);
     expect(coerenteNoBanco(l)).toBe(true);
+  });
+
+  it("ICMS do negócio (item 11) vale no lugar do da empresa; nulo, vale o da empresa", () => {
+    expect(linha({ icms: null }).icms).toBe(0.19);
+    const isento = linha({ icms: 0, precoInversor: 4000 });
+    expect(isento.icms).toBe(0);
+    expect(isento.pis_cofins).toBe(0.0763);
+    // Sem ICMS, a conta sem solar é menor, e a economia também.
+    expect(isento.conta_sem_solar!).toBeLessThan(linha({ precoInversor: 4000 }).conta_sem_solar!);
   });
 
   it("todos os casos sem payback respeitam a regra do banco", () => {

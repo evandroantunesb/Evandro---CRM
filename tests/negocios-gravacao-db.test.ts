@@ -338,13 +338,17 @@ describe("ciclo completo com contato novo", () => {
 
 describe("só o valor da conta: consumo estimado pela tarifa oficial com tributos (30/11/2026)", () => {
   /** (conta − iluminação) ÷ ((TE + TUSD) ÷ (1 − ICMS − PIS/Cofins)), com os números lidos do banco. */
-  async function esperado(conta: number, iluminacao = 20) {
+  async function esperado(conta: number, iluminacao = 20, icmsNegocio: number | null = null) {
     const { data: p } = await servico.from("parametros_calculadora").select("icms, pis_cofins").eq("empresa_id", empresa).single();
-    const { data: t } = await servico.from("tarifas_gd_aneel").select("te_rs_mwh, tusd_rs_mwh, vigencia_inicio, vigencia_fim").eq("distribuidora", "COPEL-DIS");
+    const { data: t } = await servico
+      .from("tarifas_gd_aneel")
+      .select("te_rs_mwh, tusd_rs_mwh, vigencia_inicio, vigencia_fim")
+      .eq("distribuidora", "COPEL-DIS")
+      .eq("subgrupo", "B1");
     const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
     const linha = t!.find((l) => l.vigencia_inicio <= hoje && hoje <= l.vigencia_fim)!;
     const base = Math.round(((Number(linha.te_rs_mwh) + Number(linha.tusd_rs_mwh)) / 1000) * 1e5) / 1e5;
-    const cheia = base / (1 - Number(p!.icms) - Number(p!.pis_cofins));
+    const cheia = base / (1 - (icmsNegocio ?? Number(p!.icms)) - Number(p!.pis_cofins));
     return Math.round(((conta - iluminacao) / cheia) * 100) / 100;
   }
 
@@ -373,6 +377,36 @@ describe("só o valor da conta: consumo estimado pela tarifa oficial com tributo
     }))).ok).toBe(true);
     f = await reabrir(vendedor, r.negocioId);
     expect(f.negocio).toMatchObject({ consumo_estimado_kwh: 1000, tarifa_efetiva_kwh: 1.2 });
+  });
+
+  it("ICMS do negócio (item 11): estima com ele; vazio volta ao da empresa; fora do limite é recusado", async () => {
+    const r = await criar(vendedor, novoNegocio({
+      consumo_medio_kwh: "", valor_fatura_medio: "600,00", tarifa_efetiva_kwh: "",
+      qualif_tipo_cliente: "rural", qualif_distribuidora: "COPEL-DIS",
+    }));
+    let f = await reabrir(vendedor, r.negocioId);
+    const icmsDe = async () => (await servico.from("negocios").select("icms").eq("id", r.negocioId).single()).data!.icms;
+    expect(f.negocio.consumo_estimado_kwh).toBe(await esperado(600));
+    expect(await icmsDe()).toBeNull();
+
+    expect((await editarNegocioComCliente(cliente(vendedor), atual[vendedor.id], edicaoAtual(r.negocioId, f.negocio, { icms: "0" }))).ok).toBe(true);
+    f = await reabrir(vendedor, r.negocioId);
+    expect(Number(await icmsDe())).toBe(0);
+    expect(f.negocio.consumo_estimado_kwh).toBe(await esperado(600, 20, 0));
+    expect(f.negocio.consumo_estimado_kwh!).toBeGreaterThan(await esperado(600));
+
+    // Sem o campo no formulário (outro cartão), o ICMS gravado não muda.
+    expect((await editarNegocioComCliente(cliente(vendedor), atual[vendedor.id], edicaoAtual(r.negocioId, f.negocio))).ok).toBe(true);
+    expect(Number(await icmsDe())).toBe(0);
+
+    expect(await editarNegocioComCliente(cliente(vendedor), atual[vendedor.id], edicaoAtual(r.negocioId, f.negocio, { icms: "50" }))).toEqual({
+      ok: false,
+      mensagem: "ICMS: informe de 0 a 49,99%.",
+    });
+    expect((await editarNegocioComCliente(cliente(vendedor), atual[vendedor.id], edicaoAtual(r.negocioId, f.negocio, { icms: "" }))).ok).toBe(true);
+    f = await reabrir(vendedor, r.negocioId);
+    expect(await icmsDe()).toBeNull();
+    expect(f.negocio.consumo_estimado_kwh).toBe(await esperado(600));
   });
 
   it("sem distribuidora com tarifa oficial, segue sem estimativa", async () => {
@@ -441,10 +475,10 @@ describe("kit", () => {
     const pendencias = pendenciasDaEntrada({ consumoMedioKwh: 315.79, valorFaturaMedio: 300, tarifaKwh: 0.95 });
     const salvo = await salvarKitComCliente(cliente(vendedor), atual[vendedor.id], kitForm());
     expect(salvo).toMatchObject({ ok: true, negocioId: r.negocioId, mensagem: `Kit e resultado técnico salvos. ${mensagemEstimativaIncompleta(pendencias)}` });
-    expect(salvo.mensagem).toContain("Estimativa financeira incompleta: Informe o tipo de cliente na Qualificação SDR");
+    expect(salvo.mensagem).toContain("Estimativa financeira incompleta: Informe a distribuidora de energia na Qualificação SDR");
     expect(salvo.mensagem).toContain("Declare se a tarifa informada inclui tributos.");
     expect(salvo.mensagem).not.toContain("O cálculo anterior");
-    expect(salvo.pendencias?.map((p) => p.codigo)).toEqual(["enquadramento_ausente", "distribuidora_ausente", "base_tributaria_ausente"]);
+    expect(salvo.pendencias?.map((p) => p.codigo)).toEqual(["distribuidora_ausente", "base_tributaria_ausente"]);
     f = await reabrir(vendedor, r.negocioId);
     expect(await contarCalculos(r.negocioId)).toBe(1);
     // Reabrir: o resultado técnico salvo volta igual (5,5 kWp × 120 = 660 kWh/mês), sem nenhum número financeiro.
@@ -494,7 +528,6 @@ describe("kit", () => {
     });
     // Pendências: qualificação (enquadramento, distribuidora), consumo e base tributária da tarifa.
     expect(pendenciasSem.map((p) => p.codigo)).toEqual([
-      "enquadramento_ausente",
       "distribuidora_ausente",
       "consumo_ausente",
       "consumo_estimado_pela_tarifa_base",
@@ -892,7 +925,7 @@ describe("kit", () => {
     expect(r.estimativa?.estado).toBe("incompleta");
     const pendencias = pendenciasDaEntrada({ consumoMedioKwh: 450, valorFaturaMedio: 300, tarifaKwh: 0.95 });
     expect(r.estimativa?.mensagem).toBe(mensagemEstimativaIncompleta(pendencias));
-    expect(r.estimativa?.pendencias.map((p) => p.codigo)).toContain("enquadramento_ausente");
+    expect(r.estimativa?.pendencias.map((p) => p.codigo)).toContain("distribuidora_ausente");
     const f = await reabrir(vendedor, r.negocioId);
     expect(f.kit).toHaveLength(2);
     expect(await contarCalculos(r.negocioId)).toBe(1);
@@ -1104,10 +1137,27 @@ describe("cadastro com qualificação", () => {
     expect(r.estimativa).toBeUndefined();
   });
 
-  it("comercial: negócio e kit salvos, cálculo incompleto com o enquadramento como pendência", async () => {
-    const r = await criar(vendedor, comQualificacao({ qualif_tipo_cliente: "comercial" }));
-    expect(await linhaGravada(r.negocioId)).toMatchObject(SEM_FINANCEIRO);
-    expect(r.estimativa?.pendencias.map((p) => p.codigo)).toContain("enquadramento_nao_suportado");
+  it("comercial, industrial, outro e rural (item 11): cálculo completo pela linha B3 ou B2 da distribuidora", async () => {
+    for (const [tipo, enquadramento] of [
+      ["comercial", "B3/demais_classes/convencional/GD_II"],
+      ["industrial", "B3/demais_classes/convencional/GD_II"],
+      ["outro", "B3/demais_classes/convencional/GD_II"],
+      ["rural", "B2/rural/convencional/GD_II"],
+    ]) {
+      const r = await criar(vendedor, comQualificacao({ qualif_tipo_cliente: tipo }));
+      expect(r.estimativa, tipo).toBeUndefined();
+      const { data } = await servico.from("calculos_solares").select("estado_financeiro, enquadramento, ressalvas").eq("negocio_id", r.negocioId).single();
+      expect(data, tipo).toMatchObject({ estado_financeiro: "completo", enquadramento });
+      expect(data!.ressalvas).not.toContain("tipo_cliente_presumido");
+    }
+  });
+
+  it("sem tipo de cliente: cálculo completo como residencial, com a ressalva", async () => {
+    const r = await criar(vendedor, comQualificacao({ qualif_tipo_cliente: "" }));
+    expect(r.estimativa).toBeUndefined();
+    const { data } = await servico.from("calculos_solares").select("estado_financeiro, enquadramento, ressalvas").eq("negocio_id", r.negocioId).single();
+    expect(data).toMatchObject({ estado_financeiro: "completo", enquadramento: "B1/residencial/convencional/GD_II" });
+    expect(data!.ressalvas).toContain("tipo_cliente_presumido");
   });
 
   it("sem base tributária declarada a tarifa digitada não vira cálculo completo", async () => {

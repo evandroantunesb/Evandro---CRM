@@ -421,7 +421,7 @@ describe("exclusão: só quem pode, sempre com a linha inteira e a autoria no hi
 
 describe("concordância trigger × motor (percentual legal e piso do art. 291)", () => {
   it("para todo ano do motor e toda ligação, a linha completa do motor passa no trigger com os mesmos valores", async () => {
-    const { data: copel } = await servico.from("tarifas_gd_aneel").select("vigencia_inicio, vigencia_fim").eq("distribuidora", "COPEL-DIS").single();
+    const { data: copel } = await servico.from("tarifas_gd_aneel").select("vigencia_inicio, vigencia_fim").eq("distribuidora", "COPEL-DIS").eq("subgrupo", "B1").single();
     const anos = Object.keys(PERCENTUAL_LEGAL_FIO_B_GD2).map(Number);
     expect(anos.length).toBeGreaterThan(0);
     for (const ano of anos) {

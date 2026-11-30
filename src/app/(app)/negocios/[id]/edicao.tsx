@@ -56,6 +56,10 @@ export function EdicaoNegocio({
     autoconsumoFracao: number | null;
     /** Iluminação pública da fatura (R$/mês); padrão R$ 20,00. */
     iluminacaoPublica: number;
+    /** ICMS da conta do cliente (fração); nulo = o da empresa (`icmsEmpresa`). */
+    icms: number | null;
+    /** ICMS da empresa (fração), o padrão quando o do negócio está vazio; nulo = não configurado. */
+    icmsEmpresa: number | null;
     /** Consumo dos 12 meses (janeiro a dezembro), opcional; só para o gráfico da proposta. */
     consumoMensalKwh: number[] | null;
     /** Data prevista (AAAA-MM-DD) ou nula. */
@@ -213,7 +217,7 @@ export function EdicaoNegocio({
             />
             <p className="text-xs text-texto-2">
               Parte da energia gerada que o cliente usa na hora, sem passar pela rede (chuveiro, ar ou geladeira durante o
-              dia). Vazio vale 30%, o padrão residencial. Ao mudar, o cálculo do kit fica desatualizado até recalcular.
+              dia). Vazio vale 30%, o padrão. Ao mudar, o cálculo do kit fica desatualizado até recalcular.
             </p>
           </div>
           <div className="flex flex-col gap-1">
@@ -226,6 +230,20 @@ export function EdicaoNegocio({
             <p className="text-xs text-texto-2">
               Começa com R$ 20,00 de média. Ajuste pelo valor da fatura do cliente; vazio ou zero se ele não paga. Entra igual
               na conta com e sem solar: não muda a economia. Ao mudar, o cálculo do kit fica desatualizado até recalcular.
+            </p>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Campo
+              rotulo="ICMS da conta (%)"
+              name="icms"
+              inputMode="decimal"
+              placeholder={negocio.icmsEmpresa != null ? percentualParaCampo(negocio.icmsEmpresa) : ""}
+              defaultValue={negocio.icms != null ? percentualParaCampo(negocio.icms) : ""}
+            />
+            <p className="text-xs text-texto-2">
+              {negocio.icmsEmpresa != null ? `Vazio vale ${percentualParaCampo(negocio.icmsEmpresa)}%, o ICMS da empresa.` : "Vazio vale o ICMS da empresa."}{" "}
+              Mude só se a conta do cliente tiver outro ICMS (ex.: rural isento: 0). Ao mudar, o cálculo do kit fica
+              desatualizado até recalcular.
             </p>
           </div>
           <ConsumoMesAMes inicial={negocio.consumoMensalKwh} aoCompletar={(media) => setConsumoMedio(media.toLocaleString("pt-BR"))} />

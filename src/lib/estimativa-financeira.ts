@@ -17,7 +17,6 @@ import {
 export type { BaseTributaria };
 
 export type CodigoPendencia =
-  | "enquadramento_ausente"
   | "enquadramento_nao_suportado"
   | "distribuidora_ausente"
   | "distribuidora_sem_tarifa"
@@ -43,7 +42,14 @@ export type EntradaEstimativa = {
 };
 
 /** Dados regulatórios resolvidos (só existem sem nenhuma pendência). */
-export type DadosRegulatorios = { enquadramento: Enquadramento; tarifa: TarifaGd; percentualLegal: number; dataReferencia: string };
+export type DadosRegulatorios = {
+  enquadramento: Enquadramento;
+  /** Sem tipo de cliente: enquadrado como residencial (ressalva `tipo_cliente_presumido`). */
+  tipoClientePresumido: boolean;
+  tarifa: TarifaGd;
+  percentualLegal: number;
+  dataReferencia: string;
+};
 
 export type AvaliacaoEstimativa = { pendencias: Pendencia[]; dados: DadosRegulatorios | null };
 
@@ -63,10 +69,8 @@ export function avaliarEstimativa(e: EntradaEstimativa): AvaliacaoEstimativa {
   const dataReferencia = ctx?.dataReferencia ?? hojeIso();
 
   const enq = enquadramentoDoTipoCliente(ctx?.tipoCliente);
-  if (enq.situacao === "ausente") {
-    add("enquadramento_ausente", "Informe o tipo de cliente na Qualificação SDR (a estimativa cobre cliente residencial).");
-  } else if (enq.situacao === "nao_suportado") {
-    add("enquadramento_nao_suportado", "Enquadramento sem regra validada: a estimativa cobre só cliente residencial (B1 convencional, GD II).");
+  if (enq.situacao === "nao_suportado") {
+    add("enquadramento_nao_suportado", "Tipo de cliente sem regra de estimativa: escolha residencial, rural, comercial, industrial ou outro.");
   }
 
   const tarifa =
@@ -114,7 +118,7 @@ export function avaliarEstimativa(e: EntradaEstimativa): AvaliacaoEstimativa {
     if (positivo(e.tarifaBaseRsKwh) && !(e.tarifaBaseRsKwh > n)) {
       add("tarifa_abaixo_do_fio_b", "A tarifa informada precisa ser maior que o custo da energia compensada (Fio B × percentual legal).");
     }
-    dados = { enquadramento: enq.enquadramento, tarifa: tarifa.tarifa, percentualLegal: percentual, dataReferencia };
+    dados = { enquadramento: enq.enquadramento, tipoClientePresumido: enq.presumido, tarifa: tarifa.tarifa, percentualLegal: percentual, dataReferencia };
   }
 
   return { pendencias: p, dados: p.length ? null : dados };

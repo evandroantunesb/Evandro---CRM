@@ -89,7 +89,8 @@ export function AbaSistema({ ficha }: { ficha: Ficha }) {
                 custoMaterialCaPorKwp: parametros.custo_material_ca_por_kwp,
                 custoEngenharia: parametros.custo_engenharia,
                 comissaoPercentual: parametros.comissao_percentual,
-                icms: Number(parametros.icms),
+                // O ICMS do negócio, quando informado, vale no lugar do da empresa (item 11, 30/11/2026).
+                icms: negocio.icms != null ? Number(negocio.icms) : Number(parametros.icms),
                 pisCofins: Number(parametros.pis_cofins),
                 folgaDimensionamento: Number(parametros.folga_dimensionamento),
               }

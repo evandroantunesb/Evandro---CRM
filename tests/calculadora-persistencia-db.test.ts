@@ -446,7 +446,7 @@ describe("linhas legadas (fórmula antiga, não validada): escala das colunas e 
     if (r.ok || r.incompleta !== true) throw new Error("esperava estimativa incompleta");
     expect(r.geracaoEstimadaKwhMes).toBe(1200); // 10 kWp × 120 (parâmetro real lido do banco)
     // Sem contexto regulatório (qualificação) a estimativa fica incompleta e nada é gravado.
-    expect(r.pendencias.map((p) => p.codigo)).toContain("enquadramento_ausente");
+    expect(r.pendencias.map((p) => p.codigo)).toContain("distribuidora_ausente");
     expect(await contarLinhas(negocio)).toBe(0);
   });
 });

@@ -152,7 +152,6 @@ const VENDEDOR: Partial<Record<Pendencia["codigo"], string>> = {
   base_tributaria_ausente: "se a tarifa inclui tributos (base tributária)",
   base_tributaria_divergente: "a tarifa sem tributos (a informada inclui tributos)",
   tarifa_abaixo_do_fio_b: "uma tarifa maior que o custo da energia compensada",
-  enquadramento_ausente: "o tipo de cliente na Qualificação SDR",
   distribuidora_ausente: "a distribuidora na Qualificação SDR",
 };
 

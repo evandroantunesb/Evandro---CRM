@@ -58,7 +58,7 @@ const COMPLETA: EntradaCalculo = { ...BASE, dadosEstimativa: { contexto: CONTEXT
 describe("calcular (motor): sem os dados regulatórios, estimativa incompleta", () => {
   it("sem contexto: só potência, geração e pendências (nenhum número financeiro)", () => {
     const r = incompleto(calcular(BASE));
-    expect(r.pendencias.map((p) => p.codigo)).toEqual(expect.arrayContaining(["enquadramento_ausente", "distribuidora_ausente", "base_tributaria_ausente"]));
+    expect(r.pendencias.map((p) => p.codigo)).toEqual(expect.arrayContaining(["distribuidora_ausente", "base_tributaria_ausente"]));
     expect(Object.keys(r).sort()).toEqual(["estado", "geracaoEstimadaKwhMes", "pendencias", "potenciaKwp"]);
     for (const campo of ["kwhFaturado", "kwhCompensado", "custoFioB", "contaSemSolar", "contaComSolar", "economiaMensal", "paybackMeses"]) {
       expect(r).not.toHaveProperty(campo);
