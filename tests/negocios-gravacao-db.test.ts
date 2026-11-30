@@ -336,6 +336,58 @@ describe("ciclo completo com contato novo", () => {
   });
 });
 
+describe("só o valor da conta: consumo estimado pela tarifa oficial com tributos (30/11/2026)", () => {
+  /** (conta − iluminação) ÷ ((TE + TUSD) ÷ (1 − ICMS − PIS/Cofins)), com os números lidos do banco. */
+  async function esperado(conta: number, iluminacao = 20) {
+    const { data: p } = await servico.from("parametros_calculadora").select("icms, pis_cofins").eq("empresa_id", empresa).single();
+    const { data: t } = await servico.from("tarifas_gd_aneel").select("te_rs_mwh, tusd_rs_mwh, vigencia_inicio, vigencia_fim").eq("distribuidora", "COPEL-DIS");
+    const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+    const linha = t!.find((l) => l.vigencia_inicio <= hoje && hoje <= l.vigencia_fim)!;
+    const base = Math.round(((Number(linha.te_rs_mwh) + Number(linha.tusd_rs_mwh)) / 1000) * 1e5) / 1e5;
+    const cheia = base / (1 - Number(p!.icms) - Number(p!.pis_cofins));
+    return Math.round(((conta - iluminacao) / cheia) * 100) / 100;
+  }
+
+  it("criar, editar a conta e salvar o kit estimam sem gravar tarifa da conta; a tarifa da conta, quando vem, vence", async () => {
+    const r = await criar(vendedor, novoNegocio({
+      consumo_medio_kwh: "", valor_fatura_medio: "600,00", tarifa_efetiva_kwh: "",
+      qualif_tipo_cliente: "residencial", qualif_distribuidora: "COPEL-DIS",
+    }));
+    let f = await reabrir(vendedor, r.negocioId);
+    expect(f.negocio).toMatchObject({ consumo_medio_kwh: null, consumo_estimado_kwh: await esperado(600), tarifa_efetiva_kwh: null, valor_conta_energia: 600 });
+
+    expect((await editarNegocioComCliente(cliente(vendedor), atual[vendedor.id], edicaoAtual(r.negocioId, f.negocio, {
+      valor_conta_energia: "1.200,00",
+    }))).ok).toBe(true);
+    f = await reabrir(vendedor, r.negocioId);
+    expect(f.negocio).toMatchObject({ consumo_medio_kwh: null, consumo_estimado_kwh: await esperado(1200), tarifa_efetiva_kwh: null });
+
+    const kit = fd({ negocioId: r.negocioId, tipoLigacao: "trifasico", consumoMedioKwh: "", valorFaturaMedio: "",
+      tarifaKwh: "", tarifaBaseTributaria: "", estruturaTelhado: "", componentes: KIT, observacoes: "" });
+    expect((await salvarKitComCliente(cliente(vendedor), atual[vendedor.id], kit)).ok).toBe(true);
+    f = await reabrir(vendedor, r.negocioId);
+    expect(f.negocio).toMatchObject({ consumo_estimado_kwh: await esperado(1200), tarifa_efetiva_kwh: null });
+
+    expect((await editarNegocioComCliente(cliente(vendedor), atual[vendedor.id], edicaoAtual(r.negocioId, f.negocio, {
+      tarifa_efetiva_kwh: "1,2000",
+    }))).ok).toBe(true);
+    f = await reabrir(vendedor, r.negocioId);
+    expect(f.negocio).toMatchObject({ consumo_estimado_kwh: 1000, tarifa_efetiva_kwh: 1.2 });
+  });
+
+  it("sem distribuidora com tarifa oficial, segue sem estimativa", async () => {
+    const r = await criar(vendedor, novoNegocio({ consumo_medio_kwh: "", valor_fatura_medio: "600,00", tarifa_efetiva_kwh: "", qualif_distribuidora: "Distribuidora fictícia" }));
+    const f = await reabrir(vendedor, r.negocioId);
+    expect(f.negocio).toMatchObject({ consumo_medio_kwh: null, consumo_estimado_kwh: null, tarifa_efetiva_kwh: null });
+  });
+
+  it("o banco ainda recusa tarifa da conta sem estimativa", async () => {
+    const r = await criar(vendedor, novoNegocio());
+    const { error } = await servico.from("negocios").update({ tarifa_efetiva_kwh: 0.9, consumo_estimado_kwh: null, consumo_medio_kwh: null }).eq("id", r.negocioId);
+    expect(error?.message).toMatch(/negocios_tarifa_efetiva_com_estimativa/);
+  });
+});
+
 describe("contato já cadastrado", () => {
   it("completa só o que está vazio e avisa quando mantém um dado diferente", async () => {
     const { data: c } = await vendedor.cliente

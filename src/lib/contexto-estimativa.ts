@@ -1,3 +1,4 @@
+import { tarifaPadraoDaConta, type TarifaPadraoConta } from "@/lib/consumo-estimado";
 import { hojeIso } from "@/lib/estimativa-financeira";
 import type { Database } from "@/lib/supabase/database.types";
 import { COLUNAS_TARIFA_GD, tarifaGdDaLinha, type ContextoEstimativa } from "@/lib/tarifa-gd";
@@ -25,3 +26,25 @@ export async function carregarContextoEstimativa(
     tarifas: data.map(tarifaGdDaLinha),
   };
 }
+
+/**
+ * Padrão para estimar o consumo só pelo valor da conta (30/11/2026): tarifa oficial do negócio com os tributos da
+ * empresa (`tarifaPadraoDaConta`). Lê só quando há conta sem kWh nem tarifa da conta; falha de leitura = sem padrão.
+ */
+export async function carregarTarifaPadraoConta(
+  supabase: SupabaseClient<Database>,
+  empresaId: string,
+  negocio: NegocioParaEstimativa,
+  iluminacaoPublica: number,
+): Promise<TarifaPadraoConta | null> {
+  const [contexto, { data: p, error }] = await Promise.all([
+    carregarContextoEstimativa(supabase, negocio),
+    supabase.from("parametros_calculadora").select("icms, pis_cofins").eq("empresa_id", empresaId).maybeSingle(),
+  ]);
+  if (error || p?.icms == null || p.pis_cofins == null) return null;
+  return tarifaPadraoDaConta(contexto, { icms: Number(p.icms), pisCofins: Number(p.pis_cofins) }, iluminacaoPublica);
+}
+
+/** Há valor da conta, sem consumo em kWh nem tarifa da conta: só aí a estimativa precisa do padrão. */
+export const precisaTarifaPadrao = (consumoKwh: number | null | undefined, valorConta: number | null | undefined, tarifaConta: number | null | undefined) =>
+  !(consumoKwh != null && consumoKwh > 0) && valorConta != null && valorConta > 0 && tarifaConta == null;

@@ -17,7 +17,8 @@ test.beforeAll(() => {
 
 const ROTULO_KWH = "Consumo médio (kWh/mês)";
 const ROTULO_FATURA = "Valor médio da fatura (R$, opcional)";
-const TEXTO_PADRAO_KWH = "O kit é salvo mesmo sem o consumo em kWh. Só o valor da conta em R$ não é usado como consumo.";
+const TEXTO_PADRAO_KWH =
+  "O kit é salvo mesmo sem o consumo em kWh. Com o valor da conta e a distribuidora, o consumo é estimado pela tarifa oficial com tributos.";
 
 /** Negócio fictício do vendedor com consumo e fatura gravados (450 kWh e R$ 300,00) e sem kit. */
 async function novoNegocio(nome: string) {
