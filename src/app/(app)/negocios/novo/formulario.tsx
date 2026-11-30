@@ -1,8 +1,10 @@
 "use client";
 
-import { AlertTriangle, ChevronLeft, ChevronRight, FileText, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileText, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, useTransition } from "react";
+import { CampoMoeda } from "@/components/campo-moeda";
+import { CampoSugestoes } from "@/components/campo-sugestoes";
 import { EditorComponentesKit, type LinhaComponente } from "@/components/kit-componentes";
 import { usePrecoSugeridoKit } from "@/components/compras/use-preco-sugerido";
 import { textoAvisosPreco, type MaterialKitVM } from "@/lib/compras/precificacao-kit";
@@ -19,7 +21,7 @@ import {
   sugerirQuantidadeModulos,
 } from "@/lib/calculadora";
 import { resolverConsumo } from "@/lib/consumo-estimado";
-import { formatarCep, formatarMascaraMoeda, formatarNumeroBr, formatarTelefoneBr, lerNumeroBr } from "@/lib/formatacao";
+import { completarMoedaBr, digitarMoedaBr, formatarCep, formatarNumeroBr, formatarTelefoneBr, lerNumeroBr } from "@/lib/formatacao";
 import {
   inversorSugeridoKw,
   kitSimples,
@@ -693,36 +695,28 @@ export function FormularioNegocio({
                   erro={emailValido ? null : "E-mail inválido."}
                 />
               </div>
-              {duplicados.map((d) => (
-                <div key={d.contatoId} className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                  {d.visivel ? (
-                    <>
-                      Já existe o contato <strong>{d.nome}</strong> com esses dados.{" "}
-                      <button
-                        type="button"
-                        className="font-medium underline"
-                        onClick={() => {
-                          setContato({ id: d.contatoId, nome: d.nome, telefone: null, email: null });
-                          setModo("existente");
-                        }}
-                      >
-                        Usar este contato
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      Esse telefone ou e-mail já é de um cliente
-                      {d.responsavel ? (
-                        <>
-                          {" "}
-                          de <strong>{d.responsavel}</strong>
-                        </>
-                      ) : null}
-                      . Fale com o seu gestor antes de seguir.
-                    </>
-                  )}
+              {duplicados
+                .filter((d) => d.visivel)
+                .map((d) => (
+                  <div key={d.contatoId} className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                    Já existe o contato <strong>{d.nome}</strong> com esses dados.{" "}
+                    <button
+                      type="button"
+                      className="font-medium underline"
+                      onClick={() => {
+                        setContato({ id: d.contatoId, nome: d.nome, telefone: null, email: null });
+                        setModo("existente");
+                      }}
+                    >
+                      Usar este contato
+                    </button>
+                  </div>
+                ))}
+              {duplicados.some((d) => !d.visivel) ? (
+                <div className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                  Esse telefone ou e-mail já existe. Fale com o seu gestor antes de seguir.
                 </div>
-              ))}
+              ) : null}
             </>
           )}
 
@@ -842,12 +836,11 @@ export function FormularioNegocio({
                 />
               ) : (
                 <>
-                  <Campo
+                  <CampoMoeda
                     rotulo="Valor médio da conta (R$)"
-                    inputMode="numeric"
                     placeholder="ex.: 650,00"
-                    value={valorFaturaMedio}
-                    onChange={(e) => setValorFaturaMedio(formatarMascaraMoeda(e.target.value))}
+                    valor={valorFaturaMedio}
+                    aoMudar={setValorFaturaMedio}
                   />
                   <Campo
                     rotulo="Tarifa efetiva da conta (R$/kWh)"
@@ -879,25 +872,15 @@ export function FormularioNegocio({
           </div>
 
           <div className="md:max-w-sm">
-            <Campo
+            <CampoSugestoes
               rotulo="Distribuidora"
-              list="distribuidoras-conhecidas"
-              autoComplete="off"
+              opcoes={opcoesDistribuidora}
+              valor={distribuidoraTexto}
+              aoMudar={setDistribuidoraTexto}
               placeholder="Digite para buscar"
-              aria-describedby="distribuidora-ajuda"
-              value={distribuidoraTexto}
-              onChange={(e) => setDistribuidoraTexto(e.target.value)}
+              ajuda={`${opcoesDistribuidora.length} distribuidoras com tarifa oficial. Se não estiver na lista, digite o nome.`}
               maxLength={80}
             />
-            {/* Lista vazia até o primeiro caractere: ao clicar no campo, o navegador não abre as 85 distribuidoras de uma vez. */}
-            <datalist id="distribuidoras-conhecidas">
-              {(distribuidoraTexto.trim() ? opcoesDistribuidora : []).map((r) => (
-                <option key={r} value={r} />
-              ))}
-            </datalist>
-            <p id="distribuidora-ajuda" className="mt-1 text-xs text-texto-2">
-              {opcoesDistribuidora.length} distribuidoras com tarifa oficial. Se não estiver na lista, digite o nome.
-            </p>
           </div>
 
           <div>
@@ -948,13 +931,12 @@ export function FormularioNegocio({
           )}
 
           <div className="md:max-w-sm">
-            <Campo
+            <CampoMoeda
               rotulo="Iluminação pública (R$/mês)"
-              inputMode="decimal"
               placeholder="20,00"
               aria-describedby="iluminacao-ajuda"
-              value={iluminacao}
-              onChange={(e) => setIluminacao(e.target.value)}
+              valor={iluminacao}
+              aoMudar={setIluminacao}
             />
             <p id="iluminacao-ajuda" className="mt-1 text-xs text-texto-2">
               Começa com R$ 20,00 de média. Ajuste pelo valor da fatura; vazio ou zero se o cliente não paga. Entra igual nas
@@ -1081,16 +1063,6 @@ export function FormularioNegocio({
             </div>
           )}
 
-          {/* Não há conferência de módulo, inversor, tensão ou faixa MPPT neste cadastro: o aviso diz isso, sem nenhum
-              "validado" ou "compatível" até existir uma validação de verdade (catálogo com ficha técnica). */}
-          <div role="status" className="flex items-start gap-2 text-xs text-dourado-texto">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-            <span>
-              Compatibilidade técnica não verificada. O Raion ainda não confere módulo, inversor, tensão e faixa MPPT: confirme com a
-              engenharia antes de fechar o kit.
-            </span>
-          </div>
-
           <div className="border-t border-linha pt-5">
             <label className="flex flex-col gap-1">
               <span className="text-sm font-medium text-texto-2">Valor do negócio</span>
@@ -1099,13 +1071,14 @@ export function FormularioNegocio({
                   R$
                 </span>
                 <input
-                  inputMode="numeric"
+                  inputMode="decimal"
                   required
                   value={valor}
                   onChange={(e) => {
-                    setValor(formatarMascaraMoeda(e.target.value));
+                    setValor(digitarMoedaBr(e.target.value));
                     setValorTocado(true);
                   }}
+                  onBlur={(e) => setValor(completarMoedaBr(e.target.value))}
                   className="h-13 w-full bg-transparent font-titulo text-3xl font-light text-texto tabular-nums outline-none placeholder:text-texto-2/50"
                   placeholder="0,00"
                 />

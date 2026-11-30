@@ -46,11 +46,27 @@ export function formatarCep(valor: string) {
   return d.length <= 5 ? d : `${d.slice(0, 5)}-${d.slice(5)}`;
 }
 
-/** Máscara monetária progressiva (dígitos → "1.234,56") pra campos de valor digitado. */
-export function formatarMascaraMoeda(valor: string) {
-  const digitos = valor.replace(/\D/g, "");
-  if (!digitos) return "";
-  return (Number(digitos) / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/**
+ * Valor em reais enquanto se digita: separa o milhar e aceita vírgula com até 2 casas ("24000" → "24.000",
+ * "24000,5" → "24.000,5"). Ponto digitado é ignorado (o milhar é posto aqui). Sempre legível por `lerNumeroBr`.
+ * Substitui a máscara que contava da direita (centavos), em que 24000 virava 240,00 (30/11/2026).
+ */
+export function digitarMoedaBr(texto: string) {
+  const limpo = texto.replace(/[^\d,]/g, "");
+  const virgula = limpo.indexOf(",");
+  // Até 13 dígitos inteiros: acima disso o número perderia precisão (o banco aceita menos de 1e10).
+  const inteiro = (virgula < 0 ? limpo : limpo.slice(0, virgula)).replace(/^0+(?=\d)/, "").slice(0, 13);
+  if (virgula < 0) return inteiro ? Number(inteiro).toLocaleString("pt-BR") : "";
+  const decimais = limpo.slice(virgula + 1).replace(/,/g, "").slice(0, 2);
+  return `${inteiro ? Number(inteiro).toLocaleString("pt-BR") : "0"},${decimais}`;
+}
+
+/** Ao sair do campo: completa os centavos ("24.000" → "24.000,00", "24.000,5" → "24.000,50"). Vazio fica vazio. */
+export function completarMoedaBr(texto: string) {
+  const v = digitarMoedaBr(texto);
+  if (!v) return "";
+  const [inteiro, decimais = ""] = v.split(",");
+  return `${inteiro},${decimais.padEnd(2, "0")}`;
 }
 
 export function formatarDataHora(iso: string) {

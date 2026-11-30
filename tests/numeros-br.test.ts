@@ -1,16 +1,7 @@
 /** Conversor único de números digitados no padrão brasileiro (M2-a) e a ida e volta com a reabertura do kit. */
 import { describe, expect, it } from "vitest";
-import { formatarMascaraMoeda, formatarNumeroBr, lerNumeroBr } from "@/lib/formatacao";
+import { completarMoedaBr, digitarMoedaBr, formatarNumeroBr, lerNumeroBr } from "@/lib/formatacao";
 import { estadoSalvoDoKit } from "@/lib/kit-formulario";
-
-describe("máscara do valor do negócio", () => {
-  it("interpreta dígitos como centavos e mantém o valor que o servidor lê", () => {
-    expect(formatarMascaraMoeda("1000")).toBe("10,00");
-    expect(lerNumeroBr(formatarMascaraMoeda("1000"))).toBe(10);
-    expect(formatarMascaraMoeda("R$ 10.000,50")).toBe("10.000,50");
-    expect(lerNumeroBr(formatarMascaraMoeda("R$ 10.000,50"))).toBe(10000.5);
-  });
-});
 
 describe("lerNumeroBr", () => {
   it.each([
@@ -89,5 +80,45 @@ describe("formatarNumeroBr ↔ lerNumeroBr (reabrir e salvar sem editar)", () =>
     // Antes a reabertura cortava em 2 casas e a tarifa salva de novo mudava (0,9512 → 0,95).
     expect(lerNumeroBr(estado.tarifaKwh)).toBe(0.9512);
     expect(lerNumeroBr(estado.linhas[0].potenciaW)).toBe(550);
+  });
+});
+
+describe("digitarMoedaBr e completarMoedaBr (valor em reais digitado)", () => {
+  it("separa o milhar enquanto se digita: 24000 é vinte e quatro mil", () => {
+    expect(digitarMoedaBr("24000")).toBe("24.000");
+    expect(digitarMoedaBr("1234567")).toBe("1.234.567");
+    expect(digitarMoedaBr("24.0000")).toBe("240.000");
+    expect(digitarMoedaBr("R$ 5000")).toBe("5.000");
+    expect(digitarMoedaBr("")).toBe("");
+    expect(digitarMoedaBr("abc")).toBe("");
+    expect(digitarMoedaBr("12345678901234567")).toBe("1.234.567.890.123");
+  });
+
+  it("aceita vírgula com até 2 casas e ignora uma segunda vírgula", () => {
+    expect(digitarMoedaBr("24000,")).toBe("24.000,");
+    expect(digitarMoedaBr("24000,5")).toBe("24.000,5");
+    expect(digitarMoedaBr("24000,567")).toBe("24.000,56");
+    expect(digitarMoedaBr("24000,5,6")).toBe("24.000,56");
+    expect(digitarMoedaBr(",5")).toBe("0,5");
+    expect(digitarMoedaBr("0007")).toBe("7");
+  });
+
+  it("completa os centavos ao sair do campo", () => {
+    expect(completarMoedaBr("24.000")).toBe("24.000,00");
+    expect(completarMoedaBr("24.000,5")).toBe("24.000,50");
+    expect(completarMoedaBr("24.000,")).toBe("24.000,00");
+    expect(completarMoedaBr("")).toBe("");
+  });
+
+  it("o texto sempre volta ao mesmo número por lerNumeroBr", () => {
+    for (const [digitado, numero] of [
+      ["24000", 24000],
+      ["24000,5", 24000.5],
+      ["1234567,89", 1234567.89],
+      ["0,9", 0.9],
+    ] as const) {
+      expect(lerNumeroBr(digitarMoedaBr(digitado))).toBe(numero);
+      expect(lerNumeroBr(completarMoedaBr(digitado))).toBe(numero);
+    }
   });
 });

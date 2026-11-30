@@ -1,5 +1,6 @@
 "use client";
 
+import { CampoMoeda } from "@/components/campo-moeda";
 import { Botao, CLASSE_ENTRADA, Campo } from "@/components/ui";
 import { categoriasDoTipo, materialServeAoTipo, type MaterialKitVM } from "@/lib/compras/precificacao-kit";
 import { DIAS_PRECO_ANTIGO, diasDesde } from "@/lib/compras/precos";
@@ -97,7 +98,8 @@ export function EditorComponentesKit({
         const semPotencia =
           (tipo === "modulo" || tipo === "inversor") && materiais.some((m) => categoriasDoTipo(tipo).includes(m.categoria) && m.potenciaW == null);
         return (
-          <div key={tipo} className="flex flex-col gap-2">
+          // @container: as colunas da linha seguem a largura do quadro, não da tela (no Novo negócio a coluna é estreita).
+          <div key={tipo} className="@container flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium text-texto">{ROTULO_TIPO_COMPONENTE_KIT[tipo]}</span>
               <button type="button" onClick={() => adicionar(tipo)} className="text-xs font-medium text-dourado-texto hover:underline">
@@ -117,9 +119,9 @@ export function EditorComponentesKit({
               const pedePreco = !material || !material.temPreco;
               const dias = material?.dataPreco ? diasDesde(material.dataPreco, hoje) : null;
               return (
-                <div key={i} className="grid grid-cols-2 items-end gap-2 rounded-lg bg-superficie-2 p-2 md:grid-cols-[2fr_1fr_1fr_auto]">
+                <div key={i} className="grid grid-cols-2 items-end gap-2 rounded-lg bg-superficie-2 p-2 @lg:grid-cols-[2fr_1fr_1fr_auto] [&>*]:min-w-0 [&_input]:w-full [&_input]:min-w-0 [&_select]:w-full [&_select]:min-w-0">
                   {(opcoes.length > 0 || l.materialId) && (
-                    <label className="col-span-2 flex flex-col gap-1 text-sm md:col-span-1">
+                    <label className="col-span-2 flex flex-col gap-1 text-sm @lg:col-span-1">
                       <span className="font-medium text-texto-2">Material</span>
                       <select
                         value={l.materialId ?? FORA_DA_TABELA}
@@ -139,13 +141,15 @@ export function EditorComponentesKit({
                     </label>
                   )}
                   {foraDaTabela && (
-                    <Campo
-                      rotulo="Modelo / descrição"
-                      value={l.descricao}
-                      onChange={(e) => atualizar(i, { descricao: e.target.value })}
-                      placeholder={tipo === "modulo" ? "Ex.: Módulo 550 W" : "Ex.: Inversor 5 kW"}
-                      aria-invalid={doCampo(i, "descricao") || undefined}
-                    />
+                    <div className="col-span-2 @lg:col-span-1">
+                      <Campo
+                        rotulo="Modelo / descrição"
+                        value={l.descricao}
+                        onChange={(e) => atualizar(i, { descricao: e.target.value })}
+                        placeholder={tipo === "modulo" ? "Ex.: Módulo 550 W" : "Ex.: Inversor 5 kW"}
+                        aria-invalid={doCampo(i, "descricao") || undefined}
+                      />
+                    </div>
                   )}
                   <Campo
                     rotulo="Potência (W)"
@@ -163,19 +167,20 @@ export function EditorComponentesKit({
                     onChange={(e) => atualizar(i, { quantidade: e.target.value })}
                     aria-invalid={doCampo(i, "quantidade") || undefined}
                   />
-                  <Botao type="button" variante="secundario" onClick={() => remover(i)}>
-                    Remover
-                  </Botao>
+                  <div className="col-span-2 @lg:col-span-1">
+                    <Botao type="button" variante="secundario" onClick={() => remover(i)}>
+                      Remover
+                    </Botao>
+                  </div>
                   {pedePreco && (
-                    <div className="col-span-full flex flex-col gap-2 sm:flex-row sm:items-end">
+                    <div className="col-span-full flex flex-col gap-2 @md:flex-row @md:items-end">
                       <p className="flex-1 rounded-lg bg-dourado/10 px-3 py-2 text-xs leading-relaxed text-texto">
                         {foraDaTabela ? "Item fora da tabela de preços." : "Sem preço na tabela de preços."} Informe o preço de venda deste item por unidade.
                       </p>
-                      <Campo
+                      <CampoMoeda
                         rotulo="Preço de venda (R$)"
-                        inputMode="decimal"
-                        value={l.precoVendaManual ?? ""}
-                        onChange={(e) => atualizar(i, { precoVendaManual: e.target.value })}
+                        valor={l.precoVendaManual ?? ""}
+                        aoMudar={(texto) => atualizar(i, { precoVendaManual: texto })}
                         placeholder="0,00"
                         aria-invalid={doCampo(i, "precoVendaManual") || undefined}
                       />

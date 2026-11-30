@@ -1,7 +1,8 @@
 // E0 — a interface nunca afirma compatibilidade técnica sem uma validação real.
 // Antes: o assistente de novo negócio exibia sempre "Combinação compatível · MPPT validado · Voc validado"
-// e um botão que mostrava alertas de exemplo, sem nenhuma conferência por trás. Enquanto não houver
-// catálogo com ficha técnica e regras de compatibilidade, a tela diz "Compatibilidade técnica não verificada".
+// e um botão que mostrava alertas de exemplo, sem nenhuma conferência por trás. Depois veio o aviso
+// "Compatibilidade técnica não verificada", que saiu em 30/11/2026 a pedido do Evandro: a conferência técnica do
+// kit é da engenharia de cada empresa, e o Raion não fala dela (nem que confere, nem que não confere).
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -33,11 +34,9 @@ describe("compatibilidade técnica: nenhum texto fixo de validação", () => {
     expect(achados).toEqual([]);
   });
 
-  it("o assistente de novo negócio avisa 'Compatibilidade técnica não verificada'", () => {
+  it("o assistente de novo negócio não fala de compatibilidade técnica", () => {
     const formulario = readFileSync(FORMULARIO, "utf8");
-    expect(formulario).toContain("Compatibilidade técnica não verificada");
-    // O aviso é um status acessível e não depende de botão nem de estado de exemplo.
-    expect(formulario).toContain('role="status"');
+    expect(formulario).not.toContain("Compatibilidade técnica não verificada");
     expect(formulario).not.toContain("mostrarAlertasExemplo");
   });
 

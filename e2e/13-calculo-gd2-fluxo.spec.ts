@@ -125,9 +125,7 @@ test.describe("calculadora GD II integrada", () => {
     );
     await expect(page.getByTestId("tarifa-informada")).toHaveCount(0);
     await expect(page.getByTestId("limitacoes-estimativa")).not.toHaveAttribute("open", "");
-    await expect(page.getByTestId("detalhes-tecnicos")).not.toHaveAttribute("open", "");
-    await expect(page.getByTestId("detalhes-tecnicos")).toContainText("214,5356");
-    await expect(page.getByTestId("detalhes-tecnicos")).toContainText("Data de referência: 22/10/2026.");
+    await expect(page.getByTestId("detalhes-tecnicos")).toHaveCount(0);
 
     // Salvar: linha completa com o retrato dos parâmetros.
     await page.getByRole("button", { name: /^Salvar kit/ }).click();
@@ -175,7 +173,6 @@ test.describe("calculadora GD II integrada", () => {
     await expect(page.getByTestId("premissas-projecao")).toContainText("autoconsumo de 30%");
     await expect(page.getByTestId("projecao-25-anos")).toBeVisible();
     await expect(page.getByTestId("hipotese-autoconsumo")).toHaveCount(0);
-    await expect(page.getByTestId("detalhes-tecnicos")).not.toHaveAttribute("open", "");
     await expect(page.getByTestId("calculo-historico")).toHaveCount(0);
     // Link antigo (proposta com conta e economia, D1/D2 congelados): sem link emitido, o cartão fica escondido.
     await abrirAba(page, "Proposta e contrato");
@@ -259,19 +256,21 @@ test.describe("calculadora GD II integrada", () => {
     await expect(page.getByText("Cliente GD II Copel (fictício)")).toHaveCount(0);
   });
 
-  test("ligação muda o piso (art. 291): monofásico 30 kWh e trifásico 100 kWh na prévia", async ({ page }) => {
+  test("a ligação chega ao motor: só o bifásico presume três condutores (50 kWh) na prévia", async ({ page }) => {
     await relogioDoServidor(page, DATA_CALCULO);
     const n = await negocioResidencialCopel("Cliente GD II pisos (fictício)");
     await entrarComo(page, base.usuarios.vendedor, base.senha);
     await page.goto(fichaNaAba(n.id, "Conta e sistema"));
     await montarKit(page);
-    const detalhes = page.getByTestId("detalhes-tecnicos");
+    // O piso não aparece mais na tela (a caixa "Detalhes técnicos" saiu em 30/11/2026). A ligação chega ao motor:
+    // só o bifásico traz a premissa presumida dos três condutores (50 kWh); o valor de cada piso é testado no motor.
+    const premissas = page.getByTestId("premissas-presumidas");
     await page.getByLabel("Tipo de ligação").selectOption("monofasico");
-    await expect(detalhes).toContainText("art. 291): 30 kWh");
+    await expect(premissas).not.toContainText("bifásico");
     await page.getByLabel("Tipo de ligação").selectOption("trifasico");
-    await expect(detalhes).toContainText("art. 291): 100 kWh");
+    await expect(premissas).not.toContainText("bifásico");
     await page.getByLabel("Tipo de ligação").selectOption("bifasico");
-    await expect(detalhes).toContainText("art. 291): 50 kWh");
+    await expect(premissas).toContainText("bifásico considerado a três condutores (custo de disponibilidade de 50 kWh)");
     await expect(page.getByTestId("previa-economia")).toHaveText(/^R\$\s274,42\/mês$/);
   });
 

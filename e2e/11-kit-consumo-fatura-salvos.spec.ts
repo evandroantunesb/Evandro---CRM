@@ -122,7 +122,8 @@ test.describe("kWh e fatura do kit preservados", () => {
     await abrirAba(page, "Conta e sistema");
     await abrirCartao(page, "Conta de luz e local");
     await expect(page.getByLabel("Consumo médio (12 meses, kWh)")).toHaveValue("450");
-    await expect(page.getByLabel("Valor da conta de energia (R$)")).toHaveValue("300");
+    // Campo de valor em reais: mostra os centavos (30/11/2026).
+    await expect(page.getByLabel("Valor da conta de energia (R$)")).toHaveValue("300,00");
   });
 
   test("limpar em Conta de luz e local apaga os dois; no kit os avisos somem e o texto atual volta; salvar mantém vazio", async ({ page }) => {

@@ -165,5 +165,6 @@ export const escolher = (page: Page, grupo: string, opcao: string | RegExp) =>
 export async function preencherCondicoes(page: Page, texto: string) {
   const condicoes = page.getByTestId("condicoes-pagamento");
   await expect(condicoes.getByRole("checkbox", { name: "À vista" })).toBeChecked();
-  await condicoes.getByLabel("Observação (opcional)", { exact: true }).fill(texto);
+  // Pelo nome acessível: o texto do rótulo inclui o que já está na caixa (o rascunho da emissão anterior volta).
+  await condicoes.getByRole("textbox", { name: "Observação (opcional)", exact: true }).fill(texto);
 }
