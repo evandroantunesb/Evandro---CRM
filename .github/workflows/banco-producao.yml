@@ -232,11 +232,11 @@ jobs:
       # Trava fail-closed: o conjunto do dry-run acima precisa ser exatamente o autorizado, senão o
       # job termina aqui, antes da aplicação. Sem credenciais. Para autorizar outro conjunto, a lista
       # abaixo muda por commit revisado (e uma nova tag), nunca por entrada do operador.
-      # Classes B2/B3 e ICMS por negócio (#448, 30/11/2026): só ela, com a 20261227100000 (#446) já aplicada.
+      # Tipo de sistema (#452, 30/11/2026): só ela, com a 20261228100000 (#448) já aplicada.
       - name: Conferir que o conjunto pendente é exatamente o autorizado
         env:
           MIGRATIONS_AUTORIZADAS: |
-                        20261228100000_classes_b2_b3_icms_negocio.sql
+                        20261229100000_tipo_sistema.sql
         run: bash .github/scripts/validar-conjunto-migrations.sh "$RUNNER_TEMP/dry-run.txt"
       - name: Aplicar (supabase db push --include-all)
         env:
