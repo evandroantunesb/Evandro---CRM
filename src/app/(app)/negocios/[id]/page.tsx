@@ -139,6 +139,13 @@ export default async function DetalheNegocio({ params, searchParams }: PageProps
             obra={obraDoNegocio}
             proposta={marcoProposta}
             hrefBase={`/negocios/${negocio.id}?aba=proposta`}
+            // Antes da primeira proposta, "Gerar proposta" passa por Conta e sistema (conta, estrutura e kit); de lá,
+            // "Continuar para a proposta" leva ao pagamento e à emissão (30/11/2026).
+            hrefProposta={
+              !ehEletroposto && marcoProposta.estado === "pendente" && abas.some((a) => a.id === "sistema")
+                ? `/negocios/${negocio.id}?aba=sistema`
+                : undefined
+            }
             soVenda={ehEletroposto}
           >
             {fechamento}

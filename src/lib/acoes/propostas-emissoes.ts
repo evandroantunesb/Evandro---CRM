@@ -69,7 +69,7 @@ export async function emitirPropostaSimples(_: ResultadoAcao, formData: FormData
   const [negocioR, componentesR, parametrosR, identidadeR, modeloR, ultima, regrasCondicoes] = await Promise.all([
     supabase
       .from("negocios")
-      .select("empresa_id, valor, consumo_medio_kwh, consumo_mensal_kwh, arquivado_em, contatos(nome, endereco, cidade, uf)")
+      .select("empresa_id, valor, consumo_medio_kwh, consumo_estimado_kwh, consumo_mensal_kwh, arquivado_em, contatos(nome, endereco, cidade, uf)")
       .eq("id", negocioId)
       .maybeSingle(),
     supabase.from("kit_componentes").select("tipo, descricao, potencia_w, quantidade").eq("negocio_id", negocioId).order("ordem"),
@@ -125,6 +125,8 @@ export async function emitirPropostaSimples(_: ResultadoAcao, formData: FormData
     contatoEndereco: contato ? [contato.endereco, contato.cidade, contato.uf].filter(Boolean).join(" · ") : null,
     valorNegocio: negocio.valor,
     consumoMedioKwhNegocio: negocio.consumo_medio_kwh,
+    // Sem consumo informado, o estimado pelo valor da conta (30/11/2026: o consumo não é obrigatório).
+    consumoEstimadoKwhNegocio: negocio.consumo_estimado_kwh,
     // Gráfico mês a mês (proposta completa, PR 4): curva da empresa e consumo dos 12 meses do negócio, congelados aqui.
     curvaGeracao: parametrosR.data?.curva_geracao_mensal?.map(Number) ?? null,
     consumoMensalKwhNegocio: negocio.consumo_mensal_kwh?.map(Number) ?? null,

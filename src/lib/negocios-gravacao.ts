@@ -20,7 +20,7 @@ import type { Pendencia } from "@/lib/estimativa-financeira";
 import { cnpjValido, cpfValido, formatarDocumento, soDigitos } from "@/lib/dados-cliente-contrato";
 import { mensagemErro } from "@/lib/erros";
 import { formatarMoeda, lerNumeroBr, MENSAGEM_NUMERO_BR } from "@/lib/formatacao";
-import { algumMesPresente, lerDozeMeses } from "@/lib/geracao-mensal";
+import { algumMesPresente, lerDozeMeses, mediaDosMeses } from "@/lib/geracao-mensal";
 import { gravarPrecificacaoNegocio } from "@/lib/compras/precificacao-gravacao";
 import {
   completarContato,
@@ -470,7 +470,13 @@ export async function editarNegocioComCliente(
       : null;
   if (consumoMensal && !consumoMensal.ok) return { ok: false, mensagem: consumoMensal.mensagem };
 
-  const consumoEdicao = resolverConsumo(d.consumo_medio_kwh, d.valor_conta_energia, d.tarifa_efetiva_kwh);
+  // Com os 12 meses e o consumo médio vazio, o médio é a média deles (30/11/2026; a tela já preenche o campo).
+  const mediaMeses = consumoMensal?.ok && consumoMensal.valores ? mediaDosMeses(consumoMensal.valores) : null;
+  const consumoEdicao = resolverConsumo(
+    d.consumo_medio_kwh ?? (mediaMeses != null && mediaMeses > 0 ? mediaMeses : null),
+    d.valor_conta_energia,
+    d.tarifa_efetiva_kwh,
+  );
   const camposSolares = ehEletroposto || !temTecnico
     ? {}
     : {

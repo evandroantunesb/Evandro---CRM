@@ -5,6 +5,7 @@ import { secoesCondicoesEmitidas } from "@/lib/condicoes-pagamento-exibicao";
 import type { CondicoesEmitidas } from "@/lib/condicoes-pagamento-proposta";
 import {
   coberturaDoConsumo,
+  consumoDaEmissao,
   dataBr,
   economiaDaEmissao,
   fioBDaEmissao,
@@ -26,6 +27,7 @@ import { GeracaoMensalDaProposta } from "./geracao-mensal";
 export function PropostaEmitida({ token, dados }: { token: string; dados: DadosEmissaoSimples }) {
   const vencida = dados.comercial.validadeAte < hojeEmSaoPaulo();
   const cobertura = coberturaDoConsumo(dados);
+  const consumo = consumoDaEmissao(dados);
   const institucional = temConteudoV6(dados) ? dados.institucional : null;
   const posVenda = temConteudoV6(dados) ? dados.comercial.posVenda : null;
   const whatsapp = temConteudoV6(dados) ? linkWhatsappDaProposta(dados) : null;
@@ -77,10 +79,12 @@ export function PropostaEmitida({ token, dados }: { token: string; dados: DadosE
               </dd>
             </div>
           )}
-          <div>
-            <dt className="text-zinc-500">Consumo informado</dt>
-            <dd>{dados.sistema.consumoMedioKwh.toLocaleString("pt-BR")} kWh/mês</dd>
-          </div>
+          {consumo && (
+            <div>
+              <dt className="text-zinc-500">{consumo.origem === "estimado" ? "Consumo estimado pela conta" : "Consumo informado"}</dt>
+              <dd>{consumo.kwh.toLocaleString("pt-BR")} kWh/mês</dd>
+            </div>
+          )}
           {dados.sistema.geracao && (
             <div>
               <dt className="text-zinc-500">Geração estimada</dt>

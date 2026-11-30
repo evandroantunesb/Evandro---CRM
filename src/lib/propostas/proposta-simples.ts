@@ -29,7 +29,7 @@ import {
 import { linhasCondicoesEmitidas } from "@/lib/condicoes-pagamento-exibicao";
 import { valorComoPersistido } from "@/lib/consumo-persistido";
 import { TIPOS_COMPONENTE_KIT } from "@/lib/tipos";
-import { distribuirGeracaoMensal } from "@/lib/geracao-mensal";
+import { distribuirGeracaoMensal, mediaDosMeses } from "@/lib/geracao-mensal";
 import { esquemaEconomiaEmitida, type EconomiaEmitida } from "./economia-emissao";
 import { ANOS_FIO_B_PROPOSTA, fraseParcelaEconomia } from "./textos-economia";
 
@@ -350,6 +350,39 @@ const esquemaV9 = esquemaV8.extend({
 });
 type TextosEconomia = z.infer<typeof esquemaV9>["textosEconomia"];
 
+/**
+ * Esquema 10 (proposta rápida, 30/11/2026): o consumo é opcional e diz de onde veio. A proposta sai só com o valor da
+ * conta (consumo estimado pela conta) ou sem consumo nenhum (sem cobertura nem gráfico mês a mês).
+ */
+const esquemaV10 = esquemaV9.extend({
+  esquema: z.literal(10),
+  sistema: esquemaV9.shape.sistema.extend({
+    consumoMedioKwh: numeroPositivo.nullable(),
+    consumoOrigem: z.enum(["informado", "estimado"]).nullable(),
+  }),
+});
+
+/** Consumo da versão emitida: até o esquema 9 sempre informado; no 10, informado, estimado pela conta ou nenhum. */
+export type ConsumoEmitido = { kwh: number; origem: "informado" | "estimado" };
+export function consumoDaEmissao(d: {
+  esquema: number;
+  sistema: { consumoMedioKwh: number | null; consumoOrigem?: "informado" | "estimado" | null };
+}): ConsumoEmitido | null {
+  if (d.sistema.consumoMedioKwh == null) return null;
+  return { kwh: d.sistema.consumoMedioKwh, origem: d.esquema >= 10 ? (d.sistema.consumoOrigem ?? "informado") : "informado" };
+}
+
+/** No esquema 10, consumo e origem andam juntos, e o gráfico mês a mês só existe com consumo. */
+function consumoConfere(d: {
+  esquema: number;
+  mensal?: MensalEmitido | null;
+  sistema: { consumoMedioKwh: number | null; consumoOrigem?: string | null };
+}): boolean {
+  if (d.esquema < 10) return true;
+  if ((d.sistema.consumoMedioKwh == null) !== (d.sistema.consumoOrigem == null)) return false;
+  return d.sistema.consumoMedioKwh != null || !d.mensal;
+}
+
 /** Economia da versão emitida (só os esquemas 7 em diante podem tê-la). */
 export const economiaDaEmissao = (d: { esquema: number; economia?: EconomiaEmitida | null }): EconomiaEmitida | null =>
   d.esquema >= 7 ? (d.economia ?? null) : null;
@@ -367,7 +400,7 @@ export const fioBDaEmissao = (d: ComTextos): FioBEmitido | null => (d.esquema >=
 export const parcelaEconomiaDaEmissao = (d: ComTextos): string | null => (d.esquema >= 9 ? (d.textosEconomia?.parcelaEconomia ?? null) : null);
 
 /** Versões com o pós-venda e o conteúdo institucional da empresa (esquema 6 em diante). */
-export const temConteudoV6 = <D extends { esquema: number }>(d: D): d is Extract<D, { esquema: 6 | 7 | 8 | 9 }> => d.esquema >= 6;
+export const temConteudoV6 = <D extends { esquema: number }>(d: D): d is Extract<D, { esquema: 6 | 7 | 8 | 9 | 10 }> => d.esquema >= 6;
 
 /** Os textos do esquema 9 acompanham a economia: sem ela, nenhum dos dois. */
 const textosConferem = (d: ComTextos & { economia?: EconomiaEmitida | null }) =>
@@ -382,19 +415,20 @@ function mensalConfere(d: { esquema: number; mensal?: MensalEmitido | null; sist
 }
 
 export const esquemaDadosEmissaoSimples = z
-  .discriminatedUnion("esquema", [esquemaV4, esquemaV5, esquemaV6, esquemaV7, esquemaV8, esquemaV9])
+  .discriminatedUnion("esquema", [esquemaV4, esquemaV5, esquemaV6, esquemaV7, esquemaV8, esquemaV9, esquemaV10])
   // O rodapé acompanha o que a proposta promete: com economia, o aviso das estimativas; sem ela, o da geração.
   .refine((d) => d.rodape === rodapeDaProposta(d.sistema.geracao != null, economiaDaEmissao(d) != null), {
     path: ["rodape"],
     message: "Rodapé não confere com a proposta.",
   })
   .refine(mensalConfere, { path: ["mensal"], message: "Geração mês a mês não confere com a geração da proposta." })
-  .refine(textosConferem, { path: ["textosEconomia"], message: "Os textos da economia acompanham a economia." });
+  .refine(textosConferem, { path: ["textosEconomia"], message: "Os textos da economia acompanham a economia." })
+  .refine(consumoConfere, { path: ["sistema", "consumoOrigem"], message: "Consumo e origem do consumo não conferem." });
 
 /** Qualquer versão já emitida (leitura). */
 export type DadosEmissaoSimples = z.infer<typeof esquemaDadosEmissaoSimples>;
 /** O que uma emissão nova grava. */
-export type DadosEmissaoAtual = z.infer<typeof esquemaV9>;
+export type DadosEmissaoAtual = z.infer<typeof esquemaV10>;
 
 /** JSON canônico (chaves ordenadas): o mesmo conteúdo gera sempre os mesmos bytes, não importa a ordem do jsonb. */
 export function jsonCanonico(valor: unknown): string {
@@ -468,6 +502,8 @@ export type EntradaEmissaoSimples = {
   valorNegocio: number | null;
   /** Consumo do NEGÓCIO (nunca do cálculo salvo). */
   consumoMedioKwhNegocio: number | null;
+  /** Consumo estimado pelo valor da conta (negócio sem consumo informado); nulo = sem estimativa. */
+  consumoEstimadoKwhNegocio?: number | null;
   /** Itens ATUAIS do kit do negócio (`kit_componentes`), na ordem. */
   componentes: { tipo: string; descricao: string; quantidade: number; potencia_w: number | null }[];
   /** Produtividade confirmada pelo admin (ver `produtividadeConfirmada`); nulo = geração fora da proposta. */
@@ -574,7 +610,6 @@ export function montarDadosEmissaoSimples(e: EntradaEmissaoSimples): ResultadoMo
       ? montarCondicoesPagamento(e.condicoes.entrada, e.condicoes.regras, e.valorNegocio!, e.hoje)
       : ({ ok: false, pendencias: [MENSAGEM_NENHUMA_CONDICAO] } as const);
   if (condicoes && !condicoes.ok) pendencias.push(...condicoes.pendencias);
-  if (!(typeof e.consumoMedioKwhNegocio === "number" && e.consumoMedioKwhNegocio > 0)) pendencias.push("Informe o consumo médio do cliente no negócio.");
   if (!e.validadeAte) pendencias.push(MENSAGEM_VALIDADE_OBRIGATORIA);
   else if (!dataIsoValida(e.validadeAte)) pendencias.push("Validade inválida.");
   else if (e.validadeAte < e.hoje) pendencias.push(MENSAGEM_VALIDADE_PASSADA);
@@ -586,22 +621,26 @@ export function montarDadosEmissaoSimples(e: EntradaEmissaoSimples): ResultadoMo
     quantidade: c.quantidade,
     potenciaW: c.potencia_w != null && c.potencia_w > 0 ? c.potencia_w : null,
   }));
-  // Gráfico mês a mês: só com geração (produtividade confirmada) e curva da empresa; consumo dos 12 meses ou a média.
-  const geracaoMensal = sistema.geracao && e.curvaGeracao ? distribuirGeracaoMensal(sistema.geracao.kwhMes, e.curvaGeracao) : null;
-  const mensal = geracaoMensal
-    ? e.consumoMensalKwhNegocio
-      ? { geracaoKwh: geracaoMensal, consumoKwh: [...e.consumoMensalKwhNegocio], consumoOrigem: "informado" as const }
-      : { geracaoKwh: geracaoMensal, consumoKwh: Array<number>(12).fill(e.consumoMedioKwhNegocio!), consumoOrigem: "media" as const }
-    : null;
+  const consumo = consumoDaProposta(e);
+  // Gráfico mês a mês: só com geração (produtividade confirmada), curva da empresa e algum consumo: o dos 12 meses
+  // ou a média.
+  const geracaoMensal = sistema.geracao && e.curvaGeracao && consumo ? distribuirGeracaoMensal(sistema.geracao.kwhMes, e.curvaGeracao) : null;
+  const mensal =
+    geracaoMensal && consumo
+      ? e.consumoMensalKwhNegocio
+        ? { geracaoKwh: geracaoMensal, consumoKwh: [...e.consumoMensalKwhNegocio], consumoOrigem: "informado" as const }
+        : { geracaoKwh: geracaoMensal, consumoKwh: Array<number>(12).fill(consumo.kwh), consumoOrigem: "media" as const }
+      : null;
   const candidato = {
-    esquema: 9 as const,
+    esquema: 10 as const,
     cliente: { nome: e.contatoNome!.trim(), endereco: e.contatoEndereco?.trim() || null },
     sistema: {
       kitNome: nomeKitPersonalizado(
         e.componentes.map((c): ComponenteKit => ({ tipo: c.tipo as ComponenteKit["tipo"], descricao: c.descricao, potenciaW: c.potencia_w, quantidade: c.quantidade })),
       ),
       potenciaKwp: sistema.potenciaKwp,
-      consumoMedioKwh: e.consumoMedioKwhNegocio!,
+      consumoMedioKwh: consumo?.kwh ?? null,
+      consumoOrigem: consumo?.origem ?? null,
       modulos: sistema.modulos.quantidade > 0 ? sistema.modulos : null,
       geracao: sistema.geracao,
       componentes,
@@ -630,15 +669,29 @@ export function montarDadosEmissaoSimples(e: EntradaEmissaoSimples): ResultadoMo
       : null,
     rodape: rodapeDaProposta(sistema.geracao != null, e.economia != null),
   };
-  const analisado = esquemaV9.safeParse(candidato);
+  const analisado = esquemaV10.safeParse(candidato);
   if (
     !analisado.success ||
     analisado.data.rodape !== rodapeDaProposta(analisado.data.sistema.geracao != null, analisado.data.economia != null) ||
     !mensalConfere(analisado.data) ||
-    !textosConferem(analisado.data)
+    !textosConferem(analisado.data) ||
+    !consumoConfere(analisado.data)
   )
     return { ok: false, pendencias: ["Os dados do negócio não passaram na conferência da proposta. Revise o kit e o cliente."] };
   return { ok: true, dados: analisado.data };
+}
+
+/**
+ * Consumo que vai na proposta (30/11/2026: não é obrigatório): o médio informado; senão a média dos 12 meses; senão
+ * o estimado pelo valor da conta; senão nenhum.
+ */
+function consumoDaProposta(e: EntradaEmissaoSimples): ConsumoEmitido | null {
+  const positivo = (v: number | null | undefined): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
+  if (positivo(e.consumoMedioKwhNegocio)) return { kwh: e.consumoMedioKwhNegocio, origem: "informado" };
+  const meses = e.consumoMensalKwhNegocio;
+  if (meses?.length === 12 && positivo(mediaDosMeses(meses))) return { kwh: mediaDosMeses(meses), origem: "informado" };
+  if (positivo(e.consumoEstimadoKwhNegocio)) return { kwh: Math.round(e.consumoEstimadoKwhNegocio * 100) / 100, origem: "estimado" };
+  return null;
 }
 
 /** Limites da página "Sobre a empresa": acima deles a emissão é recusada com a orientação (nada é cortado). */
@@ -671,10 +724,10 @@ function pendenciasInstitucional(inst: Institucional | null): string[] {
   return p;
 }
 
-/** Quanto do consumo informado a geração estimada cobre (%, inteiro); nulo sem geração confirmada. */
+/** Quanto do consumo a geração estimada cobre (%, inteiro); nulo sem geração confirmada ou sem consumo. */
 export function coberturaDoConsumo(dados: DadosEmissaoSimples): number | null {
-  const s = dados.sistema;
-  return s.geracao ? Math.round((s.geracao.kwhMes / s.consumoMedioKwh) * 100) : null;
+  const consumo = consumoDaEmissao(dados);
+  return dados.sistema.geracao && consumo ? Math.round((dados.sistema.geracao.kwhMes / consumo.kwh) * 100) : null;
 }
 
 /**
