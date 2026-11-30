@@ -160,8 +160,8 @@ export async function emitirPropostaSimples(_: ResultadoAcao, formData: FormData
       const { data } = await supabase.storage.from("proposta-marca").download(caminho);
       return data ? new Uint8Array(await data.arrayBuffer()) : null;
     },
-    // Fundo escuro: usa o logo para fundo escuro quando houver.
-    { logo: identidade?.logo_escuro_url ?? identidade?.logo_url, foto: identidade?.foto_capa_url },
+    // Proposta em fundo branco (30/11/2026): o logo normal; o de fundo escuro só quando é o único.
+    { logo: identidade?.logo_url ?? identidade?.logo_escuro_url, foto: identidade?.foto_capa_url },
     atual.empresaId,
   );
   if (!imagensR.ok) return { ok: false, mensagem: imagensR.mensagem };
