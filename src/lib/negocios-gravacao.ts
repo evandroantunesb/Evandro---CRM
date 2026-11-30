@@ -5,6 +5,7 @@ import { arquivoMetaSchema } from "@/lib/anexos-servidor";
 import { componentesJsonSchema, ILUMINACAO_PUBLICA_PADRAO, nomeKitPersonalizado, potenciaKitPersonalizadoKwp, type ComponenteKit } from "@/lib/calculadora";
 import { precoDoCalculoDesatualizado } from "@/lib/calculo-preco";
 import { resolverConsumo } from "@/lib/consumo-estimado";
+import { carregarTarifaPadraoConta, precisaTarifaPadrao } from "@/lib/contexto-estimativa";
 import {
   CASAS_TARIFA,
   consumoComoPersistido,
@@ -312,7 +313,16 @@ export async function criarNegocioComCliente(supabase: SupabaseServidor, atual: 
     etapaId = etapaInicial.id;
   }
 
-  const consumoCriacao = resolverConsumo(d.consumo_medio_kwh, d.valor_fatura_medio, d.tarifa_efetiva_kwh);
+  // Só o valor da conta: estima pela tarifa oficial com os tributos da empresa (30/11/2026).
+  const padraoCriacao = precisaTarifaPadrao(d.consumo_medio_kwh, d.valor_fatura_medio, d.tarifa_efetiva_kwh)
+    ? await carregarTarifaPadraoConta(
+        supabase,
+        atual.empresaId,
+        { tipoCliente: d.qualif_tipo_cliente, distribuidoraInformada: d.qualif_distribuidora },
+        d.iluminacao_publica_mensal ?? ILUMINACAO_PUBLICA_PADRAO,
+      )
+    : null;
+  const consumoCriacao = resolverConsumo(d.consumo_medio_kwh, d.valor_fatura_medio, d.tarifa_efetiva_kwh, padraoCriacao);
   const { data: negocio, error } = await supabase
     .from("negocios")
     .insert({
@@ -457,7 +467,11 @@ export async function editarNegocioComCliente(
 
   // Eletroposto: valor opcional (vários modelos na proposta = sem valor até o cliente escolher) e sem os campos
   // solares, que nem aparecem no formulário. O tipo vem do banco, nunca do formulário.
-  const { data: registro } = await supabase.from("negocios").select("tipo").eq("id", d.negocioId).maybeSingle();
+  const { data: registro } = await supabase
+    .from("negocios")
+    .select("tipo, empresa_id, qualif_tipo_cliente, qualif_distribuidora, iluminacao_publica_mensal")
+    .eq("id", d.negocioId)
+    .maybeSingle();
   const ehEletroposto = registro?.tipo === "eletroposto";
   if (temComercial && !ehEletroposto && d.valor == null) return { ok: false, mensagem: "Informe o valor do negócio." };
 
@@ -472,11 +486,18 @@ export async function editarNegocioComCliente(
 
   // Com os 12 meses e o consumo médio vazio, o médio é a média deles (30/11/2026; a tela já preenche o campo).
   const mediaMeses = consumoMensal?.ok && consumoMensal.valores ? mediaDosMeses(consumoMensal.valores) : null;
-  const consumoEdicao = resolverConsumo(
-    d.consumo_medio_kwh ?? (mediaMeses != null && mediaMeses > 0 ? mediaMeses : null),
-    d.valor_conta_energia,
-    d.tarifa_efetiva_kwh,
-  );
+  const consumoInformadoEdicao = d.consumo_medio_kwh ?? (mediaMeses != null && mediaMeses > 0 ? mediaMeses : null);
+  // Só o valor da conta: estima pela tarifa oficial com os tributos da empresa (30/11/2026).
+  const padraoEdicao =
+    temTecnico && !ehEletroposto && registro && precisaTarifaPadrao(consumoInformadoEdicao, d.valor_conta_energia, d.tarifa_efetiva_kwh)
+      ? await carregarTarifaPadraoConta(
+          supabase,
+          registro.empresa_id,
+          { tipoCliente: registro.qualif_tipo_cliente, distribuidoraInformada: registro.qualif_distribuidora },
+          d.iluminacao_publica_mensal ?? Number(registro.iluminacao_publica_mensal),
+        )
+      : null;
+  const consumoEdicao = resolverConsumo(consumoInformadoEdicao, d.valor_conta_energia, d.tarifa_efetiva_kwh, padraoEdicao);
   const camposSolares = ehEletroposto || !temTecnico
     ? {}
     : {
@@ -595,7 +616,7 @@ export async function salvarKitComCliente(
   const [{ data: negocio }, { data: calculoAtual, error: erroCalculo }, { data: itensAntigos, error: erroAntigos }] = await Promise.all([
     supabase
       .from("negocios")
-      .select("valor, consumo_medio_kwh, consumo_estimado_kwh, tarifa_efetiva_kwh, valor_conta_energia, qualif_tipo_cliente, qualif_distribuidora, autoconsumo_percentual, iluminacao_publica_mensal")
+      .select("empresa_id, valor, consumo_medio_kwh, consumo_estimado_kwh, tarifa_efetiva_kwh, valor_conta_energia, qualif_tipo_cliente, qualif_distribuidora, autoconsumo_percentual, iluminacao_publica_mensal")
       .eq("id", d.negocioId)
       .maybeSingle(),
     supabase
@@ -619,7 +640,17 @@ export async function salvarKitComCliente(
   // kWh e fatura vazios no kit não apagam o que já está no negócio: vale o gravado (estimativa, pendências e gravação).
   // Só "Dados do negócio" limpa esses campos.
   const valorFaturaMedio = d.valorFaturaMedio ?? negocio.valor_conta_energia;
-  const consumoDoKit = resolverConsumo(d.consumoMedioKwh ?? negocio.consumo_medio_kwh, valorFaturaMedio, negocio.tarifa_efetiva_kwh);
+  const consumoInformadoKit = d.consumoMedioKwh ?? negocio.consumo_medio_kwh;
+  // Só o valor da conta: estima pela tarifa oficial com os tributos da empresa (30/11/2026).
+  const padraoKit = precisaTarifaPadrao(consumoInformadoKit, valorFaturaMedio, negocio.tarifa_efetiva_kwh)
+    ? await carregarTarifaPadraoConta(
+        supabase,
+        negocio.empresa_id,
+        { tipoCliente: negocio.qualif_tipo_cliente, distribuidoraInformada: negocio.qualif_distribuidora },
+        Number(negocio.iluminacao_publica_mensal),
+      )
+    : null;
+  const consumoDoKit = resolverConsumo(consumoInformadoKit, valorFaturaMedio, negocio.tarifa_efetiva_kwh, padraoKit);
   const consumoMedioKwh = consumoDoKit.kwh ?? negocio.consumo_estimado_kwh;
 
   // Lista vazia com kit salvo = remover o kit: nunca com cálculo associado e sempre com confirmação.

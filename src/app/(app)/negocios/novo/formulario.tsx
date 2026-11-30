@@ -20,7 +20,7 @@ import {
   potenciaKitPersonalizadoKwp,
   sugerirQuantidadeModulos,
 } from "@/lib/calculadora";
-import { resolverConsumo } from "@/lib/consumo-estimado";
+import { resolverConsumo, tarifaPadraoDaConta } from "@/lib/consumo-estimado";
 import { completarMoedaBr, digitarMoedaBr, formatarCep, formatarNumeroBr, formatarTelefoneBr, lerNumeroBr } from "@/lib/formatacao";
 import {
   inversorSugeridoKw,
@@ -283,14 +283,25 @@ export function FormularioNegocio({
   const tarifaKwh = usandoOficial ? formatarNumeroBr(tarifaOficialRsKwh(tarifaOficial)) : tarifaManual;
   const tarifaBase: BaseTributaria | null = usandoOficial ? tarifaOficial.baseTributaria : baseManual;
 
+  // Sem a tarifa da conta, o consumo sai pela tarifa oficial com os tributos da empresa (30/11/2026), como no servidor.
+  const tarifaPadrao = useMemo(
+    () =>
+      tarifaPadraoDaConta(
+        contexto ? { ...contexto, tipoCliente, distribuidoraInformada: distribuidora || null } : null,
+        parametros ? { icms: parametros.icms, pisCofins: parametros.pisCofins } : null,
+        lerNumeroBr(iluminacao) ?? 0,
+      ),
+    [contexto, tipoCliente, distribuidora, parametros, iluminacao],
+  );
   const consumoResolvido = useMemo(
     () =>
       resolverConsumo(
         formaConsumo === "kwh" ? numero(consumoMedioKwh) : null,
         formaConsumo === "conta" ? numero(valorFaturaMedio) : null,
         formaConsumo === "conta" ? numero(tarifaEfetivaKwh) : null,
+        formaConsumo === "conta" ? tarifaPadrao : null,
       ),
-    [formaConsumo, consumoMedioKwh, valorFaturaMedio, tarifaEfetivaKwh],
+    [formaConsumo, consumoMedioKwh, valorFaturaMedio, tarifaEfetivaKwh, tarifaPadrao],
   );
   const consumoMedioEstimado = consumoResolvido.kwh;
 
@@ -855,8 +866,10 @@ export function FormularioNegocio({
             {formaConsumo === "conta" && (
               <p className="mt-2 text-xs text-texto-2">
                 {consumoResolvido.origem === "estimado"
-                  ? `≈ ${consumoResolvido.kwh.toLocaleString("pt-BR")} kWh/mês (conta ÷ tarifa efetiva).`
-                  : "Sem a tarifa efetiva (com tributos, da conta), não há consumo para dimensionar."}
+                  ? consumoResolvido.tarifaEfetiva != null
+                    ? `≈ ${consumoResolvido.kwh.toLocaleString("pt-BR")} kWh/mês (conta ÷ tarifa efetiva).`
+                    : `≈ ${consumoResolvido.kwh.toLocaleString("pt-BR")} kWh/mês, pela tarifa oficial da distribuidora com tributos. Se tiver a tarifa da conta, informe para ficar mais exato.`
+                  : "Escolha a distribuidora (abaixo) ou informe a tarifa efetiva da conta para estimar o consumo."}
               </p>
             )}
           </div>

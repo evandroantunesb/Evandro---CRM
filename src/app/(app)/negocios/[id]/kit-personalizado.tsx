@@ -9,7 +9,7 @@ import { textoAvisosPreco, type MaterialKitVM } from "@/lib/compras/precificacao
 import { Botao, Campo, Mensagem, Selecao } from "@/components/ui";
 import { atualizarPrecoCalculo, salvarKitPersonalizado } from "@/lib/acoes/calculadora";
 import { calcular, potenciaKitPersonalizadoKwp, sugerirQuantidadeModulos, type ResultadoCalculo } from "@/lib/calculadora";
-import { resolverConsumo } from "@/lib/consumo-estimado";
+import { resolverConsumo, tarifaPadraoDaConta } from "@/lib/consumo-estimado";
 import {
   mensagemDeRecusa,
   motivosDaAcao,
@@ -546,10 +546,12 @@ export function KitPersonalizado({
   // Valor efetivo = o do campo; vazio, vale o já salvo no negócio (mesma regra do servidor ao salvar o kit).
   const consumoCampoVazio = lerNumeroBr(consumoMedioKwh) == null;
   const faturaCampoVazia = lerNumeroBr(valorFaturaMedio) == null;
-  const estimativaAtual = resolverConsumo(null, numero(valorFaturaMedio) ?? valorFaturaMedioPadrao, tarifaEfetivaKwhPadrao);
+  // Sem a tarifa da conta, estima pela tarifa oficial com os tributos da empresa (30/11/2026), como o servidor ao salvar.
+  const tarifaPadrao = tarifaPadraoDaConta(contexto, parametros ? { icms: parametros.icms, pisCofins: parametros.pisCofins } : null, iluminacaoPublica);
+  const estimativaAtual = resolverConsumo(null, numero(valorFaturaMedio) ?? valorFaturaMedioPadrao, tarifaEfetivaKwhPadrao, tarifaPadrao);
   const consumoEfetivo = numero(consumoMedioKwh) ?? consumoMedioKwhPadrao ?? estimativaAtual.kwh ?? consumoEstimadoKwhPadrao;
 
-  // A tarifa base do financeiro nunca converte a fatura em kWh; a estimativa persistida veio da tarifa efetiva.
+  // A tarifa base sem tributos nunca converte a fatura em kWh: a estimativa vem da tarifa da conta ou da oficial com tributos.
   const consumoMedioEstimado = consumoEfetivo;
 
   // Sugere a quantidade de módulos pro consumo já informado, assim que o
@@ -959,14 +961,16 @@ export function KitPersonalizado({
           Campo vazio: ao salvar, vale o consumo já salvo no negócio ({formatarNumeroBr(consumoMedioKwhPadrao)} kWh/mês). Para apagar, use
           “Conta de luz e local”, acima.
         </p>
-      ) : consumoCampoVazio && consumoEstimadoKwhPadrao != null ? (
+      ) : consumoCampoVazio && (estimativaAtual.kwh ?? consumoEstimadoKwhPadrao) != null ? (
         <p data-testid="kit-consumo-estimado" className="-mt-2 text-xs text-amber-800">
-          Campo vazio: ao salvar, vale a estimativa pela fatura ({formatarNumeroBr(estimativaAtual.kwh ?? consumoEstimadoKwhPadrao)} kWh/mês).
+          Campo vazio: ao salvar, vale a estimativa pela fatura ({formatarNumeroBr((estimativaAtual.kwh ?? consumoEstimadoKwhPadrao)!)} kWh/mês
+          {estimativaAtual.origem === "estimado" && estimativaAtual.tarifaEfetiva == null ? ", pela tarifa oficial da distribuidora com tributos" : ""}).
           Informe os kWh reais da conta para substituí-la.
         </p>
       ) : (
         <p className="-mt-2 text-xs text-zinc-400">
-          O kit é salvo mesmo sem o consumo em kWh. Só o valor da conta em R$ não é usado como consumo.
+          O kit é salvo mesmo sem o consumo em kWh. Com o valor da conta e a distribuidora, o consumo é estimado pela tarifa
+          oficial com tributos.
         </p>
       )}
       <CampoMoeda

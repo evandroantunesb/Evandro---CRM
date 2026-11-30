@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { abrirCartao, clienteDe, entrarComo, fichaNaAba, lerBase, preencherCondicoes } from "./ajuda";
+import { abrirCartao, clienteDe, entrarComo, escolher, fichaNaAba, lerBase, preencherCondicoes, preencherNovoNegocio } from "./ajuda";
 import type { BaseFicticia } from "./base-ficticia";
 
 /**
@@ -98,6 +98,32 @@ test.describe("proposta rápida", () => {
     await expect(page.getByText("Salvo.")).toBeVisible();
     const { data } = await n.cliente.from("negocios").select("consumo_medio_kwh").eq("id", n.id).single();
     expect(Number(data!.consumo_medio_kwh)).toBe(455);
+  });
+
+  test("novo negócio só com o valor da conta: estima o consumo pela tarifa oficial com tributos e sugere o kit", async ({ page }) => {
+    await entrarComo(page, base.usuarios.vendedor, base.senha);
+    await preencherNovoNegocio(page, "Cliente rápida pela conta (fictício)", "45900000042", "");
+    await page.getByRole("button", { name: "Valor da conta" }).click();
+    await page.getByLabel("Valor médio da conta (R$)").fill("600");
+    await expect(page.getByText(/Escolha a distribuidora \(abaixo\) ou informe a tarifa efetiva/)).toBeVisible();
+    await escolher(page, "Tipo de cliente", "Residencial");
+    await page.getByRole("combobox", { name: "Distribuidora" }).fill("Copel");
+    // (600 − 20 de iluminação) ÷ tarifa oficial da Copel com os tributos da empresa fictícia.
+    await expect(page.getByText(/kWh\/mês, pela tarifa oficial da distribuidora com tributos/)).toBeVisible();
+    await expect(page.getByRole("region", { name: "Sistema" }).locator("output")).not.toHaveText("0");
+
+    // Criar: o servidor estima igual e grava o consumo estimado, sem inventar uma tarifa da conta.
+    await escolher(page, "Ligação", /Bif/);
+    await page.getByRole("textbox", { name: "Valor do negócio" }).fill("30000");
+    await page.getByRole("button", { name: "Criar negócio" }).click();
+    await page.waitForURL(/\/negocios\/[0-9a-f-]{36}$/);
+    const negocioId = page.url().split("/").pop()!;
+    const c = await clienteDe(base.usuarios.vendedor, base.senha);
+    const { data } = await c.from("negocios").select("consumo_medio_kwh, consumo_estimado_kwh, tarifa_efetiva_kwh, valor_conta_energia").eq("id", negocioId).single();
+    expect(data!.consumo_medio_kwh).toBeNull();
+    expect(data!.tarifa_efetiva_kwh).toBeNull();
+    expect(Number(data!.valor_conta_energia)).toBe(600);
+    expect(Number(data!.consumo_estimado_kwh)).toBeGreaterThan(0);
   });
 
   test("Gerar proposta passa por Conta e sistema, e de lá segue para a proposta", async ({ page }) => {
