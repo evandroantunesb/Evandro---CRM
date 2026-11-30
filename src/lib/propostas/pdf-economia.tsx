@@ -1,166 +1,93 @@
-import { Line, Rect, StyleSheet, Svg, Text, View } from "@react-pdf/renderer";
+import { Text, View } from "@react-pdf/renderer";
 import { textoPaybackAnosMeses } from "@/lib/projecao-exibicao";
-import { paybackDepoisDoHorizonte, saldoNoHorizonte, textoPremissasEconomia, type EconomiaEmitida } from "./economia-emissao";
+import { paybackDepoisDoHorizonte, textoPremissasEconomia, type EconomiaEmitida } from "./economia-emissao";
+import type { PaletaPdf } from "./pdf-simples";
 
 /**
- * Seção "Sua economia" do PDF (esquema 7; prévia aprovada pelo Evandro em 25/11/2026): conta antes e depois, economia,
- * retorno e o gráfico do saldo nos anos que o modelo escolheu. Cada parte só aparece com o bloco ativo no modelo; sem
- * payback, o card do retorno e o gráfico somem (nunca "0 meses" nem número inventado).
+ * Retorno do investimento no PDF (prévia em fundo branco aprovada pelo Evandro em 30/11/2026): "Seu sistema se paga em"
+ * com uma barra por ano da economia acumulada contra a linha tracejada do investimento; cinza enquanto paga, cor de
+ * destaque depois. Sem payback ou sem o bloco de retorno no modelo, só a economia acumulada e as premissas (nunca
+ * "0 meses" nem número inventado).
  */
 
-type Paleta = { fundo: string; cartao: string; borda: string; texto: string; suave: string; acento: string; acentoSuave: string };
-
-const TITULO = { fontFamily: "Manrope", fontWeight: 700 } as const;
+const TITULO = { fontFamily: "Manrope", fontWeight: 800 } as const;
 const NEGRITO = { fontFamily: "Inter", fontWeight: 600 } as const;
-const CINZA_BARRA = "#6B7280";
+const ALTURA = 92;
 
 const reais = (v: number) => `${v < 0 ? "−" : ""}R$ ${Math.abs(Math.round(v)).toLocaleString("pt-BR")}`;
 
-function estilos(p: Paleta) {
-  return StyleSheet.create({
-    cartao: { backgroundColor: p.cartao, borderWidth: 1, borderColor: p.borda, borderRadius: 10, padding: 10, marginBottom: 6 },
-    titulo: { fontSize: 12, ...TITULO, marginBottom: 8, borderLeftWidth: 3, borderLeftColor: p.acento, paddingLeft: 8 },
-    mini: { flex: 1, backgroundColor: p.fundo, borderWidth: 1, borderColor: p.borda, borderRadius: 8, padding: 9 },
-    rotulo: { fontSize: 7, ...NEGRITO, letterSpacing: 0.8, color: p.acento, marginBottom: 4 },
-    valor: { fontSize: 13, ...TITULO },
-    sub: { fontSize: 7.5, color: p.suave, marginTop: 3 },
-    nota: { fontSize: 7.5, color: p.suave, marginTop: 8, lineHeight: 1.4 },
-  });
+/** Economia acumulada ano a ano, já descontada a troca do inversor (= saldo + investimento). */
+export function economiaAcumulada(e: EconomiaEmitida): number[] {
+  let soma = 0;
+  return e.anos.map((a) => (soma += a.economia - a.trocaInversor));
 }
 
-function Mini({ rotulo, valor, sub, e }: { rotulo: string; valor: string; sub: string; e: ReturnType<typeof estilos> }) {
+function Grafico({ e, p }: { e: EconomiaEmitida; p: PaletaPdf }) {
+  const acum = economiaAcumulada(e);
+  const maximo = Math.max(e.investimento, ...acum) * 1.15;
+  const h = (v: number) => Math.max(1, (Math.max(v, 0) / maximo) * ALTURA);
+  const n = acum.length;
+  const passoRotulo = n <= 10 ? 1 : 5;
   return (
-    <View style={e.mini}>
-      <Text style={e.rotulo}>{rotulo}</Text>
-      <Text style={e.valor}>{valor}</Text>
-      <Text style={e.sub}>{sub}</Text>
-    </View>
-  );
-}
-
-/** Duas barras: a conta de hoje e a conta com o sistema. */
-function BarrasConta({ economia, p }: { economia: EconomiaEmitida; p: Paleta }) {
-  const altura = 110;
-  const max = Math.max(economia.contaSemSolar, economia.contaComSolar);
-  const barra = (valor: number, cor: string, rotulo: string) => (
-    <View style={{ width: "38%", alignItems: "center" }}>
-      <Text style={{ fontSize: 10.5, ...TITULO, marginBottom: 4 }}>{reais(valor)}</Text>
-      <View style={{ width: "100%", height: Math.max(4, (valor / max) * altura), backgroundColor: cor, borderTopLeftRadius: 4, borderTopRightRadius: 4 }} />
-      <Text style={{ fontSize: 7.5, color: p.suave, marginTop: 4 }}>{rotulo}</Text>
-    </View>
-  );
-  return (
-    <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-around", backgroundColor: p.fundo, borderWidth: 1, borderColor: p.borda, borderRadius: 8, padding: 9, height: altura + 46 }}>
-      {barra(economia.contaSemSolar, CINZA_BARRA, "Hoje, por mês")}
-      {barra(economia.contaComSolar, p.acento, "Com solar, por mês")}
-    </View>
-  );
-}
-
-/** Saldo acumulado ano a ano (cinza enquanto paga o sistema, cor de destaque depois). */
-function GraficoSaldo({ economia, p }: { economia: EconomiaEmitida; p: Paleta }) {
-  const L = 490;
-  const A = 140;
-  const saldos = economia.anos.map((a) => a.saldoAcumulado ?? 0);
-  const max = Math.max(0, ...saldos);
-  const min = Math.min(0, ...saldos);
-  const amplitude = max - min || 1;
-  const zero = (max / amplitude) * A;
-  const n = saldos.length;
-  const passo = L / n;
-  const largura = passo * 0.72;
-  return (
-    <View>
-      <Svg width={L} height={A}>
-        {saldos.map((s, i) => {
-          const h = Math.max((Math.abs(s) / amplitude) * A, 1);
-          return <Rect key={i} x={i * passo + (passo - largura) / 2} y={s >= 0 ? zero - h : zero} width={largura} height={h} fill={s >= 0 ? p.acento : CINZA_BARRA} />;
-        })}
-        <Line x1={0} x2={L} y1={zero} y2={zero} strokeWidth={0.6} stroke={p.suave} />
-      </Svg>
+    <View style={{ marginTop: 14 }}>
+      <View style={{ flexDirection: "row", height: ALTURA + 12, borderBottomWidth: 1, borderBottomColor: p.linha, position: "relative" }}>
+        {acum.map((v, i) => (
+          <View key={i} style={{ flex: 1, alignItems: "center", justifyContent: "flex-end" }}>
+            {i === n - 1 ? <Text style={{ ...NEGRITO, fontSize: 7.5, color: p.escuro, marginBottom: 2 }}>{`R$ ${Math.round(v / 1000).toLocaleString("pt-BR")} mil`}</Text> : null}
+            <View style={{ width: "58%", height: h(v), backgroundColor: v >= e.investimento ? p.acento : p.cinzaBarra, borderTopLeftRadius: 2, borderTopRightRadius: 2 }} />
+          </View>
+        ))}
+        <View style={{ position: "absolute", left: 0, right: 0, bottom: h(e.investimento), borderTopWidth: 1.2, borderTopColor: p.escuro, borderStyle: "dashed" }} />
+        <Text style={{ position: "absolute", left: 2, width: 220, bottom: h(e.investimento) + 3, ...NEGRITO, fontSize: 7.5, color: p.escuro, paddingHorizontal: 2 }}>
+          {`Investimento: ${reais(e.investimento)}`}
+        </Text>
+      </View>
       <View style={{ flexDirection: "row", marginTop: 3 }}>
-        {economia.anos.map((a) => (
-          <Text key={a.ano} style={{ width: passo, textAlign: "center", fontSize: 6.5, color: p.suave }}>
-            {a.ano === 1 || a.ano % (n <= 10 ? 1 : 5) === 0 ? String(a.ano) : ""}
+        {e.anos.map((a) => (
+          <Text key={a.ano} style={{ flex: 1, textAlign: "center", fontSize: 6.8, color: p.suave }}>
+            {a.ano === 1 || a.ano % passoRotulo === 0 ? `${a.ano}º ano` : ""}
           </Text>
+        ))}
+      </View>
+      <View style={{ flexDirection: "row", gap: 14, marginTop: 6 }}>
+        {(
+          [
+            [p.cinzaBarra, "Ainda pagando o sistema"],
+            [p.acento, "Sistema já pago: a economia fica com você"],
+          ] as const
+        ).map(([cor, texto]) => (
+          <View key={texto} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <View style={{ width: 7, height: 7, borderRadius: 1.5, backgroundColor: cor }} />
+            <Text style={{ fontSize: 7.5, color: p.suave }}>{texto}</Text>
+          </View>
         ))}
       </View>
     </View>
   );
 }
 
-export function SecoesEconomia({ economia, p }: { economia: EconomiaEmitida; p: Paleta }) {
-  const e = estilos(p);
-  const { blocos, horizonteAnos: N } = economia;
+export function RetornoPdf({ economia, p }: { economia: EconomiaEmitida; p: PaletaPdf }) {
+  const N = economia.horizonteAnos;
   const payback = textoPaybackAnosMeses(economia.paybackMeses);
-  const saldo = saldoNoHorizonte(economia);
-  const comGrafico = blocos.retorno && payback != null && saldo != null;
+  const comGrafico = economia.blocos.retorno && payback != null;
   const depois = paybackDepoisDoHorizonte(economia);
-  const cards = [
-    <Mini key="mes" rotulo="ECONOMIA POR MÊS" valor={reais(economia.economiaMensal)} sub="no primeiro mês" e={e} />,
-    <Mini key="ano" rotulo="ECONOMIA NO 1º ANO" valor={reais(economia.economiaPrimeiroAno)} sub="já com o reajuste" e={e} />,
-    ...(payback ? [<Mini key="ret" rotulo="RETORNO" valor={payback} sub="o sistema se paga" e={e} />] : []),
-    <Mini key="n" rotulo={`EM ${N} ANOS`} valor={reais(economia.economiaNoHorizonte)} sub="de economia acumulada" e={e} />,
-  ];
-  const premissas = <Text style={e.nota}>{textoPremissasEconomia(economia)}</Text>;
-
   return (
-    <>
-      {blocos.conta || blocos.resumo ? (
-        <View style={e.cartao} wrap={false}>
-          <Text style={e.titulo}>Sua conta antes e depois</Text>
-          <View style={{ flexDirection: "row", gap: 9 }}>
-            {blocos.conta ? (
-              <View style={{ flex: blocos.resumo ? 1 : undefined, width: blocos.resumo ? undefined : "100%" }}>
-                <BarrasConta economia={economia} p={p} />
-              </View>
-            ) : null}
-            {blocos.resumo ? (
-              <View style={{ flex: 1.15, gap: 7 }}>
-                <View style={{ flexDirection: "row", gap: 7 }}>{cards.slice(0, 2)}</View>
-                <View style={{ flexDirection: "row", gap: 7 }}>{cards.slice(2)}</View>
-              </View>
-            ) : null}
-          </View>
-          {comGrafico ? null : premissas}
+    <View wrap={false} style={{ borderTopWidth: 1, borderTopColor: p.linha, paddingTop: 10 }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end" }}>
+        <View>
+          <Text style={{ ...NEGRITO, fontSize: 7.5, letterSpacing: 1.2, color: p.acentoTexto }}>{payback ? "SEU SISTEMA SE PAGA EM" : "SUA ECONOMIA"}</Text>
+          <Text style={{ ...TITULO, fontSize: 24, color: p.escuro, marginTop: 3 }}>{payback ?? `${reais(economia.economiaMensal)} por mês`}</Text>
         </View>
+        <View style={{ alignItems: "flex-end" }}>
+          <Text style={{ fontSize: 8, color: p.suave }}>{`Economia acumulada em ${N} anos`}</Text>
+          <Text style={{ ...TITULO, fontSize: 12, color: p.escuro, marginTop: 2 }}>{reais(economia.economiaNoHorizonte)}</Text>
+        </View>
+      </View>
+      {comGrafico ? <Grafico e={economia} p={p} /> : null}
+      {comGrafico && depois ? (
+        <Text style={{ ...NEGRITO, fontSize: 8, color: p.escuro, marginTop: 5 }}>{`O sistema se paga em ${payback}, depois do período mostrado. A partir daí, a economia fica com você.`}</Text>
       ) : null}
-
-      {comGrafico ? (
-        <View style={e.cartao} wrap={false}>
-          <Text style={e.titulo}>{`Retorno do investimento em ${N} anos`}</Text>
-          <View style={{ flexDirection: "row", gap: 14, marginBottom: 6 }}>
-            {(
-              [
-                [CINZA_BARRA, "Investimento ainda não recuperado"],
-                [p.acento, "Já se pagou"],
-              ] as const
-            ).map(([cor, texto]) => (
-              <View key={texto} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                <View style={{ width: 7, height: 7, borderRadius: 1.5, backgroundColor: cor }} />
-                <Text style={{ fontSize: 7.5, color: p.suave }}>{texto}</Text>
-              </View>
-            ))}
-          </View>
-          <GraficoSaldo economia={economia} p={p} />
-          <Text style={{ fontSize: 8.5, ...NEGRITO, marginTop: 6, color: depois ? p.texto : p.acento }}>
-            {depois ? `O sistema se paga em ${payback}, depois do período mostrado. A partir daí, a economia fica com você.` : `O sistema se paga em ${payback}.`}
-          </Text>
-          <View style={{ flexDirection: "row", gap: 7, marginTop: 8 }}>
-            <Mini rotulo="INVESTIMENTO" valor={reais(economia.investimento)} sub="valor da proposta" e={e} />
-            <Mini rotulo={`ECONOMIA EM ${N} ANOS`} valor={reais(economia.economiaNoHorizonte)} sub="contas que você deixa de pagar" e={e} />
-            <Mini rotulo={`SALDO EM ${N} ANOS`} valor={reais(saldo!)} sub={saldo! >= 0 ? "economia menos o investimento" : "ainda pagando o sistema"} e={e} />
-          </View>
-          {premissas}
-        </View>
-      ) : !(blocos.conta || blocos.resumo) ? (
-        // Só o bloco de retorno ativo e sem payback: os números ficam, sem gráfico.
-        <View style={e.cartao} wrap={false}>
-          <Text style={e.titulo}>Sua economia</Text>
-          <View style={{ flexDirection: "row", gap: 7 }}>{cards}</View>
-          {premissas}
-        </View>
-      ) : null}
-    </>
+      <Text style={{ fontSize: 7.5, color: p.suave, marginTop: 6, lineHeight: 1.4 }}>{textoPremissasEconomia(economia)}</Text>
+    </View>
   );
 }

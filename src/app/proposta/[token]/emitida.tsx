@@ -9,19 +9,17 @@ import {
   dataBr,
   economiaDaEmissao,
   tipoSistemaDaEmissao,
-  fioBDaEmissao,
   linkWhatsappDaProposta,
   mensalDaEmissao,
   parcelaEconomiaDaEmissao,
   temConteudoV6,
   textoCondicoesComerciais,
-  textoPremissaGeracao,
+  valorAVistaDaEmissao,
   type DadosEmissaoSimples,
   type Institucional,
 } from "@/lib/propostas/proposta-simples";
 import { FRASE_SISTEMA_PROPOSTA, ROTULO_SISTEMA_PROPOSTA, ROTULO_TIPO_COMPONENTE_KIT } from "@/lib/tipos";
 import { EconomiaDaProposta } from "./economia";
-import { FioBDaProposta } from "./fio-b";
 import { GeracaoMensalDaProposta } from "./geracao-mensal";
 
 /** Proposta emitida (simples): renderizada SÓ a partir dos dados congelados na emissão. */
@@ -34,7 +32,7 @@ export function PropostaEmitida({ token, dados }: { token: string; dados: DadosE
   const whatsapp = temConteudoV6(dados) ? linkWhatsappDaProposta(dados) : null;
   const economia = economiaDaEmissao(dados);
   const mensal = mensalDaEmissao(dados);
-  const fioB = fioBDaEmissao(dados);
+  const investimento = valorAVistaDaEmissao(dados);
   // Tipo de sistema (esquema 11 em diante; as versões anteriores não diziam o tipo).
   const tipoSistema = tipoSistemaDaEmissao(dados);
   return (
@@ -108,7 +106,6 @@ export function PropostaEmitida({ token, dados }: { token: string; dados: DadosE
           )}
         </dl>
         {tipoSistema && FRASE_SISTEMA_PROPOSTA[tipoSistema] && <p className="mt-3 text-sm text-zinc-700">{FRASE_SISTEMA_PROPOSTA[tipoSistema]}</p>}
-        {dados.sistema.geracao && <p className="mt-3 text-xs text-zinc-500">{textoPremissaGeracao(dados)}</p>}
         {mensal && <GeracaoMensalDaProposta mensal={mensal} />}
       </Cartao>
 
@@ -124,7 +121,6 @@ export function PropostaEmitida({ token, dados }: { token: string; dados: DadosE
       </Cartao>
 
       {economia && <EconomiaDaProposta economia={economia} />}
-      {fioB && <FioBDaProposta fioB={fioB} />}
 
       {(dados.comercial.incluso || dados.comercial.exclusos) && (
         <Cartao titulo="O que está incluso">
@@ -164,7 +160,9 @@ export function PropostaEmitida({ token, dados }: { token: string; dados: DadosE
       )}
 
       <Cartao titulo="Investimento">
-        <p data-testid="preco-proposta" className="text-2xl font-semibold text-carvao tabular-nums">{formatarMoeda(dados.preco.valor)}</p>
+        {/* O à vista (já com o desconto) é o investimento; ele não se repete nas condições (30/11/2026). */}
+        {investimento.aVista && <p className="text-xs font-medium tracking-wide text-dourado-texto uppercase">Valor à vista</p>}
+        <p data-testid="preco-proposta" className="text-2xl font-semibold text-carvao tabular-nums">{formatarMoeda(investimento.valor)}</p>
         {dados.esquema !== 4 ? (
           <CondicoesPagamento
             condicoes={dados.comercial.condicoesPagamento}
@@ -286,7 +284,9 @@ function CondicoesPagamento({ condicoes, validadeAte, parcelaEconomia }: { condi
     <div className="mt-4 flex flex-col gap-3" data-testid="condicoes-pagamento">
       <p className="text-xs font-medium tracking-wide text-dourado-texto uppercase">Condições de pagamento</p>
       <div className="grid gap-3 sm:grid-cols-2">
-        {secoesCondicoesEmitidas(condicoes).map((s) => (
+        {secoesCondicoesEmitidas(condicoes)
+          .filter((s) => s.modalidade !== "aVista")
+          .map((s) => (
           <div
             key={s.modalidade}
             className={`flex min-w-0 flex-col gap-1.5 rounded-lg border border-zinc-200 p-3 ${s.modalidade === "financiamento" || s.modalidade === "personalizado" ? "sm:col-span-2" : ""}`}

@@ -22,6 +22,7 @@ import {
   sistemaDoKit,
   textoCondicoesComerciais,
   textoPremissaGeracao,
+  valorAVistaDaEmissao,
   type EntradaEmissaoSimples,
 } from "@/lib/propostas/proposta-simples";
 
@@ -669,10 +670,18 @@ describe("cobertura e QR do WhatsApp", () => {
 describe("PDF da proposta simples", () => {
   const paginasDe = (pdf: Uint8Array) => Buffer.from(pdf).toString("latin1").match(/\/Type \/Page(?!s)/g)?.length ?? 0;
 
-  it("gera um PDF válido de 3 páginas A4 (capa e o miolo em fluxo contínuo)", async () => {
+  it("gera um PDF válido de 2 páginas A4 (capa e o miolo em fluxo contínuo; fundo branco de 30/11/2026)", async () => {
     const pdf = await gerarPdfPropostaSimples(dadosValidos(), SEM_IMAGENS);
     expect(Buffer.from(pdf).toString("latin1").startsWith("%PDF")).toBe(true);
-    expect(paginasDe(pdf)).toBe(3);
+    expect(paginasDe(pdf)).toBe(2);
+  });
+
+  it("o investimento mostrado é o à vista já com o desconto; sem à vista, o preço", () => {
+    const com = dadosValidos({ condicoes: { entrada: { aVista: { desconto: "5" }, parcelado: null, financiamento: null, personalizado: null, observacao: "" }, regras: { ...REGRAS, limiteDesconto: 10 } } });
+    const financiamento = { instituicao: "BV", entrada: "", carenciaDias: 90, modo: "manual" as const, taxaMensal: "", opcoes: [{ parcelas: "36", valorParcela: "899,00" }] };
+    const sem = dadosValidos({ condicoes: { entrada: { aVista: null, parcelado: null, financiamento, personalizado: null, observacao: "" }, regras: REGRAS } });
+    expect(valorAVistaDaEmissao(com)).toEqual({ valor: 23275, aVista: true });
+    expect(valorAVistaDaEmissao(sem)).toEqual({ valor: 24500, aVista: false });
   });
 
   it("sem conteúdo confirmado e sem geração confirmada, a proposta encurta para 2 páginas, sem folha vazia", async () => {
