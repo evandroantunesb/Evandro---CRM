@@ -422,6 +422,23 @@ describe("só o valor da conta: consumo estimado pela tarifa oficial com tributo
   });
 });
 
+describe("tipo de sistema (30/11/2026)", () => {
+  it("negócio novo nasce on-grid; o kit grava o tipo escolhido; sem o campo, mantém; o banco recusa tipo fora da lista", async () => {
+    const r = await criar(vendedor, novoNegocio());
+    const tipo = async () => (await servico.from("negocios").select("tipo_sistema").eq("id", r.negocioId).single()).data!.tipo_sistema;
+    expect(await tipo()).toBe("ongrid");
+    const kit = (extra: Record<string, string> = {}) =>
+      fd({ negocioId: r.negocioId, tipoLigacao: "trifasico", consumoMedioKwh: "", valorFaturaMedio: "", tarifaKwh: "", tarifaBaseTributaria: "", componentes: KIT, observacoes: "", ...extra });
+    expect((await salvarKitComCliente(cliente(vendedor), atual[vendedor.id], kit({ tipoSistema: "hibrido" }))).ok).toBe(true);
+    expect(await tipo()).toBe("hibrido");
+    expect((await salvarKitComCliente(cliente(vendedor), atual[vendedor.id], kit())).ok).toBe(true);
+    expect(await tipo()).toBe("hibrido");
+    expect((await salvarKitComCliente(cliente(vendedor), atual[vendedor.id], kit({ tipoSistema: "eolico" }))).ok).toBe(false);
+    const { error } = await servico.from("negocios").update({ tipo_sistema: "eolico" }).eq("id", r.negocioId);
+    expect(error?.message).toMatch(/negocios_tipo_sistema_ck/);
+  });
+});
+
 describe("contato já cadastrado", () => {
   it("completa só o que está vazio e avisa quando mantém um dado diferente", async () => {
     const { data: c } = await vendedor.cliente

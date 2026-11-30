@@ -188,13 +188,33 @@ const ENTRADA: EntradaEmissaoSimples = {
   hoje: "2026-11-25",
 };
 
+describe("tipo de sistema (esquema 11, 30/11/2026)", () => {
+  it("off-grid: a economia fica fora, com o motivo; os outros tipos seguem a regra de sempre", () => {
+    expect(situacaoDaEconomia(economiaDoModelo(MODELO_COMPLETO), CALCULO, true, "offgrid")).toEqual({ entra: false, motivo: "offgrid" });
+    for (const tipo of ["ongrid", "hibrido", "bess"] as const) expect(situacaoDaEconomia(economiaDoModelo(MODELO_COMPLETO), CALCULO, true, tipo).entra, tipo).toBe(true);
+  });
+
+  it("a emissão grava o tipo; off-grid sai sem economia mesmo que ela venha; híbrido mantém a economia", () => {
+    const hibrido = montarDadosEmissaoSimples({ ...ENTRADA, economia: economiaDe(), tipoSistema: "hibrido" });
+    const offgrid = montarDadosEmissaoSimples({ ...ENTRADA, economia: economiaDe(), tipoSistema: "offgrid" });
+    const padrao = montarDadosEmissaoSimples(ENTRADA);
+    if (!hibrido.ok || !offgrid.ok || !padrao.ok) throw new Error("montagem");
+    expect(hibrido.dados).toMatchObject({ esquema: 11, sistema: { tipo: "hibrido" }, rodape: RODAPE_COM_ECONOMIA });
+    expect(hibrido.dados.economia).not.toBeNull();
+    expect(offgrid.dados).toMatchObject({ esquema: 11, sistema: { tipo: "offgrid" }, economia: null, textosEconomia: null, rodape: RODAPE_SIMPLES_SEM_GERACAO });
+    expect(padrao.dados.sistema.tipo).toBe("ongrid");
+    // Off-grid com economia não passa na leitura.
+    expect(esquemaDadosEmissaoSimples.safeParse({ ...hibrido.dados, sistema: { ...hibrido.dados.sistema, tipo: "offgrid" } }).success).toBe(false);
+  });
+});
+
 describe("emissão com economia (esquema 7)", () => {
   it("congela a economia e troca o rodapé pelo aviso das estimativas; sem economia, o rodapé de antes", () => {
     const com = montarDadosEmissaoSimples({ ...ENTRADA, economia: economiaDe() });
     const sem = montarDadosEmissaoSimples(ENTRADA);
     if (!com.ok || !sem.ok) throw new Error("montagem");
-    expect(com.dados).toMatchObject({ esquema: 10, rodape: RODAPE_COM_ECONOMIA, economia: { horizonteAnos: 25, paybackMeses: 71 } });
-    expect(sem.dados).toMatchObject({ esquema: 10, rodape: RODAPE_SIMPLES_SEM_GERACAO, economia: null });
+    expect(com.dados).toMatchObject({ esquema: 11, rodape: RODAPE_COM_ECONOMIA, economia: { horizonteAnos: 25, paybackMeses: 71 } });
+    expect(sem.dados).toMatchObject({ esquema: 11, rodape: RODAPE_SIMPLES_SEM_GERACAO, economia: null });
     // Rodapé trocado na leitura não passa.
     expect(esquemaDadosEmissaoSimples.safeParse({ ...com.dados, rodape: RODAPE_SIMPLES_SEM_GERACAO }).success).toBe(false);
     expect(esquemaDadosEmissaoSimples.safeParse({ ...sem.dados, rodape: RODAPE_COM_ECONOMIA }).success).toBe(false);
@@ -250,7 +270,7 @@ describe("esquema 9: Fio B e parcela × economia congelados (textos aprovados em
     const economia = economiaDe();
     const m = montarDadosEmissaoSimples({ ...COM_FINANCIAMENTO, economia });
     if (!m.ok) throw new Error(m.pendencias.join(" "));
-    expect(m.dados.esquema).toBe(10);
+    expect(m.dados.esquema).toBe(11);
     expect(fioBDaEmissao(m.dados)).toEqual({ anoEmissao: 2026, anos: [...ANOS_FIO_B_PROPOSTA] });
     expect(parcelaEconomiaDaEmissao(m.dados)).toBe(fraseParcelaEconomia(m.dados.comercial.condicoesPagamento, economia!.economiaMensal));
     expect(parcelaEconomiaDaEmissao(m.dados)).toMatch(/48x, com entrada de R\$\s5\.000,00/);
@@ -266,7 +286,7 @@ describe("esquema 9: Fio B e parcela × economia congelados (textos aprovados em
   it("sem economia: nenhum dos dois (mesmo com financiamento)", () => {
     const m = montarDadosEmissaoSimples(COM_FINANCIAMENTO);
     if (!m.ok) throw new Error(m.pendencias.join(" "));
-    expect(m.dados).toMatchObject({ esquema: 10, textosEconomia: null });
+    expect(m.dados).toMatchObject({ esquema: 11, textosEconomia: null });
   });
 
   it("leitura recusa os textos sem economia (e economia sem os textos); o texto gravado vale como foi emitido", () => {

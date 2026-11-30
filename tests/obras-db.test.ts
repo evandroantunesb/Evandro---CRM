@@ -144,6 +144,8 @@ describe("criação da obra", () => {
     expect(tecnico).not.toContain("\"valor\"");
     // Dados pessoais fora do snapshot, só em obra_cliente (20261029170000_obras_cliente_oculto.sql).
     expect(obra.snapshot).not.toHaveProperty("cliente");
+    // Tipo de sistema do negócio no retrato (20261229100000): on-grid por padrão.
+    expect(obra.snapshot).toMatchObject({ negocio: { tipo_sistema: "ongrid" } });
     const { data: cliente } = await servico.from("obra_cliente").select("dados").eq("obra_id", obra.id).single();
     expect(cliente!.dados).toMatchObject({ nome: "Cliente Três sinais", cidade: "Goiânia" });
 

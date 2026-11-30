@@ -120,7 +120,7 @@ export default async function CardEngenharia({ params }: PageProps<"/engenharia/
   ]
     .filter(Boolean)
     .join(" · ");
-  const resumoVenda = [obra.tecnico.kitNome, comUnidade(obra.tecnico.potenciaKwp, "kWp"), obra.tecnico.distribuidora].filter(Boolean).join(" · ");
+  const resumoVenda = [obra.tecnico.kitNome, comUnidade(obra.tecnico.potenciaKwp, "kWp"), obra.tecnico.tipoSistema, obra.tecnico.distribuidora].filter(Boolean).join(" · ");
   const temResponsavel = (engenharia?.participantes ?? []).some((p) => p.principal);
   // Obra nova (sem responsável), em curso: quem atua na Engenharia assume por aqui (a RPC confere tudo de novo).
   const podeIniciar =

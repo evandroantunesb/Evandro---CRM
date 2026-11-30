@@ -31,7 +31,19 @@ import {
   type ContextoEstimativa,
   type TarifaGd,
 } from "@/lib/tarifa-gd";
-import { ROTULO_TIPO_COMPONENTE_KIT, ROTULO_TIPO_LIGACAO, TIPOS_LIGACAO, type TipoComponenteKit, type TipoLigacao } from "@/lib/tipos";
+import {
+  EXPLICACAO_TIPO_SISTEMA,
+  ROTULO_TIPO_COMPONENTE_KIT,
+  ROTULO_TIPO_LIGACAO,
+  ROTULO_TIPO_SISTEMA,
+  TIPOS_LIGACAO,
+  TIPOS_SISTEMA,
+  TIPO_SISTEMA_PADRAO,
+  tipoSistemaComBateria,
+  type TipoComponenteKit,
+  type TipoLigacao,
+  type TipoSistema,
+} from "@/lib/tipos";
 import { PREMISSAS_PROJECAO } from "@/lib/projecao-financeira";
 import { METODO_GD2_PISO_V2 } from "@/lib/calculadora";
 import { ResultadoKitV2, type ResultadoV2Salvo } from "./projecao-kit";
@@ -400,6 +412,7 @@ export function KitPersonalizado({
   vigencia = null,
   materiaisKit = [],
   precoSugeridoKit = null,
+  tipoSistemaSalvo = TIPO_SISTEMA_PADRAO,
 }: {
   negocioId: string;
   negocioValor: number | null;
@@ -429,6 +442,8 @@ export function KitPersonalizado({
   materiaisKit?: MaterialKitVM[];
   /** Preço sugerido gravado (retrato do kit salvo, P4b); nulo = sem sugerido. */
   precoSugeridoKit?: number | null;
+  /** `negocios.tipo_sistema` (30/11/2026); padrão on-grid. */
+  tipoSistemaSalvo?: TipoSistema;
 }) {
   const motivos = vigencia?.motivos ?? [];
   const calculoDesatualizado = !!calculo && motivos.length > 0;
@@ -456,6 +471,7 @@ export function KitPersonalizado({
   const [linhas, setLinhas] = useState<LinhaComponente[]>(() => salvo().linhas);
   const [estrutura, setEstrutura] = useState(() => salvo().estrutura);
   const [tipoLigacao, setTipoLigacao] = useState<TipoLigacao>(() => salvo().tipoLigacao);
+  const [tipoSistema, setTipoSistema] = useState<TipoSistema>(tipoSistemaSalvo);
   const [consumoMedioKwh, setConsumoMedioKwh] = useState(() => salvo().consumoMedioKwh);
   // Ao reabrir, vem o valor da conta já salvo no cálculo (antes vinha vazio e se perdia ao salvar de novo).
   const [valorFaturaMedio, setValorFaturaMedio] = useState(() => salvo().valorFaturaMedio);
@@ -468,8 +484,8 @@ export function KitPersonalizado({
   // Mensagem persistente do último salvamento: fica enquanto o formulário for o mesmo que foi salvo e some na próxima
   // edição (qualquer campo) ou ao clicar em "Editar kit / recalcular". Sem useEffect: ajusta durante a renderização.
   const assinatura = useMemo(
-    () => JSON.stringify([linhas, estrutura, tipoLigacao, consumoMedioKwh, valorFaturaMedio, tarifaKwh, tarifaBase]),
-    [linhas, estrutura, tipoLigacao, consumoMedioKwh, valorFaturaMedio, tarifaKwh, tarifaBase],
+    () => JSON.stringify([linhas, estrutura, tipoLigacao, tipoSistema, consumoMedioKwh, valorFaturaMedio, tarifaKwh, tarifaBase]),
+    [linhas, estrutura, tipoLigacao, tipoSistema, consumoMedioKwh, valorFaturaMedio, tarifaKwh, tarifaBase],
   );
   const [assinaturaSalva, setAssinaturaSalva] = useState<string | null>(null);
   if (resultado !== ultimoResultado) {
@@ -501,6 +517,7 @@ export function KitPersonalizado({
     setLinhas(s.linhas);
     setEstrutura(s.estrutura);
     setTipoLigacao(s.tipoLigacao);
+    setTipoSistema(tipoSistemaSalvo);
     setConsumoMedioKwh(s.consumoMedioKwh);
     setValorFaturaMedio(s.valorFaturaMedio);
     setTarifaKwh(s.tarifaKwh);
@@ -663,6 +680,7 @@ export function KitPersonalizado({
             Favor adicionar o padrão atual do cliente (em &quot;Conta de luz e local&quot;, acima) para conferir compatibilidade com o kit.
           </p>
         )}
+        <ResumoTipoSistema tipo={tipoSistemaSalvo} />
         {avisoSalvo}
         {precoDesatualizado && (
           <form action={acaoPreco} role="alert" className="flex flex-col gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
@@ -910,6 +928,8 @@ export function KitPersonalizado({
           Favor adicionar o padrão atual do cliente (em &quot;Conta de luz e local&quot;, acima) para conferir compatibilidade com o kit.
         </p>
       )}
+      <input type="hidden" name="tipoSistema" value={tipoSistema} />
+      <SeletorTipoSistema tipo={tipoSistema} aoEscolher={setTipoSistema} semBateria={!linhas.some((l) => l.tipo === "bateria")} />
       <EditorComponentesKit
         linhas={linhas}
         onChange={setLinhas}
@@ -1074,5 +1094,56 @@ export function KitPersonalizado({
       )}
       {historico && blocoHistorico}
     </form>
+  );
+}
+
+/** Aviso do tipo de sistema sobre a economia (30/11/2026): híbrido e BESS com a mesma conta; off-grid sem economia. */
+function avisoEconomiaTipoSistema(tipo: TipoSistema): string | null {
+  if (tipo === "hibrido" || tipo === "bess") return "A bateria não muda a economia estimada: a conta é a mesma do on-grid, pela energia gerada.";
+  if (tipo === "offgrid") return "Off-grid: a proposta sai sem a economia na conta de luz, porque não há créditos na rede.";
+  return null;
+}
+
+/** Tipo de sistema no kit em edição: escolha pequena, a frase do tipo e o lembrete da bateria (só lembrete). */
+function SeletorTipoSistema({ tipo, aoEscolher, semBateria }: { tipo: TipoSistema; aoEscolher: (t: TipoSistema) => void; semBateria: boolean }) {
+  const aviso = avisoEconomiaTipoSistema(tipo);
+  return (
+    <div className="flex flex-col gap-2" data-testid="tipo-sistema">
+      <div role="radiogroup" aria-label="Tipo de sistema" className="flex flex-wrap items-center gap-1.5">
+        <span className="mr-1 text-xs font-medium text-texto-2">Tipo de sistema</span>
+        {TIPOS_SISTEMA.map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="radio"
+            aria-checked={tipo === t}
+            onClick={() => aoEscolher(t)}
+            className={`min-h-11 rounded-full border px-3 text-xs font-medium md:min-h-8 ${tipo === t ? "border-texto bg-texto text-fundo" : "border-linha text-texto-2"}`}
+          >
+            {ROTULO_TIPO_SISTEMA[t]}
+          </button>
+        ))}
+      </div>
+      <p className="rounded-md bg-superficie-2 px-3 py-2 text-xs text-texto-2">
+        {EXPLICACAO_TIPO_SISTEMA[tipo]}
+        {aviso && <> {aviso}</>}
+      </p>
+      {tipoSistemaComBateria(tipo) && semBateria && (
+        <p data-testid="lembrete-bateria" className="text-xs text-dourado-texto">
+          Lembrete: inclua a bateria no kit (+ Adicionar bateria, abaixo).
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Tipo de sistema com o kit salvo (fora da edição): uma linha, com o aviso da economia quando houver. */
+function ResumoTipoSistema({ tipo }: { tipo: TipoSistema }) {
+  const aviso = avisoEconomiaTipoSistema(tipo);
+  return (
+    <p data-testid="tipo-sistema-salvo" className="text-xs text-texto-2">
+      Tipo de sistema: <b className="text-texto">{ROTULO_TIPO_SISTEMA[tipo]}</b>
+      {aviso && <>. {aviso}</>}
+    </p>
   );
 }

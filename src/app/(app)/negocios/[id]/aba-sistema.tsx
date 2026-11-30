@@ -2,7 +2,7 @@ import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { Cartao } from "@/components/ui";
 import type { BaseTributaria } from "@/lib/tarifa-gd";
-import { type TipoComponenteKit, type TipoLigacao } from "@/lib/tipos";
+import { lerTipoSistema, type TipoComponenteKit, type TipoLigacao } from "@/lib/tipos";
 import { METODO_GD2_PISO_V2 } from "@/lib/calculadora";
 import { anosDaProjecaoSalva, ehMotivoSemPayback } from "@/lib/projecao-exibicao";
 import { KitPersonalizado, type CalculoHistorico, type CalculoSalvo } from "./kit-personalizado";
@@ -60,6 +60,7 @@ export function AbaSistema({ ficha }: { ficha: Ficha }) {
         negocioId={negocio.id}
         negocioValor={negocio.valor}
         autoconsumoFracao={negocio.autoconsumo_percentual == null ? null : Number(negocio.autoconsumo_percentual)}
+        tipoSistemaSalvo={lerTipoSistema(negocio.tipo_sistema)}
         iluminacaoPublica={Number(negocio.iluminacao_publica_mensal)}
         estruturaTelhado={negocio.estrutura_telhado}
         padraoCliente={negocio.padrao_cliente}

@@ -1,4 +1,4 @@
-import { ROTULO_TIPO_COMPONENTE_KIT, ROTULO_TIPO_LIGACAO } from "@/lib/tipos";
+import { ROTULO_SISTEMA_PROPOSTA, ROTULO_TIPO_COMPONENTE_KIT, ROTULO_TIPO_LIGACAO, TIPOS_SISTEMA, type TipoSistema } from "@/lib/tipos";
 
 /**
  * Dados técnicos da obra, extraídos do `snapshot` (jsonb) como um DTO EXPLÍCITO.
@@ -22,6 +22,8 @@ export type DadosTecnicosVM = {
   kitNome: string | null;
   potenciaKwp: number | null;
   tipoLigacao: string | null;
+  /** "Sistema híbrido" (30/11/2026); nulo no retrato anterior ao tipo de sistema. */
+  tipoSistema: string | null;
   consumoMedioKwh: number | null;
   geracaoEstimadaKwhMes: number | null;
   distribuidora: string | null;
@@ -82,6 +84,11 @@ function extrairKit(bruto: unknown): ItemKitVM[] {
 }
 
 /** Extrai o DTO técnico de um snapshot desconhecido. Nunca lança. */
+/** Tipo de sistema do retrato ("Sistema híbrido"); valor fora da lista ou ausente = nulo (nunca presume). */
+function rotuloTipoSistema(v: unknown): string | null {
+  return (TIPOS_SISTEMA as readonly unknown[]).includes(v) ? ROTULO_SISTEMA_PROPOSTA[v as TipoSistema] : null;
+}
+
 export function extrairDadosTecnicos(snapshot: unknown): DadosTecnicosVM {
   const raiz = ehRegistro(snapshot) ? snapshot : null;
   const negocio = subobjeto(raiz, "negocio");
@@ -91,6 +98,7 @@ export function extrairDadosTecnicos(snapshot: unknown): DadosTecnicosVM {
     kitNome: texto(ler(calculo, "kit_nome")),
     potenciaKwp: numero(ler(calculo, "potencia_kwp")),
     tipoLigacao: rotuloTipoLigacao(ler(calculo, "tipo_ligacao")),
+    tipoSistema: rotuloTipoSistema(ler(negocio, "tipo_sistema")),
     consumoMedioKwh: numero(ler(calculo, "consumo_medio_kwh")) ?? numero(ler(negocio, "consumo_medio_kwh")),
     geracaoEstimadaKwhMes: numero(ler(calculo, "geracao_estimada_kwh_mes")),
     distribuidora: texto(ler(negocio, "distribuidora")),

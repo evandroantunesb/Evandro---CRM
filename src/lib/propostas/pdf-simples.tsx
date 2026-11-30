@@ -1,7 +1,7 @@
 import { Document, Font, Image, Page, Rect, StyleSheet, Svg, Text, View } from "@react-pdf/renderer";
 import QRCode from "qrcode";
 import { formatarMoeda } from "@/lib/formatacao";
-import { ROTULO_TIPO_COMPONENTE_KIT } from "@/lib/tipos";
+import { FRASE_SISTEMA_PROPOSTA, ROTULO_SISTEMA_PROPOSTA, ROTULO_TIPO_COMPONENTE_KIT } from "@/lib/tipos";
 import { FONTES_PDF } from "./fontes-pdf";
 import { CondicoesPagamentoPdf } from "./pdf-condicoes";
 import { SecoesEconomia } from "./pdf-economia";
@@ -12,6 +12,7 @@ import {
   consumoDaEmissao,
   dataBr,
   economiaDaEmissao,
+  tipoSistemaDaEmissao,
   fioBDaEmissao,
   linhasCondicoesPagamento,
   linkWhatsappDaProposta,
@@ -149,6 +150,7 @@ function Capa({ dados, imagens, p }: { dados: DadosEmissaoSimples; imagens: Imag
   const emitida = new Date(dados.emissao.emitidaEm).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
   const inversor = s.componentes.find((c) => c.tipo === "inversor");
   const economia = economiaDaEmissao(dados);
+  const tipoSistema = tipoSistemaDaEmissao(dados);
   const cartaoBase = { flex: 1, backgroundColor: mix(p.fundo, "#FFFFFF", 0.09), borderWidth: 1, borderColor: p.borda, borderRadius: 10, padding: 12 } as const;
   return (
     <Page size="A4" style={{ backgroundColor: p.fundo, padding: 0, color: p.texto, fontFamily: "Inter" }}>
@@ -194,7 +196,9 @@ function Capa({ dados, imagens, p }: { dados: DadosEmissaoSimples; imagens: Imag
           <View style={cartaoBase}>
             <Text style={{ fontSize: 7.5, ...NEGRITO, letterSpacing: 0.8, color: p.suave }}>POTÊNCIA DO SISTEMA</Text>
             <Text style={{ fontSize: 19, ...TITULO, color: p.acento, marginTop: 6 }}>{`${numero(s.potenciaKwp)} kWp`}</Text>
-            <Text style={{ fontSize: 8.5, color: p.suave, marginTop: 4 }}>Soma dos módulos do kit</Text>
+            <Text style={{ fontSize: 8.5, color: p.suave, marginTop: 4 }}>
+              {tipoSistema ? `${ROTULO_SISTEMA_PROPOSTA[tipoSistema]} · soma dos módulos` : "Soma dos módulos do kit"}
+            </Text>
           </View>
           {s.geracao || consumo ? (
             <View style={cartaoBase}>
@@ -247,10 +251,12 @@ function SecoesSistema({ dados, e, p }: { dados: DadosEmissaoSimples; e: ReturnT
   const cobertura = coberturaDoConsumo(dados);
   const consumo = consumoDaEmissao(dados);
   const mensal = mensalDaEmissao(dados);
+  const tipoSistema = tipoSistemaDaEmissao(dados);
+  const fraseTipo = tipoSistema ? FRASE_SISTEMA_PROPOSTA[tipoSistema] : null;
   return (
     <>
         <View style={e.cartao} wrap={false}>
-          <Text style={e.tituloCartao}>Seu sistema solar em números simples</Text>
+          <Text style={e.tituloCartao}>{tipoSistema ? `${ROTULO_SISTEMA_PROPOSTA[tipoSistema]} em números simples` : "Seu sistema solar em números simples"}</Text>
           <View style={{ flexDirection: "row", gap: 9 }}>
             <View style={e.mini}>
               <Text style={e.miniRotulo}>MÓDULOS</Text>
@@ -283,6 +289,7 @@ function SecoesSistema({ dados, e, p }: { dados: DadosEmissaoSimples; e: ReturnT
               </View>
             ) : null}
           </View>
+          {fraseTipo ? <Text style={{ fontSize: 8, marginTop: 9, lineHeight: 1.4 }}>{fraseTipo}</Text> : null}
           {s.geracao ? <Text style={{ fontSize: 7.5, color: p.suave, marginTop: 9, lineHeight: 1.4 }}>{textoPremissaGeracao(dados)}</Text> : null}
         </View>
 

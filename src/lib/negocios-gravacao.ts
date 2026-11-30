@@ -38,6 +38,7 @@ import {
   ROTULO_TIPO_CLIENTE_QUALIF,
   TIPOS_CLIENTE_QUALIF,
   TIPOS_LIGACAO,
+  TIPOS_SISTEMA,
   type Papel,
   type ResultadoAcao,
   type TipoClienteQualif,
@@ -567,6 +568,8 @@ const esquemaKit = z.object({
     .optional()
     .transform((v) => (v ? v : null)),
   estruturaTelhado: z.string().trim().max(120).optional(),
+  // Tipo de sistema (30/11/2026); sem o campo no formulário, mantém o gravado.
+  tipoSistema: z.enum(TIPOS_SISTEMA).optional(),
   componentes: componentesJsonSchema,
   observacoes: z.string().trim().max(2000, "Máximo de 2.000 caracteres").optional(),
   // Remover um kit salvo (lista vazia) só com confirmação explícita da tela.
@@ -765,6 +768,7 @@ export async function salvarKitComCliente(
     .update({
       // A estrutura do telhado saiu do kit (fica com a obra): sem o campo no formulário, mantém o gravado.
       ...(d.estruturaTelhado !== undefined && { estrutura_telhado: d.estruturaTelhado || null }),
+      ...(d.tipoSistema !== undefined && { tipo_sistema: d.tipoSistema }),
       consumo_medio_kwh: consumoDoKit.origem === "informado" ? consumoDoKit.kwh : null,
       consumo_estimado_kwh: consumoDoKit.origem === "estimado" ? consumoDoKit.kwh : consumoDoKit.origem === "ausente" ? negocio.consumo_estimado_kwh : null,
       tarifa_efetiva_kwh: consumoDoKit.origem === "informado" ? null : negocio.tarifa_efetiva_kwh,

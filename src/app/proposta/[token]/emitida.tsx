@@ -8,6 +8,7 @@ import {
   consumoDaEmissao,
   dataBr,
   economiaDaEmissao,
+  tipoSistemaDaEmissao,
   fioBDaEmissao,
   linkWhatsappDaProposta,
   mensalDaEmissao,
@@ -18,7 +19,7 @@ import {
   type DadosEmissaoSimples,
   type Institucional,
 } from "@/lib/propostas/proposta-simples";
-import { ROTULO_TIPO_COMPONENTE_KIT } from "@/lib/tipos";
+import { FRASE_SISTEMA_PROPOSTA, ROTULO_SISTEMA_PROPOSTA, ROTULO_TIPO_COMPONENTE_KIT } from "@/lib/tipos";
 import { EconomiaDaProposta } from "./economia";
 import { FioBDaProposta } from "./fio-b";
 import { GeracaoMensalDaProposta } from "./geracao-mensal";
@@ -34,6 +35,8 @@ export function PropostaEmitida({ token, dados }: { token: string; dados: DadosE
   const economia = economiaDaEmissao(dados);
   const mensal = mensalDaEmissao(dados);
   const fioB = fioBDaEmissao(dados);
+  // Tipo de sistema (esquema 11 em diante; as versões anteriores não diziam o tipo).
+  const tipoSistema = tipoSistemaDaEmissao(dados);
   return (
     <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-6 px-6 py-10">
       <LogoRaion altura={32} />
@@ -66,6 +69,12 @@ export function PropostaEmitida({ token, dados }: { token: string; dados: DadosE
 
       <Cartao titulo="O sistema">
         <dl className="grid grid-cols-2 gap-4 text-sm">
+          {tipoSistema && (
+            <div data-testid="tipo-sistema-proposta">
+              <dt className="text-zinc-500">Tipo de sistema</dt>
+              <dd className="font-medium text-zinc-900">{ROTULO_SISTEMA_PROPOSTA[tipoSistema]}</dd>
+            </div>
+          )}
           <div>
             <dt className="text-zinc-500">Potência</dt>
             <dd className="font-medium text-zinc-900">{dados.sistema.potenciaKwp.toLocaleString("pt-BR")} kWp</dd>
@@ -98,6 +107,7 @@ export function PropostaEmitida({ token, dados }: { token: string; dados: DadosE
             </div>
           )}
         </dl>
+        {tipoSistema && FRASE_SISTEMA_PROPOSTA[tipoSistema] && <p className="mt-3 text-sm text-zinc-700">{FRASE_SISTEMA_PROPOSTA[tipoSistema]}</p>}
         {dados.sistema.geracao && <p className="mt-3 text-xs text-zinc-500">{textoPremissaGeracao(dados)}</p>}
         {mensal && <GeracaoMensalDaProposta mensal={mensal} />}
       </Cartao>

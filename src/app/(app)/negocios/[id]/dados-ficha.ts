@@ -20,7 +20,7 @@ import { avisoDaEconomia, extrairConteudoDoModelo, validadePadraoDaEmpresa, prod
 import { avisarSchemaAusente, funcaoAusente, tabelaAusente } from "@/lib/schema-ausente";
 import { criarClienteServidor } from "@/lib/supabase/server";
 import { cartaoFechamento } from "@/lib/venda";
-import { type StatusContrato, type StatusPagamentoContrato } from "@/lib/tipos";
+import { lerTipoSistema, type StatusContrato, type StatusPagamentoContrato } from "@/lib/tipos";
 import { type DadosClienteFicha } from "./dados-cliente";
 import { pendenciasDadosContrato } from "@/lib/dados-cliente-contrato";
 import { carregarRecusasDocumentos } from "@/lib/documentos-cliente-recusas";
@@ -38,7 +38,7 @@ export async function carregarFicha(atual: Vinculo, id: string, abaParam: string
     supabase
       .from("negocios")
       .select(
-        "id, empresa_id, tipo, numero, titulo, valor, descricao, status, arquivado_em, arquivado_por, motivo_arquivamento, funil_id, etapa_id, origem_id, responsavel_id, motivo_perda_id, motivo_perda_detalhe, fechado_em, created_at, updated_at, tipo_telhado, endereco_instalacao, unidade_consumidora, padrao_cliente, estrutura_telhado, consumo_medio_kwh, consumo_estimado_kwh, tarifa_efetiva_kwh, valor_conta_energia, fechamento_previsto, fechamento_previsto_em, autoconsumo_percentual, iluminacao_publica_mensal, icms, consumo_mensal_kwh, qualif_tipo_cliente, qualif_possui_conta_energia, qualif_distribuidora, qualif_imovel_proprio, qualif_objetivo, qualif_prazo_instalacao, qualif_busca_financiamento, qualif_orcamento_outra_empresa, qualif_e_decisor, qualif_outro_decisor, qualif_participantes_decisao, qualif_observacoes, contatos(id, nome, tipo, telefone, email, endereco, cidade, uf, documento, rg, data_nascimento, inscricao_estadual, cep, logradouro, numero, bairro, complemento)",
+        "id, empresa_id, tipo, numero, titulo, valor, descricao, status, arquivado_em, arquivado_por, motivo_arquivamento, funil_id, etapa_id, origem_id, responsavel_id, motivo_perda_id, motivo_perda_detalhe, fechado_em, created_at, updated_at, tipo_telhado, endereco_instalacao, unidade_consumidora, padrao_cliente, estrutura_telhado, consumo_medio_kwh, consumo_estimado_kwh, tarifa_efetiva_kwh, valor_conta_energia, fechamento_previsto, fechamento_previsto_em, autoconsumo_percentual, iluminacao_publica_mensal, icms, tipo_sistema, consumo_mensal_kwh, qualif_tipo_cliente, qualif_possui_conta_energia, qualif_distribuidora, qualif_imovel_proprio, qualif_objetivo, qualif_prazo_instalacao, qualif_busca_financiamento, qualif_orcamento_outra_empresa, qualif_e_decisor, qualif_outro_decisor, qualif_participantes_decisao, qualif_observacoes, contatos(id, nome, tipo, telefone, email, endereco, cidade, uf, documento, rg, data_nascimento, inscricao_estadual, cep, logradouro, numero, bairro, complemento)",
       )
       .eq("id", id)
       .maybeSingle(),
@@ -339,7 +339,7 @@ export async function carregarFicha(atual: Vinculo, id: string, abaParam: string
     atual, negocio, config, parametros, temperatura, atividades, notas, tarefas, anexos, calculo, conferencia, semArquivo,
     componentes, materiaisKit, precoSugeridoKit, ehEletroposto, eletroposto, propostaEletroposto, outrosNegocios, eletropostoNaEmpresa, proposta, modelosProposta,
     emissoesAusente, emissoes, conteudoModelo, regrasCondicoes, validadePadraoDias, geracaoConfirmada, aberturas, contrato, statusPagamento,
-    economiaEmissao: avisoDaEconomia(modeloPadrao?.proposta_modelo_blocos, carregamento), registroManualIndisponivel, registrosPagamento, situacaoPagamentoSolo, mostrarPagamentoSolo, mostrarPagamentoPro, ultimoHandoff,
+    economiaEmissao: avisoDaEconomia(modeloPadrao?.proposta_modelo_blocos, carregamento, lerTipoSistema(negocio.tipo_sistema)), registroManualIndisponivel, registrosPagamento, situacaoPagamentoSolo, mostrarPagamentoSolo, mostrarPagamentoPro, ultimoHandoff,
     podeResponderHandoff, obraDoNegocio, arquivado, precoDesatualizado, precoContratoDesatualizado, escolhaCondicao, condicaoRegistrada, vigenciaDaTela, contextoEstimativa, historicoCalculo,
     bloqueioProposta, bloqueioEmissao, bloqueioContrato, responsavelInativo, cartao, contato, pendenciasCliente, nomes, souAdmin,
     etiquetasMarcadas, etiquetasVisiveis, abas, aba, pedidosSetor, desconto, procuracao, recusasDocumentos: aba === "proposta" && obraDoNegocio ? await carregarRecusasDocumentos(supabase, negocio.id, nomes.membro) : [],

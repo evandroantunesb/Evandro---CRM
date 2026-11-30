@@ -121,6 +121,14 @@ describe("campos disponíveis", () => {
   });
 });
 
+describe("tipo de sistema (30/11/2026)", () => {
+  it("{{tipo_sistema}} sai pelo rótulo da proposta; sem o dado (procuração da obra), vazio", () => {
+    expect(montarDadosContrato(fontes({ negocio: { ...fontes().negocio, tipo_sistema: "hibrido" } })).tipo_sistema).toBe("Sistema híbrido");
+    expect(montarDadosContrato(fontes({ negocio: { ...fontes().negocio, tipo_sistema: "ongrid" } })).tipo_sistema).toBe("Sistema on-grid");
+    expect(montarDadosContrato(fontes()).tipo_sistema).toBe("");
+  });
+});
+
 describe("preenchimento", () => {
   it("troca os campos e marca sem dado com —", () => {
     const d = montarDadosContrato(fontes({ vendedorNome: null }));

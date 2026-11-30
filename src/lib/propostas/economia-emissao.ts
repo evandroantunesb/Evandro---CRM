@@ -15,6 +15,7 @@ import { z } from "zod";
 import { METODO_GD2_PISO_V2 } from "@/lib/calculadora";
 import { anosDaProjecaoSalva } from "@/lib/projecao-exibicao";
 import { PREMISSAS_PROJECAO } from "@/lib/projecao-financeira";
+import { TIPO_SISTEMA_PADRAO, type TipoSistema } from "@/lib/tipos";
 
 export const HORIZONTES_PROPOSTA = [5, 10, 15, 20, 25] as const;
 export type HorizonteProposta = (typeof HORIZONTES_PROPOSTA)[number];
@@ -95,7 +96,7 @@ export type CalculoParaEconomia = {
 
 export type SituacaoEconomia =
   | { entra: true; economia: EconomiaEmitida }
-  | { entra: false; motivo: "modelo_sem_blocos" | "sem_calculo" | "metodo_anterior" | "desatualizado" | "dados_incompletos" };
+  | { entra: false; motivo: "modelo_sem_blocos" | "sem_calculo" | "metodo_anterior" | "desatualizado" | "dados_incompletos" | "offgrid" };
 
 /** Texto do porquê de a economia ficar fora, para quem emite. */
 export const TEXTO_ECONOMIA_FORA: Record<Extract<SituacaoEconomia, { entra: false }>["motivo"], string> = {
@@ -104,6 +105,7 @@ export const TEXTO_ECONOMIA_FORA: Record<Extract<SituacaoEconomia, { entra: fals
   metodo_anterior: "fora da proposta: o cálculo do kit é do método anterior. Recalcule o kit para incluir",
   desatualizado: "fora da proposta: o cálculo do kit está desatualizado. Recalcule o kit para incluir",
   dados_incompletos: "fora da proposta: o cálculo salvo não tem a projeção completa. Recalcule o kit para incluir",
+  offgrid: "fora da proposta: o sistema é off-grid (sem créditos na rede, não há economia na conta de luz)",
 };
 
 /**
@@ -114,7 +116,10 @@ export function situacaoDaEconomia(
   modelo: ReturnType<typeof economiaDoModelo>,
   calculo: CalculoParaEconomia | null,
   vigente: boolean,
+  tipoSistema: TipoSistema = TIPO_SISTEMA_PADRAO,
 ): SituacaoEconomia {
+  // Off-grid (30/11/2026): sem créditos na rede, a proposta sai sem a economia na conta de luz.
+  if (tipoSistema === "offgrid") return { entra: false, motivo: "offgrid" };
   if (!modelo.algum) return { entra: false, motivo: "modelo_sem_blocos" };
   if (!calculo || calculo.estado_financeiro !== "completo") return { entra: false, motivo: "sem_calculo" };
   if (calculo.metodo_calculo !== METODO_GD2_PISO_V2) return { entra: false, motivo: "metodo_anterior" };
@@ -171,9 +176,10 @@ export function situacaoDaEconomia(
 export function avisoDaEconomia(
   blocosDoModelo: Parameters<typeof economiaDoModelo>[0],
   carregamento: { ok: false } | { ok: true; calculo: null } | { ok: true; calculo: CalculoParaEconomia; vigencia: { vigente: boolean } } | null,
+  tipoSistema: TipoSistema = TIPO_SISTEMA_PADRAO,
 ): { entra: boolean; horizonteAnos: number | null; texto: string | null } {
   const lido = carregamento?.ok === true && carregamento.calculo != null ? carregamento : null;
-  const s = situacaoDaEconomia(economiaDoModelo(blocosDoModelo), lido?.calculo ?? null, lido?.vigencia.vigente === true);
+  const s = situacaoDaEconomia(economiaDoModelo(blocosDoModelo), lido?.calculo ?? null, lido?.vigencia.vigente === true, tipoSistema);
   return s.entra ? { entra: true, horizonteAnos: s.economia.horizonteAnos, texto: null } : { entra: false, horizonteAnos: null, texto: TEXTO_ECONOMIA_FORA[s.motivo] };
 }
 

@@ -1,5 +1,5 @@
 import { valorPorExtenso } from "@/lib/extenso";
-import { ROTULO_TIPO_LIGACAO } from "@/lib/tipos";
+import { ROTULO_SISTEMA_PROPOSTA, ROTULO_TIPO_LIGACAO, lerTipoSistema } from "@/lib/tipos";
 
 /** Campos disponíveis no modelo de contrato, preenchidos automaticamente ao gerar. */
 export const PLACEHOLDERS_CONTRATO = [
@@ -28,6 +28,7 @@ export const PLACEHOLDERS_CONTRATO = [
   { chave: "kit_potencia_kwp", rotulo: "Potência do kit (kWp)" },
   { chave: "kit_itens", rotulo: "Itens do kit (um por linha)" },
   { chave: "tipo_ligacao", rotulo: "Tipo de ligação" },
+  { chave: "tipo_sistema", rotulo: "Tipo de sistema (on-grid, híbrido, off-grid ou BESS)" },
   { chave: "tipo_telhado", rotulo: "Tipo do telhado" },
   { chave: "endereco_instalacao", rotulo: "Endereço da instalação (ou do cliente)" },
   { chave: "consumo_medio_kwh", rotulo: "Consumo médio (kWh/mês)" },
@@ -125,6 +126,8 @@ export type FontesContrato = {
     qualif_distribuidora: string | null;
     consumo_medio_kwh: number | null;
     tipo_telhado?: string | null;
+    /** `negocios.tipo_sistema` (30/11/2026); ausente = vazio no contrato (procuração da obra). */
+    tipo_sistema?: string | null;
     /** Vazio = o endereço do cliente, com cidade/UF. */
     endereco_instalacao?: string | null;
   };
@@ -215,6 +218,7 @@ export function montarDadosContrato(f: FontesContrato): DadosContrato {
     tipo_telhado: f.negocio.tipo_telhado?.trim() ?? "",
     endereco_instalacao: enderecoInstalacao(f),
     tipo_ligacao: ligacao && Object.hasOwn(ROTULO_TIPO_LIGACAO, ligacao) ? ROTULO_TIPO_LIGACAO[ligacao as keyof typeof ROTULO_TIPO_LIGACAO] : "",
+    tipo_sistema: f.negocio.tipo_sistema != null ? ROTULO_SISTEMA_PROPOSTA[lerTipoSistema(f.negocio.tipo_sistema)] : "",
     consumo_medio_kwh: consumo != null ? `${numeroBr(consumo)} kWh/mês` : "",
     geracao_estimada_kwh_mes: f.calculo?.geracao_estimada_kwh_mes != null ? `${numeroBr(f.calculo.geracao_estimada_kwh_mes)} kWh/mês` : "",
     data_hoje: f.agora.toLocaleDateString("pt-BR"),

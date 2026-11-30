@@ -28,7 +28,7 @@ import {
 } from "@/lib/condicoes-pagamento-proposta";
 import { linhasCondicoesEmitidas } from "@/lib/condicoes-pagamento-exibicao";
 import { valorComoPersistido } from "@/lib/consumo-persistido";
-import { TIPOS_COMPONENTE_KIT } from "@/lib/tipos";
+import { TIPOS_COMPONENTE_KIT, TIPOS_SISTEMA, TIPO_SISTEMA_PADRAO, type TipoSistema } from "@/lib/tipos";
 import { distribuirGeracaoMensal, mediaDosMeses } from "@/lib/geracao-mensal";
 import { esquemaEconomiaEmitida, type EconomiaEmitida } from "./economia-emissao";
 import { ANOS_FIO_B_PROPOSTA, fraseParcelaEconomia } from "./textos-economia";
@@ -362,6 +362,23 @@ const esquemaV10 = esquemaV9.extend({
   }),
 });
 
+/**
+ * Esquema 11 (tipo de sistema, prévia aprovada em 30/11/2026): on-grid, híbrido, off-grid ou BESS. O off-grid sai sem a
+ * economia na conta de luz (não há créditos na rede); híbrido e BESS mantêm a mesma conta, com o aviso da bateria.
+ */
+const esquemaV11 = esquemaV10.extend({
+  esquema: z.literal(11),
+  sistema: esquemaV10.shape.sistema.extend({ tipo: z.enum(TIPOS_SISTEMA) }),
+});
+
+/** Tipo de sistema da versão emitida; nulo antes do esquema 11 (as anteriores não diziam o tipo). */
+export const tipoSistemaDaEmissao = (d: { esquema: number; sistema: object }): TipoSistema | null =>
+  d.esquema >= 11 ? ((d.sistema as { tipo?: TipoSistema }).tipo ?? null) : null;
+
+/** O off-grid nunca sai com economia na conta de luz. */
+const tipoConfere = (d: { esquema: number; sistema: object; economia?: EconomiaEmitida | null }) =>
+  tipoSistemaDaEmissao(d) !== "offgrid" || economiaDaEmissao(d) == null;
+
 /** Consumo da versão emitida: até o esquema 9 sempre informado; no 10, informado, estimado pela conta ou nenhum. */
 export type ConsumoEmitido = { kwh: number; origem: "informado" | "estimado" };
 export function consumoDaEmissao(d: {
@@ -400,7 +417,7 @@ export const fioBDaEmissao = (d: ComTextos): FioBEmitido | null => (d.esquema >=
 export const parcelaEconomiaDaEmissao = (d: ComTextos): string | null => (d.esquema >= 9 ? (d.textosEconomia?.parcelaEconomia ?? null) : null);
 
 /** Versões com o pós-venda e o conteúdo institucional da empresa (esquema 6 em diante). */
-export const temConteudoV6 = <D extends { esquema: number }>(d: D): d is Extract<D, { esquema: 6 | 7 | 8 | 9 | 10 }> => d.esquema >= 6;
+export const temConteudoV6 = <D extends { esquema: number }>(d: D): d is Extract<D, { esquema: 6 | 7 | 8 | 9 | 10 | 11 }> => d.esquema >= 6;
 
 /** Os textos do esquema 9 acompanham a economia: sem ela, nenhum dos dois. */
 const textosConferem = (d: ComTextos & { economia?: EconomiaEmitida | null }) =>
@@ -415,7 +432,7 @@ function mensalConfere(d: { esquema: number; mensal?: MensalEmitido | null; sist
 }
 
 export const esquemaDadosEmissaoSimples = z
-  .discriminatedUnion("esquema", [esquemaV4, esquemaV5, esquemaV6, esquemaV7, esquemaV8, esquemaV9, esquemaV10])
+  .discriminatedUnion("esquema", [esquemaV4, esquemaV5, esquemaV6, esquemaV7, esquemaV8, esquemaV9, esquemaV10, esquemaV11])
   // O rodapé acompanha o que a proposta promete: com economia, o aviso das estimativas; sem ela, o da geração.
   .refine((d) => d.rodape === rodapeDaProposta(d.sistema.geracao != null, economiaDaEmissao(d) != null), {
     path: ["rodape"],
@@ -423,12 +440,13 @@ export const esquemaDadosEmissaoSimples = z
   })
   .refine(mensalConfere, { path: ["mensal"], message: "Geração mês a mês não confere com a geração da proposta." })
   .refine(textosConferem, { path: ["textosEconomia"], message: "Os textos da economia acompanham a economia." })
-  .refine(consumoConfere, { path: ["sistema", "consumoOrigem"], message: "Consumo e origem do consumo não conferem." });
+  .refine(consumoConfere, { path: ["sistema", "consumoOrigem"], message: "Consumo e origem do consumo não conferem." })
+  .refine(tipoConfere, { path: ["economia"], message: "O sistema off-grid sai sem economia." });
 
 /** Qualquer versão já emitida (leitura). */
 export type DadosEmissaoSimples = z.infer<typeof esquemaDadosEmissaoSimples>;
 /** O que uma emissão nova grava. */
-export type DadosEmissaoAtual = z.infer<typeof esquemaV10>;
+export type DadosEmissaoAtual = z.infer<typeof esquemaV11>;
 
 /** JSON canônico (chaves ordenadas): o mesmo conteúdo gera sempre os mesmos bytes, não importa a ordem do jsonb. */
 export function jsonCanonico(valor: unknown): string {
@@ -520,6 +538,8 @@ export type EntradaEmissaoSimples = {
   hoje: string;
   /** Economia do cálculo v2 vigente (`situacaoDaEconomia`); nulo = a proposta sai sem economia. */
   economia?: EconomiaEmitida | null;
+  /** `negocios.tipo_sistema` (30/11/2026); ausente = on-grid. No off-grid a economia não vai para a proposta. */
+  tipoSistema?: TipoSistema;
   /** Curva de geração da empresa (12 valores > 0); nula = a proposta sai sem o gráfico mês a mês. */
   curvaGeracao?: number[] | null;
   /** Consumo dos 12 meses do NEGÓCIO; nulo = o gráfico usa o consumo médio. */
@@ -631,8 +651,11 @@ export function montarDadosEmissaoSimples(e: EntradaEmissaoSimples): ResultadoMo
         ? { geracaoKwh: geracaoMensal, consumoKwh: [...e.consumoMensalKwhNegocio], consumoOrigem: "informado" as const }
         : { geracaoKwh: geracaoMensal, consumoKwh: Array<number>(12).fill(consumo.kwh), consumoOrigem: "media" as const }
       : null;
+  const tipoSistema = e.tipoSistema ?? TIPO_SISTEMA_PADRAO;
+  // Off-grid: sem créditos na rede, a proposta sai sem a economia na conta de luz (30/11/2026).
+  const economia = tipoSistema === "offgrid" ? null : (e.economia ?? null);
   const candidato = {
-    esquema: 10 as const,
+    esquema: 11 as const,
     cliente: { nome: e.contatoNome!.trim(), endereco: e.contatoEndereco?.trim() || null },
     sistema: {
       kitNome: nomeKitPersonalizado(
@@ -644,6 +667,7 @@ export function montarDadosEmissaoSimples(e: EntradaEmissaoSimples): ResultadoMo
       modulos: sistema.modulos.quantidade > 0 ? sistema.modulos : null,
       geracao: sistema.geracao,
       componentes,
+      tipo: tipoSistema,
     },
     preco: { valor: e.valorNegocio! },
     comercial: {
@@ -658,24 +682,25 @@ export function montarDadosEmissaoSimples(e: EntradaEmissaoSimples): ResultadoMo
     institucional: e.conteudo.institucional,
     identidade: e.identidade,
     emissao: { versao: e.versao, emitidaEm: e.emitidaEm },
-    economia: e.economia ?? null,
+    economia,
     mensal,
     // Textos do esquema 9, só com economia: o ano da emissão destaca o Fio B do ano; a frase usa a menor parcela.
-    textosEconomia: e.economia
+    textosEconomia: economia
       ? {
           fioB: { anoEmissao: Number(e.emitidaEm.slice(0, 4)), anos: ANOS_FIO_B_PROPOSTA.map((a) => ({ ...a })) },
-          parcelaEconomia: fraseParcelaEconomia(condicoes.condicoes, e.economia.economiaMensal),
+          parcelaEconomia: fraseParcelaEconomia(condicoes.condicoes, economia.economiaMensal),
         }
       : null,
-    rodape: rodapeDaProposta(sistema.geracao != null, e.economia != null),
+    rodape: rodapeDaProposta(sistema.geracao != null, economia != null),
   };
-  const analisado = esquemaV10.safeParse(candidato);
+  const analisado = esquemaV11.safeParse(candidato);
   if (
     !analisado.success ||
     analisado.data.rodape !== rodapeDaProposta(analisado.data.sistema.geracao != null, analisado.data.economia != null) ||
     !mensalConfere(analisado.data) ||
     !textosConferem(analisado.data) ||
-    !consumoConfere(analisado.data)
+    !consumoConfere(analisado.data) ||
+    !tipoConfere(analisado.data)
   )
     return { ok: false, pendencias: ["Os dados do negócio não passaram na conferência da proposta. Revise o kit e o cliente."] };
   return { ok: true, dados: analisado.data };

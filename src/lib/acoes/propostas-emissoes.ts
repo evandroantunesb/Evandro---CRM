@@ -14,7 +14,7 @@ import { carregarSituacaoEconomia } from "@/lib/propostas/economia-servidor";
 import { exigirPapel } from "@/lib/sessao";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
 import { criarClienteServidor } from "@/lib/supabase/server";
-import type { ResultadoAcao } from "@/lib/tipos";
+import { lerTipoSistema, type ResultadoAcao } from "@/lib/tipos";
 
 const esquema = z.object({
   negocioId: z.string().uuid(),
@@ -69,7 +69,7 @@ export async function emitirPropostaSimples(_: ResultadoAcao, formData: FormData
   const [negocioR, componentesR, parametrosR, identidadeR, modeloR, ultima, regrasCondicoes] = await Promise.all([
     supabase
       .from("negocios")
-      .select("empresa_id, valor, consumo_medio_kwh, consumo_estimado_kwh, consumo_mensal_kwh, arquivado_em, contatos(nome, endereco, cidade, uf)")
+      .select("empresa_id, valor, consumo_medio_kwh, consumo_estimado_kwh, consumo_mensal_kwh, tipo_sistema, arquivado_em, contatos(nome, endereco, cidade, uf)")
       .eq("id", negocioId)
       .maybeSingle(),
     supabase.from("kit_componentes").select("tipo, descricao, potencia_w, quantidade").eq("negocio_id", negocioId).order("ordem"),
@@ -107,7 +107,8 @@ export async function emitirPropostaSimples(_: ResultadoAcao, formData: FormData
   }
 
   // Economia: só com bloco de economia ativo no modelo e o cálculo v2 do kit vigente; senão a proposta sai sem ela.
-  const economia = await carregarSituacaoEconomia(supabase, negocioId, modeloR.data?.proposta_modelo_blocos);
+  const tipoSistema = lerTipoSistema(negocio.tipo_sistema);
+  const economia = await carregarSituacaoEconomia(supabase, negocioId, modeloR.data?.proposta_modelo_blocos, tipoSistema);
   if ((dados.data.economiaEsperada === "sim") !== economia.entra) {
     revalidatePath(`/negocios/${negocioId}`);
     return { ok: false, mensagem: "O cálculo do kit ou o modelo de proposta mudou desde que a tela abriu. Confira o aviso de economia e emita de novo. Nada foi emitido." };
@@ -146,6 +147,7 @@ export async function emitirPropostaSimples(_: ResultadoAcao, formData: FormData
     emitidaEm,
     hoje: hojeEmSaoPaulo(),
     economia: economia.entra ? economia.economia : null,
+    tipoSistema,
   });
   if (!montagem.ok) return { ok: false, mensagem: montagem.pendencias.join(" ") };
 

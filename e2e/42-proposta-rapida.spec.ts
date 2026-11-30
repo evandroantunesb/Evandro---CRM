@@ -68,7 +68,7 @@ test.describe("proposta rápida", () => {
   test("sem consumo nenhum (só o valor da conta, sem tarifa): emite sem consumo nem cobertura", async ({ page }) => {
     const n = await negocioComKit("Cliente rápida sem consumo (fictício)", { valor_conta_energia: 600 });
     const v1 = await emitirETokens(page, n);
-    expect(v1.dados).toMatchObject({ esquema: 10, sistema: { consumoMedioKwh: null, consumoOrigem: null } });
+    expect(v1.dados).toMatchObject({ esquema: 11, sistema: { consumoMedioKwh: null, consumoOrigem: null, tipo: "ongrid" } });
     await page.goto(`/proposta/${v1.token}`);
     await expect(page.getByRole("heading", { name: "Cliente rápida sem consumo (fictício)" })).toBeVisible();
     await expect(page.getByText(/Consumo (informado|estimado)/)).toHaveCount(0);
@@ -78,7 +78,7 @@ test.describe("proposta rápida", () => {
   test("com o consumo estimado pela conta: a proposta diz que é estimado", async ({ page }) => {
     const n = await negocioComKit("Cliente rápida estimada (fictício)", { consumo_estimado_kwh: 520, valor_conta_energia: 598, tarifa_efetiva_kwh: 1.15 });
     const v1 = await emitirETokens(page, n);
-    expect(v1.dados).toMatchObject({ esquema: 10, sistema: { consumoMedioKwh: 520, consumoOrigem: "estimado" } });
+    expect(v1.dados).toMatchObject({ esquema: 11, sistema: { consumoMedioKwh: 520, consumoOrigem: "estimado", tipo: "ongrid" } });
     await page.goto(`/proposta/${v1.token}`);
     await expect(page.getByText("Consumo estimado pela conta")).toBeVisible();
     await expect(page.getByText("520 kWh/mês", { exact: true })).toBeVisible();
