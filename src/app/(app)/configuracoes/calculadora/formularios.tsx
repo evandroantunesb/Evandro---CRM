@@ -81,6 +81,7 @@ export function FormularioParametros({
     custoFrete: number;
     icms: number;
     pisCofins: number;
+    folgaDimensionamento: number;
     curvaGeracaoMensal: number[] | null;
   };
 }) {
@@ -94,6 +95,16 @@ export function FormularioParametros({
         defaultValue={String(parametros.produtividadeKwhKwpMes).replace(".", ",")}
         required
       />
+      <Campo
+        rotulo="Folga no dimensionamento (%)"
+        name="folga_dimensionamento"
+        inputMode="decimal"
+        defaultValue={percentualParaCampo(parametros.folgaDimensionamento)}
+      />
+      <p data-testid="folga-ajuda" className="-mt-1 text-xs text-zinc-500">
+        O kit sugerido cobre o consumo médio mais esta folga (padrão 15%), como reserva para meses fracos. Vale para os kits
+        sugeridos a partir de agora; o vendedor continua livre para pôr mais ou menos módulos.
+      </p>
       <CurvaGeracaoMensal inicial={parametros.curvaGeracaoMensal} />
       {/* Fio B e disponibilidade saíram da edição: a estimativa usa a regra legal, não estes valores da empresa. */}
       <div data-testid="parametros-regulatorios" className="rounded-md bg-zinc-50 px-3 py-2 text-xs text-zinc-600">

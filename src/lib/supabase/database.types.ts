@@ -356,6 +356,7 @@ export type Database = {
           geracao_estimada_kwh_mes: number;
           icms: number | null;
           id: string;
+          iluminacao_publica: number | null;
           kit_id: string | null;
           kit_nome: string;
           kit_potencia_kwp: number;
@@ -414,6 +415,7 @@ export type Database = {
           geracao_estimada_kwh_mes: number;
           icms?: number | null;
           id?: string;
+          iluminacao_publica?: number | null;
           kit_id?: string | null;
           kit_nome: string;
           kit_potencia_kwp: number;
@@ -471,6 +473,7 @@ export type Database = {
           geracao_estimada_kwh_mes?: number;
           icms?: number | null;
           id?: string;
+          iluminacao_publica?: number | null;
           kit_id?: string | null;
           kit_nome?: string;
           kit_potencia_kwp?: number;
@@ -3863,6 +3866,7 @@ export type Database = {
           funil_id: string;
           handoff_origem_id: string | null;
           id: string;
+          iluminacao_publica_mensal: number;
           motivo_arquivamento: string | null;
           motivo_perda_detalhe: string | null;
           motivo_perda_id: string | null;
@@ -3915,6 +3919,7 @@ export type Database = {
           funil_id: string;
           handoff_origem_id?: string | null;
           id?: string;
+          iluminacao_publica_mensal?: number;
           motivo_arquivamento?: string | null;
           motivo_perda_detalhe?: string | null;
           motivo_perda_id?: string | null;
@@ -3966,6 +3971,7 @@ export type Database = {
           funil_id?: string;
           handoff_origem_id?: string | null;
           id?: string;
+          iluminacao_publica_mensal?: number;
           motivo_arquivamento?: string | null;
           motivo_perda_detalhe?: string | null;
           motivo_perda_id?: string | null;
@@ -6105,6 +6111,7 @@ export type Database = {
           disponibilidade_mono_kwh: number;
           disponibilidade_tri_kwh: number;
           empresa_id: string;
+          folga_dimensionamento: number;
           icms: number;
           percentual_fio_b: number;
           pis_cofins: number;
@@ -6128,6 +6135,7 @@ export type Database = {
           disponibilidade_mono_kwh?: number;
           disponibilidade_tri_kwh?: number;
           empresa_id: string;
+          folga_dimensionamento?: number;
           icms?: number;
           percentual_fio_b?: number;
           pis_cofins?: number;
@@ -6150,6 +6158,7 @@ export type Database = {
           disponibilidade_mono_kwh?: number;
           disponibilidade_tri_kwh?: number;
           empresa_id?: string;
+          folga_dimensionamento?: number;
           icms?: number;
           percentual_fio_b?: number;
           pis_cofins?: number;
@@ -9542,6 +9551,7 @@ export type Database = {
           funil_id: string;
           handoff_origem_id: string | null;
           id: string;
+          iluminacao_publica_mensal: number;
           motivo_arquivamento: string | null;
           motivo_perda_detalhe: string | null;
           motivo_perda_id: string | null;
@@ -9602,6 +9612,7 @@ export type Database = {
           funil_id: string;
           handoff_origem_id: string | null;
           id: string;
+          iluminacao_publica_mensal: number;
           motivo_arquivamento: string | null;
           motivo_perda_detalhe: string | null;
           motivo_perda_id: string | null;

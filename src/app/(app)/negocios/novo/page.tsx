@@ -127,6 +127,7 @@ export default async function NovoNegocio({ searchParams }: PageProps<"/negocios
                 comissaoPercentual: parametros.comissao_percentual,
                 icms: Number(parametros.icms),
                 pisCofins: Number(parametros.pis_cofins),
+                folgaDimensionamento: Number(parametros.folga_dimensionamento),
               }
             : null
         }

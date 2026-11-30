@@ -109,6 +109,8 @@ type Parametros = {
   /** Tributos da empresa (método v2 do cálculo). */
   icms: number;
   pisCofins: number;
+  /** Folga do kit sugerido sobre o consumo (fração; padrão 15%). */
+  folgaDimensionamento: number;
 };
 
 function numeroBr(v: number) {
@@ -502,6 +504,7 @@ export function KitPersonalizado({
   negocioId,
   negocioValor,
   autoconsumoFracao,
+  iluminacaoPublica = 0,
   estruturaTelhado,
   padraoCliente,
   consumoMedioKwhPadrao,
@@ -522,6 +525,8 @@ export function KitPersonalizado({
   negocioValor: number | null;
   /** Autoconsumo do negócio (fração); nulo = padrão residencial de 30%. */
   autoconsumoFracao: number | null;
+  /** Iluminação pública do negócio (R$/mês), somada igual às duas contas. */
+  iluminacaoPublica?: number;
   estruturaTelhado: string | null;
   padraoCliente: string | null;
   consumoMedioKwhPadrao: number | null;
@@ -671,7 +676,7 @@ export function KitPersonalizado({
   const sugerirQuantidadeModulo = useMemo(() => {
     if (!parametros || !consumoMedioEstimado) return undefined;
     return (potenciaW: number) =>
-      sugerirQuantidadeModulos(consumoMedioEstimado, parametros.produtividadeKwhKwpMes, potenciaW);
+      sugerirQuantidadeModulos(consumoMedioEstimado, parametros.produtividadeKwhKwpMes, potenciaW, parametros.folgaDimensionamento);
   }, [parametros, consumoMedioEstimado]);
 
   // Preço pronto pela tabela de preços (P4b), do servidor; o valor do negócio continua editado em "Oportunidade".
@@ -698,9 +703,10 @@ export function KitPersonalizado({
         pisCofins: parametros.pisCofins,
         autoconsumoFracao: autoconsumoFracao ?? PREMISSAS_PROJECAO.autoconsumoResidencial,
         precoInversor: null,
+        iluminacaoPublica,
       },
     });
-  }, [parametros, tarifaKwh, tarifaBase, consumoEfetivo, potenciaKwp, negocioValor, tipoLigacao, contexto, autoconsumoFracao]);
+  }, [parametros, tarifaKwh, tarifaBase, consumoEfetivo, potenciaKwp, negocioValor, tipoLigacao, contexto, autoconsumoFracao, iluminacaoPublica]);
   const pendenciasPrevia = previa?.estado === "incompleta" ? previa.pendencias : [];
   const avisoSalvo =
     avisoKitSalvo &&

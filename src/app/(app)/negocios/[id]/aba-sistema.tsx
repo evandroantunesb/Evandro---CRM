@@ -39,6 +39,7 @@ function resultadoV2DaLinha(c: NonNullable<Ficha["calculo"]>): CalculoSalvo["v2"
     economia25Anos: Number(c.economia_25_anos),
     saldo25Anos: c.saldo_25_anos == null ? null : Number(c.saldo_25_anos),
     autoconsumoFracao: Number(c.autoconsumo_fracao),
+    iluminacaoPublica: Number(c.iluminacao_publica ?? 0),
     icms: Number(c.icms),
     pisCofins: Number(c.pis_cofins),
     premissas: premissas && typeof premissas === "object" ? Object.fromEntries(Object.entries(premissas).filter(([, v]) => typeof v === "number")) : {},
@@ -57,6 +58,7 @@ export function AbaSistema({ ficha }: { ficha: Ficha }) {
         negocioId={negocio.id}
         negocioValor={negocio.valor}
         autoconsumoFracao={negocio.autoconsumo_percentual == null ? null : Number(negocio.autoconsumo_percentual)}
+        iluminacaoPublica={Number(negocio.iluminacao_publica_mensal)}
         estruturaTelhado={negocio.estrutura_telhado}
         padraoCliente={negocio.padrao_cliente}
         consumoMedioKwhPadrao={negocio.consumo_medio_kwh}
@@ -87,6 +89,7 @@ export function AbaSistema({ ficha }: { ficha: Ficha }) {
                 comissaoPercentual: parametros.comissao_percentual,
                 icms: Number(parametros.icms),
                 pisCofins: Number(parametros.pis_cofins),
+                folgaDimensionamento: Number(parametros.folga_dimensionamento),
               }
             : null
         }

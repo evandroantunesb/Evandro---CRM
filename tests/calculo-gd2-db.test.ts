@@ -119,8 +119,10 @@ describe("prévia → salvar → reabrir: resultado completo pela regra aceita",
       kwh_faturado: 203,
       kwh_nao_compensado: 0,
       custo_fio_b: 36.47,
-      conta_sem_solar: 523.39,
-      conta_com_solar: 248.97,
+      // Iluminação pública de R$ 20 (padrão do negócio, 27/11/2026) igual nas duas contas: a economia não muda.
+      iluminacao_publica: 20,
+      conta_sem_solar: 543.39,
+      conta_com_solar: 268.97,
       economia_mensal: 274.42,
       payback_meses: null,
       payback_motivo: "inversor_sem_preco",
@@ -134,7 +136,7 @@ describe("prévia → salvar → reabrir: resultado completo pela regra aceita",
     });
     expect(l.ressalvas).toEqual(expect.arrayContaining(["autoconsumo_informado", "tributos_empresa", "projecao_premissas", "payback_sem_preco_inversor", "bifasico_tres_condutores"]));
     expect(l.ressalvas).not.toContain("sem_tributos");
-    expect(recalcularDaLinha(l)).toMatchObject({ contaSemSolar: 523.39, contaComSolar: 248.97, economiaMensal: 274.42 });
+    expect(recalcularDaLinha(l)).toMatchObject({ contaSemSolar: 543.39, contaComSolar: 268.97, economiaMensal: 274.42 });
 
     const lido = await carregarVigencia(vendedor.cliente, negocioId);
     if (!lido.ok || !lido.calculo) throw new Error("leitura");
@@ -170,7 +172,7 @@ describe("prévia → salvar → reabrir: resultado completo pela regra aceita",
     for (const [tipo, d] of [["monofasico", 30], ["trifasico", 100]] as const) {
       const negocioId = await novoNegocio();
       await salvar(negocioId, { tipoLigacao: tipo, consumoMedioKwh: "20" });
-      expect(await linha(negocioId)).toMatchObject({ estado_financeiro: "completo", disponibilidade_kwh: d, conta_com_solar: Math.round(((d * 0.76802) / (1 - 0.19 - 0.0763)) * 100) / 100 });
+      expect(await linha(negocioId)).toMatchObject({ estado_financeiro: "completo", disponibilidade_kwh: d, conta_com_solar: Math.round(((d * 0.76802) / (1 - 0.19 - 0.0763) + 20) * 100) / 100 });
     }
   });
 });
@@ -277,7 +279,7 @@ describe("datas: percentual pelo ano e componente pela vigência", () => {
     await salvar(negocioId);
     const l = await linha(negocioId);
     const n = { tipoCliente: "residencial", distribuidoraInformada: "Copel" };
-    const base = { componentes: [{ tipo: "modulo", descricao: "Módulo 600 W", potencia_w: 600, quantidade: 5, ordem: 0 }], valorNegocio: 20000, consumoMedioKwhNegocio: 500, valorContaEnergiaNegocio: null, autoconsumoNegocio: null, parametros: { produtividade_kwh_kwp_mes: 100, percentual_fio_b: l.percentual_fio_b, disponibilidade_mono_kwh: 30, disponibilidade_bi_kwh: 50, disponibilidade_tri_kwh: 100, icms: l.icms, pis_cofins: l.pis_cofins } };
+    const base = { componentes: [{ tipo: "modulo", descricao: "Módulo 600 W", potencia_w: 600, quantidade: 5, ordem: 0 }], valorNegocio: 20000, consumoMedioKwhNegocio: 500, valorContaEnergiaNegocio: null, autoconsumoNegocio: null, iluminacaoNegocio: 20, parametros: { produtividade_kwh_kwp_mes: 100, percentual_fio_b: l.percentual_fio_b, disponibilidade_mono_kwh: 30, disponibilidade_bi_kwh: 50, disponibilidade_tri_kwh: 100, icms: l.icms, pis_cofins: l.pis_cofins } };
     const dez = await carregarContextoEstimativa(vendedor.cliente, n, "2026-12-31");
     const jan = await carregarContextoEstimativa(vendedor.cliente, n, "2027-01-01");
     expect(avaliarVigencia(l, { ...base, contexto: dez }).vigente).toBe(true);
@@ -289,7 +291,7 @@ describe("datas: percentual pelo ano e componente pela vigência", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2027-01-01T12:00:00-03:00"));
     await salvar(negocioId);
-    expect(await linha(negocioId)).toMatchObject({ estado_financeiro: "completo", data_referencia: "2027-01-01", percentual_legal_fio_b: 0.75, conta_com_solar: 258.09, economia_mensal: 265.3 });
+    expect(await linha(negocioId)).toMatchObject({ estado_financeiro: "completo", data_referencia: "2027-01-01", percentual_legal_fio_b: 0.75, conta_com_solar: 278.09, economia_mensal: 265.3 });
 
     vi.setSystemTime(new Date("2027-06-24T12:00:00-03:00"));
     const r = await salvar(negocioId);

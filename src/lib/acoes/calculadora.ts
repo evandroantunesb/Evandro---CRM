@@ -152,6 +152,8 @@ export async function editarParametros(_: ResultadoAcao, formData: FormData): Pr
       custo_frete: custoOpcional,
       icms: tributo("ICMS", 0.5),
       pis_cofins: tributo("PIS/Cofins", 0.3),
+      // Folga do kit sugerido sobre o consumo (27/11/2026): % de 0 a 100; vazio = sem folga. Ausente = não mexe.
+      folga_dimensionamento: percentual.optional(),
     })
     .refine((d) => d.icms + d.pis_cofins < 0.6, { message: "ICMS e PIS/Cofins somados precisam ficar abaixo de 60%." })
     .safeParse(Object.fromEntries(formData));

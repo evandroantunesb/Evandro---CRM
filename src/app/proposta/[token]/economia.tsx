@@ -38,6 +38,11 @@ export function EconomiaDaProposta({ economia }: { economia: EconomiaEmitida }) 
               <p className="text-xs text-zinc-500">Conta com solar</p>
               <p className="font-titulo text-lg font-semibold tabular-nums">{reais(economia.contaComSolar)}/mês</p>
             </div>
+            {economia.iluminacaoPublica && (
+              <p data-testid="iluminacao-proposta" className="col-span-2 text-xs text-zinc-500">
+                Inclui {reais(economia.iluminacaoPublica)} de iluminação pública nas duas contas.
+              </p>
+            )}
           </div>
         )}
         {(blocos.resumo || !blocos.conta) && (

@@ -28,10 +28,9 @@ test.describe("Novo negócio — computador", () => {
     await page.getByRole("combobox", { name: "Distribuidora" }).fill("Copel");
     expect(await opcoesDistribuidora.count()).toBeGreaterThan(0);
 
-    // 1.200 kWh → 17 módulos (1.264,8 kWh/mês) = 100%. Dois a menos: 15 × 620 W × 120 = 1.116 kWh = 93%.
+    // 1.200 kWh + folga de 15% → 19 módulos (1.413,6 kWh/mês) = 100%. Quatro a menos: 15 × 620 W × 120 = 1.116 kWh = 93%.
     await expect(autonomia(page)).toHaveText("100%");
-    await page.getByRole("button", { name: "Menos módulos" }).click();
-    await page.getByRole("button", { name: "Menos módulos" }).click();
+    for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "Menos módulos" }).click();
     await expect(autonomia(page)).toHaveText("93%");
     await page.getByRole("button", { name: "Mais módulos" }).click();
     await expect(autonomia(page)).toHaveText("99%");

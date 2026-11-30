@@ -18,18 +18,18 @@ test.beforeAll(() => {
 test.describe("dimensionamento sem fator oculto", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test("kit sugerido: 1.200 kWh recomenda 17 módulos de 620 W (10,54 kWp), não 12,4 kWp", async ({ page }) => {
+  test("kit sugerido: 1.200 kWh recomenda 19 módulos de 620 W (11,78 kWp), não 12,4 kWp", async ({ page }) => {
     await entrarComo(page, base.usuarios.vendedor, base.senha);
     await preencherNovoNegocio(page, "Cliente M2-b dimensionamento (fictício)", "45900000000", "1.200");
 
-    // 1.200 / 120 = 10 kWp → 10.000 W / 620 W = 16,13 → 17 módulos → 10,54 kWp instalados.
+    // 1.200 kWh + folga de 15% = 1.380 / 120 = 11,5 kWp → 11.500 W / 620 W = 18,55 → 19 módulos → 11,78 kWp instalados.
     const sistema = page.getByRole("region", { name: "Sistema" });
-    await expect(sistema.locator("output")).toHaveText("17");
-    await expect(sistema.getByText("10,54 kWp")).toBeVisible();
+    await expect(sistema.locator("output")).toHaveText("19");
+    await expect(sistema.getByText("11,78 kWp")).toBeVisible();
     await expect(page.getByText(/12,4\d* kWp/)).toHaveCount(0);
   });
 
-  test("editor do kit: o módulo de 620 W recebe a mesma quantidade sugerida (17)", async ({ page }) => {
+  test("editor do kit: o módulo de 620 W recebe a mesma quantidade sugerida (19)", async ({ page }) => {
     await entrarComo(page, base.usuarios.vendedor, base.senha);
     await preencherNovoNegocio(page, "Cliente M2-b kit (fictício)", "45900000001", "1200");
 
@@ -38,6 +38,6 @@ test.describe("dimensionamento sem fator oculto", () => {
     // O editor agrupa por tipo (módulos antes do inversor): a linha nova é a segunda de módulo, não a última da tela.
     await page.getByRole("button", { name: "+ Adicionar módulo" }).click();
     await page.getByLabel("Potência (W)").nth(1).fill("620");
-    await expect(page.getByLabel("Qtd.").nth(1)).toHaveValue("17");
+    await expect(page.getByLabel("Qtd.").nth(1)).toHaveValue("19");
   });
 });

@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { ANEXOS_CRIACAO, problemaArquivo } from "@/lib/anexos-regras";
 import { arquivoMetaSchema } from "@/lib/anexos-servidor";
-import { componentesJsonSchema, nomeKitPersonalizado, potenciaKitPersonalizadoKwp, type ComponenteKit } from "@/lib/calculadora";
+import { componentesJsonSchema, ILUMINACAO_PUBLICA_PADRAO, nomeKitPersonalizado, potenciaKitPersonalizadoKwp, type ComponenteKit } from "@/lib/calculadora";
 import { precoDoCalculoDesatualizado } from "@/lib/calculo-preco";
 import { resolverConsumo } from "@/lib/consumo-estimado";
 import {
@@ -109,6 +109,24 @@ const anexosCriacaoSchema = z
     return z.NEVER;
   });
 
+/**
+ * Iluminação pública da fatura em R$/mês (0 a 10.000, 2 casas). Ausente = não mexe; vazio = zero (o cliente não paga).
+ */
+const iluminacaoPublica = z
+  .string()
+  .trim()
+  .optional()
+  .transform((v, ctx) => {
+    if (v === undefined) return undefined;
+    if (v === "") return 0;
+    const n = lerNumeroBr(v);
+    if (n == null || !Number.isFinite(n) || n < 0 || n > 10000) {
+      ctx.addIssue({ code: "custom", message: "Iluminação pública: informe um valor de R$ 0 a R$ 10.000." });
+      return z.NEVER;
+    }
+    return Math.round(n * 100) / 100;
+  });
+
 const esquemaNovo = z.object({
   // Vazio = gerado pelo servidor ("Residencial — Nome do cliente"); o cadastro mostra a mesma sugestão.
   titulo: z
@@ -162,6 +180,7 @@ const esquemaNovo = z.object({
     .optional()
     .transform((v) => (v ? v : null)),
   qualif_distribuidora: textoOpcional(80, "Distribuidora muito longa"),
+  iluminacao_publica_mensal: iluminacaoPublica,
   componentes: componentesJsonSchema,
   anexos: anexosCriacaoSchema,
 });
@@ -317,6 +336,7 @@ export async function criarNegocioComCliente(supabase: SupabaseServidor, atual: 
       valor_conta_energia: d.valor_fatura_medio,
       qualif_tipo_cliente: d.qualif_tipo_cliente,
       qualif_distribuidora: d.qualif_distribuidora,
+      iluminacao_publica_mensal: d.iluminacao_publica_mensal ?? ILUMINACAO_PUBLICA_PADRAO,
     })
     .select("id")
     .single();
@@ -352,6 +372,7 @@ export async function criarNegocioComCliente(supabase: SupabaseServidor, atual: 
         tarifaBaseTributaria: d.tarifa_base_tributaria,
         // Negócio novo: autoconsumo padrão (30% no residencial).
         autoconsumoFracao: null,
+        iluminacaoPublica: d.iluminacao_publica_mensal ?? ILUMINACAO_PUBLICA_PADRAO,
         precoInversor: autorizado.ok ? await precoInversor(autorizado.autorizacao.empresaId, d.componentes) : null,
       }, { tipoCliente: d.qualif_tipo_cliente, distribuidoraInformada: d.qualif_distribuidora });
       if (montado.ok) {
@@ -394,6 +415,7 @@ const esquemaEdicao = z.object({
   consumo_medio_kwh: numeroBrOpcional,
   tarifa_efetiva_kwh: numeroBrOpcional,
   valor_conta_energia: numeroBrOpcional,
+  iluminacao_publica_mensal: iluminacaoPublica,
   // Autoconsumo em % da geração (0 a 100); vazio = padrão residencial de 30% (gravado nulo).
   autoconsumo_percentual: z
     .string()
@@ -461,6 +483,7 @@ export async function editarNegocioComCliente(
         tarifa_efetiva_kwh: consumoEdicao.tarifaEfetiva,
         valor_conta_energia: d.valor_conta_energia,
         ...(d.autoconsumo_percentual !== undefined ? { autoconsumo_percentual: d.autoconsumo_percentual } : {}),
+        ...(d.iluminacao_publica_mensal !== undefined ? { iluminacao_publica_mensal: d.iluminacao_publica_mensal } : {}),
         ...(consumoMensal ? { consumo_mensal_kwh: consumoMensal.valores } : {}),
       };
 
@@ -566,7 +589,7 @@ export async function salvarKitComCliente(
   const [{ data: negocio }, { data: calculoAtual, error: erroCalculo }, { data: itensAntigos, error: erroAntigos }] = await Promise.all([
     supabase
       .from("negocios")
-      .select("valor, consumo_medio_kwh, consumo_estimado_kwh, tarifa_efetiva_kwh, valor_conta_energia, qualif_tipo_cliente, qualif_distribuidora, autoconsumo_percentual")
+      .select("valor, consumo_medio_kwh, consumo_estimado_kwh, tarifa_efetiva_kwh, valor_conta_energia, qualif_tipo_cliente, qualif_distribuidora, autoconsumo_percentual, iluminacao_publica_mensal")
       .eq("id", d.negocioId)
       .maybeSingle(),
     supabase
@@ -611,6 +634,7 @@ export async function salvarKitComCliente(
       tarifaKwh: d.tarifaKwh,
       tarifaBaseTributaria: d.tarifaBaseTributaria,
       autoconsumoFracao: negocio.autoconsumo_percentual == null ? null : Number(negocio.autoconsumo_percentual),
+      iluminacaoPublica: Number(negocio.iluminacao_publica_mensal),
       precoInversor: await precoInversor(autorizacao.empresaId, d.componentes),
     }, { tipoCliente: negocio.qualif_tipo_cliente, distribuidoraInformada: negocio.qualif_distribuidora });
     if (!montado.ok && !montado.incompleta) return { ok: false, mensagem: `${montado.mensagem} Nada foi alterado.` };

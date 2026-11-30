@@ -17,7 +17,7 @@ import type { BaseFicticia } from "./base-ficticia";
  * (D = 50 kWh), consumo 500 kWh, 5 × 500 W = 2,5 kWp × 120 = 300 kWh, T = 0,76802 (TE + TUSD, sem tributos).
  * Método v2 (premissas aprovadas em 24/11/2026): tributos por dentro (ICMS 19% + PIS/Cofins 7,63% → T = 1,046777),
  * autoconsumo padrão residencial de 30% e perda de 1% no 1º ano (geração do 1º mês 297 kWh, autoconsumo 89,1 kWh).
- * Conta sem solar 500 × T = 523,39; com solar (410,9 − 207,9) × T + 207,9 × 60% × Fio B com tributos = 248,97;
+ * Conta sem solar 500 × T = 543,39; com solar (410,9 − 207,9) × T + 207,9 × 60% × Fio B com tributos = 268,97;
  * economia 274,42; payback só ao salvar (investimento = valor do negócio, R$ 19.900).
  */
 
@@ -113,8 +113,8 @@ test.describe("calculadora GD II integrada", () => {
     // Prévia completa: contas com tributos, economia, payback só ao salvar, limitações e detalhes recolhidos.
     const previa = page.getByTestId("previa-sistema");
     await expect(previa).toContainText("300 kWh/mês");
-    await expect(previa).toContainText(/R\$\s523,39\/mês/);
-    await expect(previa).toContainText(/R\$\s248,97\/mês/);
+    await expect(previa).toContainText(/R\$\s543,39\/mês/);
+    await expect(previa).toContainText(/R\$\s268,97\/mês/);
     await expect(page.getByTestId("previa-economia")).toHaveText(/^R\$\s274,42\/mês$/);
     await expect(page.getByTestId("previa-payback")).toHaveText("aparece ao salvar o kit");
     // A hipótese de autoconsumo zero é só do método anterior.
@@ -143,8 +143,8 @@ test.describe("calculadora GD II integrada", () => {
     expect(linha).toEqual({
       estado_financeiro: "completo",
       metodo_calculo: "gd2_piso_655i_v2",
-      conta_sem_solar: 523.39,
-      conta_com_solar: 248.97,
+      conta_sem_solar: 543.39,
+      conta_com_solar: 268.97,
       economia_mensal: 274.42,
       // O kit do teste não tem inversor: sem preço para a troca no ano 12, o payback fica sem número (com o motivo).
       payback_meses: null,
@@ -167,8 +167,8 @@ test.describe("calculadora GD II integrada", () => {
     // Reabrir: o resultado salvo é o atual.
     await page.reload();
     await expect(page.getByTestId("resultado-atual")).toBeVisible();
-    await expect(page.getByTestId("numeros-kit")).toContainText(/R\$\s523,39/);
-    await expect(page.getByTestId("numeros-kit")).toContainText(/R\$\s248,97/);
+    await expect(page.getByTestId("numeros-kit")).toContainText(/R\$\s543,39/);
+    await expect(page.getByTestId("numeros-kit")).toContainText(/R\$\s268,97/);
     await expect(page.getByTestId("economia-salva")).toHaveText(/^R\$\s274,42$/);
     await expect(page.getByTestId("payback-salvo")).toHaveText("indisponível");
     await expect(page.getByTestId("payback-motivo")).toContainText("O inversor do kit não tem preço na tabela de preços");
