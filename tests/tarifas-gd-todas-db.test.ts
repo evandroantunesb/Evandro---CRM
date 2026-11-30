@@ -2,6 +2,8 @@
  * Tarifas ANEEL de todas as distribuidoras (migration 20261219100000, item 6 entrega 1). A carga é gerada por
  * scripts/aneel/gerar-tarifas.mjs (fonte em .aurora/fontes/aneel-componentes-2026-b1-todas.json). B2 rural e B3
  * (migration 20261228100000, item 11): scripts/aneel/gerar-tarifas-b2-b3.mjs (.aurora/fontes/aneel-componentes-2026-b2-b3-todas.json).
+ * CEEE-D e DMED nas três classes (migration 20261230100000, vigência de 22/11/2026): scripts/aneel/gerar-tarifas-distribuidoras.mjs
+ * (.aurora/fontes/aneel-componentes-2026-ceee-d-dmed.json).
  */
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -21,6 +23,10 @@ const fonte: Fonte = JSON.parse(readFileSync(".aurora/fontes/aneel-componentes-2
 const fonteB2B3: { carregadas: { subgrupo: string; distribuidora: string; vigencia_inicio: string }[] } = JSON.parse(
   readFileSync(".aurora/fontes/aneel-componentes-2026-b2-b3-todas.json", "utf8"),
 );
+const fonteNovas: { carregadas: { subgrupo: string; distribuidora: string; vigencia_inicio: string; nomes_aceitos: string[] }[] } = JSON.parse(
+  readFileSync(".aurora/fontes/aneel-componentes-2026-ceee-d-dmed.json", "utf8"),
+);
+const novasB1 = fonteNovas.carregadas.filter((c) => c.subgrupo === "B1");
 
 let tarifas: TarifaGd[];
 let linhas: { distribuidora: string; subgrupo: string; nomes_aceitos: string[]; pendencias_fonte: string[]; base_tributaria: string }[];
@@ -33,9 +39,10 @@ beforeAll(async () => {
 });
 
 describe("tarifas_gd_aneel com todas as distribuidoras", () => {
-  it("carrega todas as distribuidoras/vigências da fonte, além da Copel", () => {
-    expect(new Set(tarifas.map((t) => t.distribuidora)).size).toBe(new Set(fonte.carregadas.map((c) => c.distribuidora)).size + 1);
-    for (const c of fonte.carregadas) expect(tarifas.some((t) => t.distribuidora === c.distribuidora && t.vigenciaInicio === c.vigencia_inicio)).toBe(true);
+  it("carrega todas as distribuidoras/vigências da fonte, além da Copel, da CEEE-D e da DMED", () => {
+    const esperadas = new Set([...fonte.carregadas, ...novasB1].map((c) => c.distribuidora));
+    expect(new Set(tarifas.map((t) => t.distribuidora)).size).toBe(esperadas.size + 1);
+    for (const c of [...fonte.carregadas, ...fonteNovas.carregadas]) expect(tarifas.some((t) => t.distribuidora === c.distribuidora && t.vigenciaInicio === c.vigencia_inicio)).toBe(true);
   });
 
   it("a linha da Copel continua a mesma", () => {
@@ -78,7 +85,7 @@ describe("tarifas_gd_aneel com todas as distribuidoras", () => {
     for (const [subgrupo, subclasse] of [["B2", "rural"], ["B3", "demais_classes"]] as const) {
       const daClasse = tarifas.filter((t) => t.subgrupo === subgrupo);
       expect(daClasse).toHaveLength(b1.length);
-      expect(fonteB2B3.carregadas.filter((c) => c.subgrupo === subgrupo)).toHaveLength(b1.length);
+      expect([...fonteB2B3.carregadas, ...fonteNovas.carregadas].filter((c) => c.subgrupo === subgrupo)).toHaveLength(b1.length);
       for (const t of b1) {
         const par = daClasse.find((c) => c.distribuidora === t.distribuidora && c.vigenciaInicio === t.vigenciaInicio);
         expect(par, `${subgrupo} ${t.distribuidora} ${t.vigenciaInicio}`).toMatchObject({
@@ -93,6 +100,16 @@ describe("tarifas_gd_aneel com todas as distribuidoras", () => {
         });
       }
     }
+  });
+
+  it("CEEE-D e DMED: vigência de 22/11/2026 nas três classes, pela sigla ou pelo apelido", () => {
+    for (const [digitado, sigla] of [["CEEE-D", "CEEE-D"], ["Ceee", "CEEE-D"], ["dmed", "DMED"]] as const)
+      for (const [enquadramento, subgrupo] of [[ENQUADRAMENTO_P0, "B1"], [ENQUADRAMENTO_RURAL, "B2"], [ENQUADRAMENTO_DEMAIS_CLASSES, "B3"]] as const) {
+        const r = resolverTarifa(tarifas, digitado, enquadramento, "2026-12-01");
+        expect(r.situacao === "ok" && [r.tarifa.distribuidora, r.tarifa.subgrupo, r.tarifa.vigenciaInicio], `${digitado} ${subgrupo}`).toEqual([sigla, subgrupo, "2026-11-22"]);
+      }
+    // Antes do reajuste não há linha carregada: fora da vigência, nunca reaproveita a de 22/11.
+    expect(resolverTarifa(tarifas, "CEEE-D", ENQUADRAMENTO_P0, "2026-11-01").situacao).toBe("fora_da_vigencia");
   });
 
   it("rural e comercial casam com a linha da própria classe", () => {
