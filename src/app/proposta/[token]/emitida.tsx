@@ -282,7 +282,10 @@ function CondicoesPagamento({ condicoes, validadeAte, parcelaEconomia }: { condi
             className={`flex min-w-0 flex-col gap-1.5 rounded-lg border border-zinc-200 p-3 ${s.modalidade === "financiamento" || s.modalidade === "personalizado" ? "sm:col-span-2" : ""}`}
           >
             <p className="text-xs font-medium tracking-wide text-dourado-texto uppercase">{s.titulo}</p>
-            {s.subtitulo && <p className="text-xs text-zinc-500">{s.subtitulo}</p>}
+            {/* Parcelado com entrada: a frase da entrada em destaque, antes das parcelas (prévia de 30/11/2026). */}
+            {s.subtitulo && (
+              <p className={s.modalidade === "parcelado" ? "text-sm text-carvao tabular-nums" : "text-xs text-zinc-500"}>{s.subtitulo}</p>
+            )}
             {s.modalidade === "aVista" ? (
               <p className="text-xl font-semibold text-carvao tabular-nums">{s.itens[0]!.valor}</p>
             ) : s.modalidade === "parcelado" ? (

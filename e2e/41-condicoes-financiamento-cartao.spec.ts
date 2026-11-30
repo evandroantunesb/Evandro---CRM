@@ -69,7 +69,7 @@ test.describe("condições de pagamento: financiamento automático e cartão com
 
     // Financiamento automático: R$ 24.900 menos R$ 5.000 de entrada, a 2,5% ao mês.
     await condicoes.getByRole("checkbox", { name: "Financiamento" }).check();
-    await condicoes.getByLabel("Entrada (R$)").fill("5.000");
+    await condicoes.getByLabel("Entrada (R$)", { exact: true }).fill("5.000");
     await condicoes.getByLabel("Taxa ao mês (%)").last().fill("2,5");
     const previa = condicoes.getByTestId("previa-financiamento");
     await expect(previa).toContainText("24x");
@@ -88,6 +88,36 @@ test.describe("condições de pagamento: financiamento automático e cartão com
     for (const parcela of ["24x de R\\$\\s1\\.112,67", "36x de R\\$\\s844,79", "48x de R\\$\\s716,52", "60x de R\\$\\s643,83", "3x de R\\$\\s8\\.801,21"]) {
       await expect(pagina.getByText(new RegExp(parcela))).toBeVisible();
     }
+    await anonimo.close();
+  });
+
+  test("cartão com entrada (30/11/2026): parcelas sobre o saldo e a entrada na página do cliente", async ({ page, browser }) => {
+    const id = await negocio("Cliente cartão com entrada (fictício)");
+    await entrarComo(page, base.usuarios.vendedor, base.senha);
+    await page.goto(fichaNaAba(id, "Proposta e contrato"));
+    await page.getByLabel("Válida até").fill(AMANHA());
+    await preencherCondicoes(page, "Valores de teste");
+    const condicoes = page.getByTestId("condicoes-pagamento");
+
+    await condicoes.getByRole("checkbox", { name: "Parcelado" }).check();
+    await condicoes.getByLabel("Taxa ao mês (%)").first().fill("2,99");
+    await condicoes.getByLabel("Entrada (R$, opcional)").fill("5.000");
+    await condicoes.getByLabel("Forma da entrada").selectOption("pix");
+    await expect(condicoes.getByTestId("saldo-parcelado")).toContainText(reais("19.900,00"));
+    // R$ 24.900 − R$ 5.000 = R$ 19.900 a 2,99% ao mês: 3x de R$ 7.033,90 (sem entrada eram R$ 8.801,21).
+    await expect(condicoes.getByTestId("previa-parcelado")).toContainText(/entrada R\$\s5\.000,00 \+ 1x R\$\s19\.900,00/);
+    await expect(condicoes.getByTestId("previa-parcelado")).toContainText(/3x R\$\s7\.033,90/);
+
+    await page.getByRole("button", { name: /^Emitir/ }).click();
+    await expect(page.getByText("Proposta v1 emitida.")).toBeVisible();
+
+    const c = await clienteDe(base.usuarios.vendedor, base.senha);
+    const { data: linhas } = await c.from("propostas_emissoes").select("token").eq("negocio_id", id);
+    const anonimo = await browser.newContext();
+    const pagina = await anonimo.newPage();
+    await pagina.goto(`/proposta/${linhas![0]!.token}`);
+    await expect(pagina.getByText(/Entrada de R\$\s5\.000,00 \(PIX\), e o saldo no cartão:/)).toBeVisible();
+    await expect(pagina.getByText(/3x de R\$\s7\.033,90/)).toBeVisible();
     await anonimo.close();
   });
 });

@@ -160,6 +160,55 @@ describe("modalidades", () => {
     expect(montar({ parcelado: { meio: "cartao", parcelas: [25], repassarTaxas: true, taxaVendedor: mensal } }, semTabela).ok).toBe(false);
   });
 
+  it("parcelado com entrada (30/11/2026): parcelas e juros só sobre o saldo; vazia ou zero = sem entrada", () => {
+    const semTabela = { taxas: { cartao: [], boleto: [{ parcelas: 10, taxa: 0 }] } };
+    const mensal = { modo: "mensal" as const, mensal: "2,99", porParcela: [] };
+    const cartao = (entrada?: { valor: string; forma: string }) =>
+      montar({ parcelado: { meio: "cartao", parcelas: [10], repassarTaxas: true, taxaVendedor: mensal, entrada } }, semTabela);
+    // 30.000 − 5.000 = 25.000 em 10x a 2,99% ao mês pela tabela Price.
+    const r = cartao({ valor: "5.000,00", forma: "pix" });
+    expect(r.ok && r.condicoes.parcelado).toEqual({
+      meio: "cartao",
+      repassarTaxas: true,
+      entrada: { valor: 5000, forma: "pix" },
+      taxaMensal: 2.99,
+      opcoes: [{ parcelas: 10, taxaPercentual: 14.65, valorParcela: parcelaPrice(25000, 2.99, 10) }],
+    });
+    // Sem entrada (vazia, zero ou ausente): como antes, sobre o preço inteiro e sem o campo.
+    for (const e of [undefined, { valor: "", forma: "pix" }, { valor: "0", forma: "x" }]) {
+      const sem = cartao(e);
+      expect(sem.ok && sem.condicoes.parcelado?.opcoes[0]!.valorParcela, JSON.stringify(e)).toBe(parcelaPrice(30000, 2.99, 10));
+      expect(sem.ok && "entrada" in sem.condicoes.parcelado!, JSON.stringify(e)).toBe(false);
+    }
+    // Boleto também (decisão de 30/11): 25.000 ÷ 10.
+    const boleto = montar({ parcelado: { meio: "boleto", parcelas: [10], repassarTaxas: true, entrada: { valor: "5000", forma: "dinheiro" } } }, semTabela);
+    expect(boleto.ok && boleto.condicoes.parcelado).toMatchObject({ entrada: { valor: 5000, forma: "dinheiro" }, opcoes: [{ parcelas: 10, valorParcela: 2500 }] });
+    // Entrada igual ou acima do preço, forma fora da lista ou texto inválido: recusa.
+    expect(pendencias(cartao({ valor: "30.000,00", forma: "pix" }))).toEqual(["Parcelado: a entrada precisa ser menor que o preço."]);
+    expect(pendencias(cartao({ valor: "5.000,00", forma: "cartao" }))).toEqual(["Parcelado: escolha a forma da entrada."]);
+    expect(pendencias(cartao({ valor: "abc", forma: "pix" }))).toEqual(["Parcelado: a entrada precisa ser um valor em reais."]);
+  });
+
+  it("parcelado com entrada no texto e na seção da proposta", () => {
+    const nbsp = "\u00a0";
+    const c: CondicoesEmitidas = {
+      aVista: null,
+      parcelado: { meio: "cartao", repassarTaxas: true, entrada: { valor: 5000, forma: "transferencia" }, opcoes: [{ parcelas: 10, taxaPercentual: 0, valorParcela: 2500 }] },
+      financiamento: null,
+      personalizado: null,
+      observacao: null,
+    };
+    expect(linhasCondicoesEmitidas(c)).toEqual([`Cartão: entrada de R$${nbsp}5.000,00 (Transferência) + 10x de R$${nbsp}2.500,00`]);
+    expect(secoesCondicoesEmitidas(c)).toEqual([
+      {
+        modalidade: "parcelado",
+        titulo: "Cartão de crédito",
+        subtitulo: `Entrada de R$${nbsp}5.000,00 (Transferência), e o saldo no cartão:`,
+        itens: [{ valor: `10x de R$${nbsp}2.500,00`, detalhe: null }],
+      },
+    ]);
+  });
+
   it("cartão com a taxa ao mês pré-configurada pela empresa: as parcelas da tabela pela tabela Price (1x sem juros)", () => {
     const r = montar({ parcelado: { meio: "cartao", parcelas: [1, 3], repassarTaxas: true } }, { taxaMensalCartao: 2.99 });
     expect(r.ok && r.condicoes.parcelado).toEqual({

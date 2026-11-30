@@ -8,6 +8,12 @@ import { formatarMoeda } from "@/lib/formatacao";
  */
 
 const moeda = formatarMoeda;
+
+/** "Entrada de R$ 5.000,00 (PIX)" do parcelado com entrada (30/11/2026); nulo sem entrada. */
+export function textoEntradaParcelado(p: NonNullable<CondicoesEmitidas["parcelado"]>): string | null {
+  return p.entrada ? `Entrada de ${moeda(p.entrada.valor)} (${ROTULO_FORMA[p.entrada.forma]})` : null;
+}
+
 const dataBr = (iso: string) => iso.split("-").reverse().join("/");
 
 /**
@@ -20,7 +26,9 @@ export function linhasCondicoesEmitidas(c: CondicoesEmitidas): string[] {
     linhas.push(`À vista: ${moeda(c.aVista.valor)}${c.aVista.descontoPercentual > 0 ? ` (${formatarPercentual(c.aVista.descontoPercentual)}% de desconto)` : ""}`);
   }
   if (c.parcelado) {
-    linhas.push(`${ROTULO_MEIO_PARCELAMENTO[c.parcelado.meio]}: ${c.parcelado.opcoes.map((o) => `${o.parcelas}x de ${moeda(o.valorParcela)}`).join(" · ")}`);
+    const entrada = textoEntradaParcelado(c.parcelado);
+    const parcelas = c.parcelado.opcoes.map((o) => `${o.parcelas}x de ${moeda(o.valorParcela)}`).join(" · ");
+    linhas.push(`${ROTULO_MEIO_PARCELAMENTO[c.parcelado.meio]}: ${entrada ? `${entrada[0]!.toLowerCase()}${entrada.slice(1)} + ` : ""}${parcelas}`);
   }
   if (c.financiamento && c.financiamento.entrada != null && c.financiamento.carenciaDias != null) {
     // Entrada e carência únicas (emissões a partir de 27/11/2026): ditas uma vez, com as parcelas na mesma linha.
@@ -69,7 +77,8 @@ export function secoesCondicoesEmitidas(c: CondicoesEmitidas): SecaoCondicao[] {
     secoes.push({
       modalidade: "parcelado",
       titulo: c.parcelado.meio === "cartao" ? "Cartão de crédito" : "Boleto parcelado",
-      subtitulo: null,
+      // Com entrada: "Entrada de R$ 5.000,00 (PIX), e o saldo no cartão:" antes das parcelas (prévia de 30/11/2026).
+      subtitulo: c.parcelado.entrada ? `${textoEntradaParcelado(c.parcelado)}, e o saldo no ${c.parcelado.meio === "cartao" ? "cartão" : "boleto"}:` : null,
       itens: c.parcelado.opcoes.map((o) => ({ valor: `${o.parcelas}x de ${moeda(o.valorParcela)}`, detalhe: null })),
     });
   }
