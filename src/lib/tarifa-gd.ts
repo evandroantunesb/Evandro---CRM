@@ -130,28 +130,49 @@ export function normalizarNome(v: string): string {
     .trim();
 }
 
-/** Enquadramento coberto pela regra aceita: B1 residencial, convencional, GD II. */
-export type Enquadramento = { subgrupo: "B1"; subclasse: "residencial"; modalidade: "convencional"; gd: "GD_II" };
+/**
+ * Enquadramentos cobertos, todos em baixa tensão, convencional e GD II: B1 residencial (regra aceita para a Copel) e, desde
+ * a decisão do Evandro de 30/11/2026 (item 11), B2 rural geral e B3 (demais classes: comercial, industrial e outras).
+ * Grupo A fica fora. `subgrupo`/`subclasse` são os de `tarifas_gd_aneel`.
+ */
+export type Enquadramento = {
+  subgrupo: "B1" | "B2" | "B3";
+  subclasse: "residencial" | "rural" | "demais_classes";
+  modalidade: "convencional";
+  gd: "GD_II";
+};
 
 export const ENQUADRAMENTO_P0: Enquadramento = { subgrupo: "B1", subclasse: "residencial", modalidade: "convencional", gd: "GD_II" };
+export const ENQUADRAMENTO_RURAL: Enquadramento = { subgrupo: "B2", subclasse: "rural", modalidade: "convencional", gd: "GD_II" };
+export const ENQUADRAMENTO_DEMAIS_CLASSES: Enquadramento = { subgrupo: "B3", subclasse: "demais_classes", modalidade: "convencional", gd: "GD_II" };
+
+/** Tipo de cliente da qualificação → enquadramento ("outro" vai para a B3, como comercial e industrial). */
+const ENQUADRAMENTO_POR_TIPO: Readonly<Record<string, Enquadramento>> = {
+  residencial: ENQUADRAMENTO_P0,
+  rural: ENQUADRAMENTO_RURAL,
+  comercial: ENQUADRAMENTO_DEMAIS_CLASSES,
+  industrial: ENQUADRAMENTO_DEMAIS_CLASSES,
+  outro: ENQUADRAMENTO_DEMAIS_CLASSES,
+};
 
 export function rotuloEnquadramento(e: Enquadramento): string {
   return `${e.subgrupo}/${e.subclasse}/${e.modalidade}/${e.gd}`;
 }
 
 export type ResolucaoEnquadramento =
-  | { situacao: "ausente" }
   | { situacao: "nao_suportado"; tipoCliente: string }
-  | { situacao: "ok"; enquadramento: Enquadramento };
+  /** `presumido`: sem tipo de cliente, vale o residencial (decisão de 30/11/2026), declarado nas ressalvas. */
+  | { situacao: "ok"; enquadramento: Enquadramento; presumido: boolean };
 
 /**
- * Enquadramento a partir do tipo de cliente da qualificação. Só residencial tem regra validada; modalidade convencional e
- * GD II (sistema novo, Lei 14.300, art. 27) são presumidas e declaradas nas ressalvas.
+ * Enquadramento a partir do tipo de cliente da qualificação; sem tipo, residencial (presumido). Modalidade convencional
+ * e GD II (sistema novo, Lei 14.300, art. 27) são presumidas e declaradas nas ressalvas. Tipo fora da lista não tem regra.
  */
 export function enquadramentoDoTipoCliente(tipoCliente: string | null | undefined): ResolucaoEnquadramento {
-  if (!tipoCliente || !tipoCliente.trim()) return { situacao: "ausente" };
-  if (tipoCliente !== "residencial") return { situacao: "nao_suportado", tipoCliente };
-  return { situacao: "ok", enquadramento: ENQUADRAMENTO_P0 };
+  if (!tipoCliente || !tipoCliente.trim()) return { situacao: "ok", enquadramento: ENQUADRAMENTO_P0, presumido: true };
+  const enquadramento = ENQUADRAMENTO_POR_TIPO[tipoCliente];
+  if (!enquadramento) return { situacao: "nao_suportado", tipoCliente };
+  return { situacao: "ok", enquadramento, presumido: false };
 }
 
 export type ResolucaoTarifa =
@@ -216,7 +237,9 @@ export type CodigoRessalva =
   | "projecao_premissas"
   | "payback_sem_investimento"
   | "payback_sem_preco_inversor"
-  | "payback_fora_do_horizonte";
+  | "payback_fora_do_horizonte"
+  // Sem tipo de cliente, estimado como residencial (30/11/2026).
+  | "tipo_cliente_presumido";
 
 export function textoRessalva(codigo: string, r: { ato?: string | null; kwhNaoCompensado?: number | null } = {}): string {
   switch (codigo) {
@@ -239,9 +262,9 @@ export function textoRessalva(codigo: string, r: { ato?: string | null; kwhNaoCo
     case "payback_indisponivel":
       return "Payback indisponível: depende de projeção de tarifas e da transição da Lei 14.300 (75% em 2027, 90% em 2028).";
     case "autoconsumo_informado":
-      return "Parte da geração é consumida na hora (autoconsumo do negócio; padrão de 30% no residencial) e não paga Fio B.";
+      return "Parte da geração é consumida na hora (autoconsumo do negócio; padrão de 30%) e não paga Fio B.";
     case "tributos_empresa":
-      return "ICMS e PIS/Cofins pelas alíquotas da empresa; a energia compensada é isenta e o Fio B pago é tratado como tributado. Sem iluminação pública e bandeiras.";
+      return "ICMS da conta do cliente quando informado no negócio, senão o da empresa, e PIS/Cofins da empresa; a energia compensada é isenta e o Fio B pago é tratado como tributado. Sem iluminação pública e bandeiras.";
     case "projecao_premissas":
       return "Projeção de 25 anos: tarifa +5% ao ano, perda dos módulos de 1% no 1º ano e 0,4% ao ano, Fio B a 90% em 2028 e 100% a partir de 2029, troca do inversor no ano 12. Sem correção do dinheiro no tempo.";
     case "payback_sem_investimento":
@@ -250,6 +273,8 @@ export function textoRessalva(codigo: string, r: { ato?: string | null; kwhNaoCo
       return "Payback indisponível: o kit não tem o preço do inversor (monte o kit pela tabela de preços ou informe o preço do item).";
     case "payback_fora_do_horizonte":
       return "O investimento não se paga em 25 anos com estas premissas.";
+    case "tipo_cliente_presumido":
+      return "Tipo de cliente não informado: estimado como residencial (B1).";
     default:
       return codigo;
   }

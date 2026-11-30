@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decimalAneel, extrairTarifas, nomesAceitos, PERDIDO as P, sqlCarga } from "../scripts/aneel/tarifas-regra.mjs";
+import { CLASSES, decimalAneel, extrairTarifas, nomesAceitos, PERDIDO as P, sqlCarga } from "../scripts/aneel/tarifas-regra.mjs";
 import { normalizarNome } from "@/lib/tarifa-gd";
 
 const N = "Não se aplica";
@@ -194,6 +194,40 @@ describe("nomesAceitos", () => {
     const m = nomesAceitos(["Neoenergia Brasília", "Âmbar Roraima"]);
     for (const nomes of m.values()) for (const n of nomes) expect(normalizarNome(n)).toBe(n);
     expect(m.get("Âmbar Roraima")).toContain("ambar roraima");
+  });
+});
+
+describe("extrairTarifas: B2 rural geral e B3 (item 11, 30/11/2026)", () => {
+  const B2 = { DscSubGrupoTarifario: "B2", DscClasseConsumidor: "Rural", DscSubClasseConsumidor: N };
+  const B3 = { DscSubGrupoTarifario: "B3", DscClasseConsumidor: N, DscSubClasseConsumidor: N };
+  const daClasse = (extra: Record<string, string>, agente = "COPEL-DIS") =>
+    grupo(agente, "2026-06-24", "2027-06-23", "310,85000000000002", "457,17000000000002", "214,53560037400001").map((l) => ({ ...l, ...extra }));
+
+  it("cada classe lê só as próprias linhas", () => {
+    const linhas = [...daClasse({}), ...daClasse(B2), ...daClasse(B3)];
+    for (const classe of [CLASSES.B1, CLASSES.B2, CLASSES.B3]) {
+      const { tarifas, recusadas } = extrairTarifas(linhas, classe);
+      expect(recusadas).toEqual([]);
+      expect(tarifas).toHaveLength(1);
+      expect(tarifas[0]).toMatchObject({ teRsMwh: "310.85", tusdRsMwh: "457.17", fioBRsMwh: "214.535600374" });
+    }
+    expect(extrairTarifas(daClasse(B2)).tarifas).toEqual([]);
+  });
+
+  it("B2: só o rural geral; cooperativa de eletrificação rural e irrigação ficam fora", () => {
+    const linhas = [
+      ...daClasse({ ...B2, DscSubClasseConsumidor: "Cooperativa de eletrificação rural" }),
+      ...daClasse({ ...B2, DscSubClasseConsumidor: "Serviço público de irrigação rural" }),
+    ];
+    expect(extrairTarifas(linhas, CLASSES.B2).tarifas).toEqual([]);
+  });
+
+  it("o insert leva o subgrupo e a subclasse da classe", () => {
+    const fonte = { recursoId: "x", extraidaEm: "2026-11-30T10:00:00-03:00", sha256: "a".repeat(64) };
+    const nomes = new Map([["COPEL-DIS", ["copel"]]]);
+    expect(sqlCarga(extrairTarifas(daClasse(B2), CLASSES.B2).tarifas, nomes, fonte, CLASSES.B2)).toContain("'B2', 'rural', 'convencional', 'sem_tributos'");
+    expect(sqlCarga(extrairTarifas(daClasse(B3), CLASSES.B3).tarifas, nomes, fonte, CLASSES.B3)).toContain("'B3', 'demais_classes', 'convencional', 'sem_tributos'");
+    expect(sqlCarga(extrairTarifas(daClasse({})).tarifas, nomes, fonte)).toContain("'B1', 'residencial', 'convencional', 'sem_tributos'");
   });
 });
 

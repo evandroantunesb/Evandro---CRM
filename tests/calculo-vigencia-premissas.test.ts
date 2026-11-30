@@ -47,6 +47,7 @@ function atual(sobrescrever: Partial<EstadoAtualParaVigencia> = {}, tributos = {
     valorContaEnergiaNegocio: 400,
     autoconsumoNegocio: null,
     iluminacaoNegocio: 20,
+    icmsNegocio: null,
     parametros: {
       produtividade_kwh_kwp_mes: 120,
       percentual_fio_b: 0.45,
@@ -69,6 +70,14 @@ describe("avaliarVigencia: premissas do método v2", () => {
   it("autoconsumo informado igual ao gravado (na escala do banco) não muda nada", () => {
     expect(motivos({ ...V2, autoconsumo_fracao: 0.45 }, atual({ autoconsumoNegocio: 0.45 }))).not.toContain("premissas");
     expect(motivos({ ...V2, autoconsumo_fracao: 0.45 }, atual({ autoconsumoNegocio: 0.45001 }))).not.toContain("premissas");
+  });
+
+  it("ICMS do negócio (item 11): vazio vale o da empresa; igual ao gravado vale; outro desatualiza; não lido não comprova", () => {
+    expect(motivos(V2, atual({ icmsNegocio: 0.19 }))).not.toContain("premissas");
+    expect(motivos({ ...V2, icms: 0 }, atual({ icmsNegocio: 0 }))).not.toContain("premissas");
+    expect(motivos(V2, atual({ icmsNegocio: 0 }))).toContain("premissas");
+    expect(motivos({ ...V2, icms: 0 }, atual())).toContain("premissas");
+    expect(motivos(V2, atual({ icmsNegocio: undefined }))).toContain("nao_comprovado");
   });
 
   it("mudar o autoconsumo do negócio deixa o cálculo desatualizado", () => {
@@ -116,9 +125,9 @@ describe("avaliarVigencia: premissas do método v2", () => {
   });
 
   it("a recusa diz o que mudou e pede para recalcular o kit", () => {
-    expect(textoDoMotivo("premissas")).toBe("o autoconsumo ou a iluminação pública do negócio, ou os tributos da empresa, mudaram depois do último cálculo");
+    expect(textoDoMotivo("premissas")).toBe("o autoconsumo, a iluminação pública ou o ICMS do negócio, ou os tributos da empresa, mudaram depois do último cálculo");
     expect(mensagemDeRecusa(["premissas"], "proposta")).toBe(
-      "O autoconsumo ou a iluminação pública do negócio, ou os tributos da empresa, mudaram depois do último cálculo. Recalcule o kit antes de gerar a proposta.",
+      "O autoconsumo, a iluminação pública ou o ICMS do negócio, ou os tributos da empresa, mudaram depois do último cálculo. Recalcule o kit antes de gerar a proposta.",
     );
   });
 });

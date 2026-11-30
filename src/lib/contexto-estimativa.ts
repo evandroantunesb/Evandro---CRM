@@ -28,21 +28,23 @@ export async function carregarContextoEstimativa(
 }
 
 /**
- * Padrão para estimar o consumo só pelo valor da conta (30/11/2026): tarifa oficial do negócio com os tributos da
- * empresa (`tarifaPadraoDaConta`). Lê só quando há conta sem kWh nem tarifa da conta; falha de leitura = sem padrão.
+ * Padrão para estimar o consumo só pelo valor da conta (30/11/2026): tarifa oficial do negócio com os tributos
+ * (`tarifaPadraoDaConta`): o ICMS do negócio quando informado, senão o da empresa, e o PIS/Cofins da empresa. Lê só quando
+ * há conta sem kWh nem tarifa da conta; falha de leitura = sem padrão.
  */
 export async function carregarTarifaPadraoConta(
   supabase: SupabaseClient<Database>,
   empresaId: string,
   negocio: NegocioParaEstimativa,
   iluminacaoPublica: number,
+  icmsNegocio: number | null,
 ): Promise<TarifaPadraoConta | null> {
   const [contexto, { data: p, error }] = await Promise.all([
     carregarContextoEstimativa(supabase, negocio),
     supabase.from("parametros_calculadora").select("icms, pis_cofins").eq("empresa_id", empresaId).maybeSingle(),
   ]);
   if (error || p?.icms == null || p.pis_cofins == null) return null;
-  return tarifaPadraoDaConta(contexto, { icms: Number(p.icms), pisCofins: Number(p.pis_cofins) }, iluminacaoPublica);
+  return tarifaPadraoDaConta(contexto, { icms: icmsNegocio ?? Number(p.icms), pisCofins: Number(p.pis_cofins) }, iluminacaoPublica);
 }
 
 /** Há valor da conta, sem consumo em kWh nem tarifa da conta: só aí a estimativa precisa do padrão. */

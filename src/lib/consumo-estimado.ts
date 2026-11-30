@@ -17,8 +17,8 @@ export type TarifaPadraoConta = { tarifaCheiaRsKwh: number; iluminacaoPublica: n
 
 /**
  * Tarifa oficial (TE + TUSD, sem tributos) da distribuidora do negócio na data, com ICMS e PIS/Cofins por dentro.
- * Sem tipo de cliente, vale a tarifa residencial (decisão de 30/11/2026). Nulo quando não há tarifa oficial que se
- * aplique (distribuidora fora da tabela, classe ainda sem regra, fora da vigência) ou sem os tributos da empresa.
+ * A classe vem do tipo de cliente (`enquadramentoDoTipoCliente`; sem tipo, residencial). Nulo quando não há tarifa oficial
+ * que se aplique (distribuidora fora da tabela, fora da vigência) ou sem os tributos.
  */
 export function tarifaPadraoDaConta(
   contexto: ContextoEstimativa | null,
@@ -26,7 +26,7 @@ export function tarifaPadraoDaConta(
   iluminacaoPublica: number,
 ): TarifaPadraoConta | null {
   if (!contexto || !tributos) return null;
-  const enq = enquadramentoDoTipoCliente(contexto.tipoCliente?.trim() ? contexto.tipoCliente : "residencial");
+  const enq = enquadramentoDoTipoCliente(contexto.tipoCliente);
   if (enq.situacao !== "ok") return null;
   const t = resolverTarifa(contexto.tarifas, contexto.distribuidoraInformada, enq.enquadramento, contexto.dataReferencia);
   if (t.situacao !== "ok" || t.tarifa.baseTributaria !== "sem_tributos") return null;

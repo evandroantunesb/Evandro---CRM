@@ -23,8 +23,8 @@
  *  - regra tarifária (só `completo`): enquadramento pela qualificação de HOJE, linha oficial vigente HOJE e percentual
  *    legal do ANO de hoje x o retrato gravado. Virada de ano (60% → 75%) ou fim da vigência = `regra_tarifaria`.
  *  - premissas do método v2 (`gd2_piso_655i_v2`): `autoconsumo_fracao` x `negocios.autoconsumo_percentual` (nulo = 30%),
- *    `iluminacao_publica` (nula = zero) x `negocios.iluminacao_publica_mensal` e `icms`/`pis_cofins` x
- *    `parametros_calculadora`. Linha v1 não tem essas entradas e não é comparada.
+ *    `iluminacao_publica` (nula = zero) x `negocios.iluminacao_publica_mensal`, `icms` x `negocios.icms` (nulo = o da
+ *    empresa) e `pis_cofins` x `parametros_calculadora`. Linha v1 não tem essas entradas e não é comparada.
  *  - marca R6.2 (`financeiro_desatualizado_em`): `desatualizado_por_entradas`.
  */
 import {
@@ -204,6 +204,8 @@ export type EstadoAtualParaVigencia = {
   autoconsumoNegocio?: number | null;
   /** `negocios.iluminacao_publica_mensal`; ausente = não lido (não comprovado na linha v2). */
   iluminacaoNegocio?: number;
+  /** `negocios.icms` (nulo = o da empresa); ausente = não lido (não comprovado na linha v2). */
+  icmsNegocio?: number | null;
   /** `parametros_calculadora` atual da empresa; nulo = não lido/inexistente (não comprovado). */
   parametros: ParametrosAtuais | null;
   /** Contexto regulatório de HOJE (data, qualificação, tarifas oficiais); só usado na linha `completo`. */
@@ -293,7 +295,13 @@ export function avaliarVigencia(calculo: CalculoParaVigencia, atual: EstadoAtual
   // Premissas do método v2: autoconsumo do negócio e tributos da empresa, na escala do banco (numeric(5,4)).
   if (completo && calculo.metodo_calculo === METODO_GD2_PISO_V2) {
     const p = atual.parametros;
-    if (atual.autoconsumoNegocio === undefined || atual.iluminacaoNegocio === undefined || p?.icms == null || p.pis_cofins == null) {
+    if (
+      atual.autoconsumoNegocio === undefined ||
+      atual.iluminacaoNegocio === undefined ||
+      atual.icmsNegocio === undefined ||
+      p?.icms == null ||
+      p.pis_cofins == null
+    ) {
       achados.add("nao_comprovado");
     } else {
       const igual = (a: number | null | undefined, b: number) => a != null && valorComoPersistido(Number(a), 4) === valorComoPersistido(Number(b), 4);
@@ -305,7 +313,8 @@ export function avaliarVigencia(calculo: CalculoParaVigencia, atual: EstadoAtual
         calculo.iluminacao_publica == null
           ? iluminacaoNegocio === ILUMINACAO_PUBLICA_PADRAO || iluminacaoNegocio === 0
           : valorComoPersistido(Number(calculo.iluminacao_publica), 2) === iluminacaoNegocio;
-      if (!igual(calculo.autoconsumo_fracao, autoconsumo) || !iluminacaoIgual || !igual(calculo.icms, p.icms) || !igual(calculo.pis_cofins, p.pis_cofins)) {
+      const icms = atual.icmsNegocio ?? p.icms;
+      if (!igual(calculo.autoconsumo_fracao, autoconsumo) || !iluminacaoIgual || !igual(calculo.icms, icms) || !igual(calculo.pis_cofins, p.pis_cofins)) {
         achados.add("premissas");
       }
     }
@@ -385,7 +394,7 @@ export function textoDoMotivo(motivo: MotivoDesatualizacao): string {
     case "parametros_financeiros":
       return "os parâmetros financeiros da calculadora mudaram depois do último cálculo";
     case "premissas":
-      return "o autoconsumo ou a iluminação pública do negócio, ou os tributos da empresa, mudaram depois do último cálculo";
+      return "o autoconsumo, a iluminação pública ou o ICMS do negócio, ou os tributos da empresa, mudaram depois do último cálculo";
     case "kit":
       return "o kit mudou depois do último cálculo";
     case "consumo":
@@ -438,7 +447,7 @@ export async function carregarVigencia(supabase: SupabaseClient<Database>, negoc
   const [negocioR, calculoR, itensR] = await Promise.all([
     supabase
       .from("negocios")
-      .select("empresa_id, valor, consumo_medio_kwh, consumo_estimado_kwh, valor_conta_energia, qualif_tipo_cliente, qualif_distribuidora, autoconsumo_percentual, iluminacao_publica_mensal")
+      .select("empresa_id, valor, consumo_medio_kwh, consumo_estimado_kwh, valor_conta_energia, qualif_tipo_cliente, qualif_distribuidora, autoconsumo_percentual, iluminacao_publica_mensal, icms")
       .eq("id", negocioId)
       .maybeSingle(),
     supabase.from("calculos_solares").select("*").eq("negocio_id", negocioId).maybeSingle(),
@@ -474,6 +483,7 @@ export async function carregarVigencia(supabase: SupabaseClient<Database>, negoc
     valorContaEnergiaNegocio: negocio.valor_conta_energia,
     autoconsumoNegocio: negocio.autoconsumo_percentual,
     iluminacaoNegocio: Number(negocio.iluminacao_publica_mensal),
+    icmsNegocio: negocio.icms == null ? null : Number(negocio.icms),
     parametros: paramsR.data,
     contexto,
   });

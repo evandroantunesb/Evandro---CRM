@@ -68,6 +68,8 @@ export type EntradaLinhaCalculo = {
   precoInversor?: number | null;
   /** Iluminação pública do negócio (R$/mês, `negocios.iluminacao_publica_mensal`); nula = zero. Só no método v2. */
   iluminacaoPublica?: number | null;
+  /** ICMS da conta do cliente (fração, `negocios.icms`); nulo = o da empresa. Só no método v2. */
+  icms?: number | null;
 };
 
 /** Campos de `parametros_calculadora` usados no cálculo. */
@@ -235,7 +237,7 @@ export function linhaDeCalculo(
     financeiro:
       parametros.icms != null && parametros.pis_cofins != null
         ? {
-            icms: Number(parametros.icms),
+            icms: entrada.icms ?? Number(parametros.icms),
             pisCofins: Number(parametros.pis_cofins),
             autoconsumoFracao: entrada.autoconsumoFracao ?? PREMISSAS_PROJECAO.autoconsumoResidencial,
             precoInversor: entrada.precoInversor != null && entrada.precoInversor > 0 ? valorComoPersistido(entrada.precoInversor, CASAS_PRECO) : null,

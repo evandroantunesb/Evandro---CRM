@@ -224,10 +224,23 @@ describe("base tributária: sem mistura", () => {
 });
 
 describe("enquadramento e distribuidora", () => {
-  it("tipo de cliente ausente / não residencial: incompleta", () => {
-    expect(codigos(motor(500, 300, { ctx: { tipoCliente: null } }))).toEqual(["enquadramento_ausente"]);
-    expect(codigos(motor(500, 300, { ctx: { tipoCliente: "comercial" } }))).toEqual(["enquadramento_nao_suportado"]);
-    expect(codigos(motor(500, 300, { ctx: { tipoCliente: "rural" } }))).toEqual(["enquadramento_nao_suportado"]);
+  it("sem tipo de cliente: completa como residencial, com a ressalva do tipo presumido", () => {
+    expect(completa(motor(500, 300, { ctx: { tipoCliente: null } })).retrato.ressalvas).toContain("tipo_cliente_presumido");
+    expect(completa(motor(500, 300)).retrato.ressalvas).not.toContain("tipo_cliente_presumido");
+  });
+
+  it("rural (B2) e comercial (B3): pela linha da própria classe; sem ela, sem tarifa (nunca a B1 no lugar)", () => {
+    const b2 = { ...COPEL, id: "b2", subgrupo: "B2", subclasse: "rural" };
+    const b3 = { ...COPEL, id: "b3", subgrupo: "B3", subclasse: "demais_classes" };
+    const tarifas = [COPEL, b2, b3];
+    const residencial = motor(500, 300);
+    for (const tipoCliente of ["rural", "comercial", "industrial", "outro"]) {
+      const r = motor(500, 300, { ctx: { tipoCliente, tarifas } });
+      expect(r.estado).toBe("completa");
+      // Na Copel, B2 e B3 têm os mesmos valores da B1: mesma conta.
+      if (r.estado === "completa" && residencial.estado === "completa") expect(r.custoFioB).toBe(residencial.custoFioB);
+      expect(codigos(motor(500, 300, { ctx: { tipoCliente } }))).toEqual(["distribuidora_sem_tarifa"]);
+    }
   });
 
   it("distribuidora ausente ou sem tarifa cadastrada: incompleta; nome aceito sem acento/maiúsculas", () => {
@@ -239,7 +252,7 @@ describe("enquadramento e distribuidora", () => {
   it("sem contexto (ex.: negócio novo, sem qualificação): incompleta, nunca número presumido", () => {
     const r = calcular({ potenciaKwp: 3, precoKit: 0, tipoLigacao: "bifasico", consumoMedioKwh: 500, tarifaKwh: 0.76802, produtividadeKwhKwpMes: 100 });
     expect(r.estado).toBe("incompleta");
-    expect(codigos(r)).toEqual(expect.arrayContaining(["enquadramento_ausente", "distribuidora_ausente", "base_tributaria_ausente"]));
+    expect(codigos(r)).toEqual(expect.arrayContaining(["distribuidora_ausente", "base_tributaria_ausente"]));
   });
 });
 

@@ -232,11 +232,11 @@ jobs:
       # Trava fail-closed: o conjunto do dry-run acima precisa ser exatamente o autorizado, senão o
       # job termina aqui, antes da aplicação. Sem credenciais. Para autorizar outro conjunto, a lista
       # abaixo muda por commit revisado (e uma nova tag), nunca por entrada do operador.
-      # Consumo estimado pela tarifa oficial com tributos (#446, 30/11/2026): só ela, com a 20261226100000 (#442) já aplicada.
+      # Classes B2/B3 e ICMS por negócio (#448, 30/11/2026): só ela, com a 20261227100000 (#446) já aplicada.
       - name: Conferir que o conjunto pendente é exatamente o autorizado
         env:
           MIGRATIONS_AUTORIZADAS: |
-                        20261227100000_consumo_estimado_tarifa_oficial.sql
+                        20261228100000_classes_b2_b3_icms_negocio.sql
         run: bash .github/scripts/validar-conjunto-migrations.sh "$RUNNER_TEMP/dry-run.txt"
       - name: Aplicar (supabase db push --include-all)
         env:

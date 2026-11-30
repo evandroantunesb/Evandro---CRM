@@ -320,6 +320,7 @@ export async function criarNegocioComCliente(supabase: SupabaseServidor, atual: 
         atual.empresaId,
         { tipoCliente: d.qualif_tipo_cliente, distribuidoraInformada: d.qualif_distribuidora },
         d.iluminacao_publica_mensal ?? ILUMINACAO_PUBLICA_PADRAO,
+        null,
       )
     : null;
   const consumoCriacao = resolverConsumo(d.consumo_medio_kwh, d.valor_fatura_medio, d.tarifa_efetiva_kwh, padraoCriacao);
@@ -441,6 +442,21 @@ const esquemaEdicao = z.object({
       }
       return Math.round(n * 100) / 10000;
     }),
+  // ICMS da conta em % (0 a menos de 50, como o da empresa); vazio = o ICMS da empresa (gravado nulo). Item 11, 30/11/2026.
+  icms: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v, ctx) => {
+      if (v === undefined) return undefined;
+      if (v === "") return null;
+      const n = lerNumeroBr(v);
+      if (n == null || !Number.isFinite(n) || n < 0 || n >= 50) {
+        ctx.addIssue({ code: "custom", message: "ICMS: informe de 0 a 49,99%." });
+        return z.NEVER;
+      }
+      return Math.round(n * 100) / 10000;
+    }),
   // Data prevista (AAAA-MM-DD); vazio limpa a previsão. Salvar a data limpa o mês legado (`fechamento_previsto`).
   fechamento_previsto_em: z
     .union([z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, "Data prevista inválida"), z.literal("")])
@@ -469,7 +485,7 @@ export async function editarNegocioComCliente(
   // solares, que nem aparecem no formulário. O tipo vem do banco, nunca do formulário.
   const { data: registro } = await supabase
     .from("negocios")
-    .select("tipo, empresa_id, qualif_tipo_cliente, qualif_distribuidora, iluminacao_publica_mensal")
+    .select("tipo, empresa_id, qualif_tipo_cliente, qualif_distribuidora, iluminacao_publica_mensal, icms")
     .eq("id", d.negocioId)
     .maybeSingle();
   const ehEletroposto = registro?.tipo === "eletroposto";
@@ -495,6 +511,7 @@ export async function editarNegocioComCliente(
           registro.empresa_id,
           { tipoCliente: registro.qualif_tipo_cliente, distribuidoraInformada: registro.qualif_distribuidora },
           d.iluminacao_publica_mensal ?? Number(registro.iluminacao_publica_mensal),
+          d.icms !== undefined ? d.icms : registro.icms == null ? null : Number(registro.icms),
         )
       : null;
   const consumoEdicao = resolverConsumo(consumoInformadoEdicao, d.valor_conta_energia, d.tarifa_efetiva_kwh, padraoEdicao);
@@ -511,6 +528,7 @@ export async function editarNegocioComCliente(
         valor_conta_energia: d.valor_conta_energia,
         ...(d.autoconsumo_percentual !== undefined ? { autoconsumo_percentual: d.autoconsumo_percentual } : {}),
         ...(d.iluminacao_publica_mensal !== undefined ? { iluminacao_publica_mensal: d.iluminacao_publica_mensal } : {}),
+        ...(d.icms !== undefined ? { icms: d.icms } : {}),
         ...(consumoMensal ? { consumo_mensal_kwh: consumoMensal.valores } : {}),
       };
 
@@ -616,7 +634,7 @@ export async function salvarKitComCliente(
   const [{ data: negocio }, { data: calculoAtual, error: erroCalculo }, { data: itensAntigos, error: erroAntigos }] = await Promise.all([
     supabase
       .from("negocios")
-      .select("empresa_id, valor, consumo_medio_kwh, consumo_estimado_kwh, tarifa_efetiva_kwh, valor_conta_energia, qualif_tipo_cliente, qualif_distribuidora, autoconsumo_percentual, iluminacao_publica_mensal")
+      .select("empresa_id, valor, consumo_medio_kwh, consumo_estimado_kwh, tarifa_efetiva_kwh, valor_conta_energia, qualif_tipo_cliente, qualif_distribuidora, autoconsumo_percentual, iluminacao_publica_mensal, icms")
       .eq("id", d.negocioId)
       .maybeSingle(),
     supabase
@@ -648,6 +666,7 @@ export async function salvarKitComCliente(
         negocio.empresa_id,
         { tipoCliente: negocio.qualif_tipo_cliente, distribuidoraInformada: negocio.qualif_distribuidora },
         Number(negocio.iluminacao_publica_mensal),
+        negocio.icms == null ? null : Number(negocio.icms),
       )
     : null;
   const consumoDoKit = resolverConsumo(consumoInformadoKit, valorFaturaMedio, negocio.tarifa_efetiva_kwh, padraoKit);
@@ -672,6 +691,7 @@ export async function salvarKitComCliente(
       tarifaBaseTributaria: d.tarifaBaseTributaria,
       autoconsumoFracao: negocio.autoconsumo_percentual == null ? null : Number(negocio.autoconsumo_percentual),
       iluminacaoPublica: Number(negocio.iluminacao_publica_mensal),
+      icms: negocio.icms == null ? null : Number(negocio.icms),
       precoInversor: await precoInversor(autorizacao.empresaId, d.componentes),
     }, { tipoCliente: negocio.qualif_tipo_cliente, distribuidoraInformada: negocio.qualif_distribuidora });
     if (!montado.ok && !montado.incompleta) return { ok: false, mensagem: `${montado.mensagem} Nada foi alterado.` };

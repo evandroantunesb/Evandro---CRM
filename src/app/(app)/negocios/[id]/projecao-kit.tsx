@@ -200,8 +200,8 @@ export function ResultadoKitV2({ r }: { r: ResultadoV2Salvo }) {
       </section>
 
       <p data-testid="premissas-projecao" className="rounded-xl bg-fundo px-3.5 py-3 text-xs leading-relaxed text-zinc-700">
-        <b>Premissas:</b> autoconsumo de {pct(r.autoconsumoFracao)} (do negócio), ICMS {pct(r.icms)} e PIS/Cofins {pct(r.pisCofins)} (da
-        empresa), reajuste da tarifa de {pct(reajuste)} ao ano, perda dos módulos de {pct(perda1)} no 1º ano e {pct(perdaAno)} ao
+        <b>Premissas:</b> autoconsumo de {pct(r.autoconsumoFracao)} (do negócio), ICMS {pct(r.icms)} (da conta do cliente ou
+        da empresa), PIS/Cofins {pct(r.pisCofins)} (da empresa), reajuste da tarifa de {pct(reajuste)} ao ano, perda dos módulos de {pct(perda1)} no 1º ano e {pct(perdaAno)} ao
         ano depois, Fio B de 60% (2026) a 100% (a partir de 2029), troca do inversor no ano {anoTroca} pelo preço de hoje na tabela.
         {r.iluminacaoPublica > 0
           ? ` Iluminação pública de ${formatarMoeda(r.iluminacaoPublica)} por mês (do negócio), fixa e igual nas duas contas. Bandeiras tarifárias ficam fora.`

@@ -4,7 +4,7 @@ import type { Ficha } from "./dados-ficha";
 
 /** Dados do negócio em dois cartões: Oportunidade (aba Negócio) e Conta de luz e local (aba Conta e sistema). */
 export function EdicaoDados({ ficha, secao }: { ficha: Ficha; secao: "comercial" | "tecnico" }) {
-  const { atual, negocio, config, ehEletroposto } = ficha;
+  const { atual, negocio, config, ehEletroposto, parametros } = ficha;
   return (
     <EdicaoNegocio
       secao={secao}
@@ -29,6 +29,8 @@ export function EdicaoDados({ ficha, secao }: { ficha: Ficha; secao: "comercial"
         valorContaEnergia: negocio.valor_conta_energia,
         autoconsumoFracao: negocio.autoconsumo_percentual == null ? null : Number(negocio.autoconsumo_percentual),
         iluminacaoPublica: Number(negocio.iluminacao_publica_mensal),
+        icms: negocio.icms == null ? null : Number(negocio.icms),
+        icmsEmpresa: parametros?.icms == null ? null : Number(parametros.icms),
         consumoMensalKwh: negocio.consumo_mensal_kwh?.map(Number) ?? null,
         fechamentoPrevistoEm: negocio.fechamento_previsto_em,
         fechamentoPrevisto: negocio.fechamento_previsto,

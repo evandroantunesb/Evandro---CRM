@@ -20,15 +20,24 @@ function mesmoTexto(valor, esperado) {
   return String(valor ?? "").toLowerCase().trim() === esperado.replace(/[^\x00-\x7f]/g, PERDIDO).toLowerCase();
 }
 
-const CAMPOS_FIXOS = {
+const CAMPOS_COMUNS = {
   DscBaseTarifaria: "Tarifa de Aplicação",
-  DscSubGrupoTarifario: "B1",
   DscModalidadeTarifaria: "Convencional",
-  DscClasseConsumidor: "Residencial",
-  DscSubClasseConsumidor: "Residencial",
   DscPostoTarifario: "Não se aplica",
   DscUnidade: "R$/MWh",
   SigNomeAgenteAcessante: "Não se aplica",
+};
+
+/**
+ * Classes de baixa tensão carregadas (convencional, GD II). B1 residencial é a regra aceita para a Copel; B2 rural geral e
+ * B3 (demais classes: comercial, industrial e outras) entram pela decisão do Evandro de 30/11/2026 (item 11), com a mesma
+ * regra de componentes. Na ANEEL, a B2 rural geral tem subclasse "Não se aplica" (cooperativa de eletrificação rural e
+ * serviço público de irrigação ficam fora) e a B3 tem classe e subclasse "Não se aplica".
+ */
+export const CLASSES = {
+  B1: { subgrupo: "B1", subclasse: "residencial", campos: { DscSubGrupoTarifario: "B1", DscClasseConsumidor: "Residencial", DscSubClasseConsumidor: "Residencial" } },
+  B2: { subgrupo: "B2", subclasse: "rural", campos: { DscSubGrupoTarifario: "B2", DscClasseConsumidor: "Rural", DscSubClasseConsumidor: "Não se aplica" } },
+  B3: { subgrupo: "B3", subclasse: "demais_classes", campos: { DscSubGrupoTarifario: "B3", DscClasseConsumidor: "Não se aplica", DscSubClasseConsumidor: "Não se aplica" } },
 };
 
 /** Mesma forma de `normalizarNome` em src/lib/tarifa-gd.ts (minúsculas, sem acento, espaços simples). */
@@ -70,10 +79,11 @@ const COMPONENTES = ["TE", "TUSD", "TUSD_FioB"];
  * Motivos: nome_corrompido, nome_nao_informado, ato_ilegivel, sem_te, sem_tusd, sem_fio_b_scee, valores_divergentes, fio_b_divergente,
  * valor_nao_positivo, vigencias_sobrepostas.
  */
-export function extrairTarifas(linhas) {
+export function extrairTarifas(linhas, classe = CLASSES.B1) {
+  const camposFixos = { ...CAMPOS_COMUNS, ...classe.campos };
   const grupos = new Map();
   for (const l of linhas) {
-    if (!Object.entries(CAMPOS_FIXOS).every(([campo, esperado]) => mesmoTexto(l[campo], esperado))) continue;
+    if (!Object.entries(camposFixos).every(([campo, esperado]) => mesmoTexto(l[campo], esperado))) continue;
     if (!COMPONENTES.includes(l.DscComponenteTarifario)) continue;
     const detalhe = mesmoTexto(l.DscDetalheConsumidor, "SCEE") ? "SCEE" : mesmoTexto(l.DscDetalheConsumidor, "Não se aplica") ? "NA" : null;
     if (!detalhe) continue;
@@ -172,12 +182,12 @@ export function nomesAceitos(distribuidoras, { reservados = [] } = {}) {
 
 const literal = (v) => `'${String(v).replace(/'/g, "''")}'`;
 
-/** Corpo do insert da migration de carga (uma linha por distribuidora/vigência). */
-export function sqlCarga(tarifas, nomes, fonte) {
+/** Corpo do insert da migration de carga (uma linha por distribuidora/vigência), na classe dada (padrão: B1 residencial). */
+export function sqlCarga(tarifas, nomes, fonte, classe = CLASSES.B1) {
   const linhas = tarifas.map((t) => {
     const aceitos = nomes.get(t.distribuidora);
     if (!aceitos?.length) throw new Error(`Sem nome aceito para ${t.distribuidora}`);
-    return `  (${literal(t.distribuidora)}, array[${aceitos.map(literal).join(", ")}], ${literal(t.cnpj)}, ${literal(t.ato)}, 'B1', 'residencial', 'convencional', 'sem_tributos',
+    return `  (${literal(t.distribuidora)}, array[${aceitos.map(literal).join(", ")}], ${literal(t.cnpj)}, ${literal(t.ato)}, ${literal(classe.subgrupo)}, ${literal(classe.subclasse)}, 'convencional', 'sem_tributos',
    ${t.teRsMwh}, ${t.tusdRsMwh}, ${t.fioBRsMwh}, date '${t.vigenciaInicio}', date '${t.vigenciaFim}',
    ${literal(fonte.recursoId)}, ${literal(JSON.stringify(t.fonteLinhas))}::jsonb, timestamptz ${literal(fonte.extraidaEm)}, ${literal(fonte.sha256)},
    array['tabela4_nao_conferida'])`;

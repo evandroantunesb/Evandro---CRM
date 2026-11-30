@@ -3865,6 +3865,7 @@ export type Database = {
           fechamento_previsto_em: string | null;
           funil_id: string;
           handoff_origem_id: string | null;
+          icms: number | null;
           id: string;
           iluminacao_publica_mensal: number;
           motivo_arquivamento: string | null;
@@ -3918,6 +3919,7 @@ export type Database = {
           fechamento_previsto_em?: string | null;
           funil_id: string;
           handoff_origem_id?: string | null;
+          icms?: number | null;
           id?: string;
           iluminacao_publica_mensal?: number;
           motivo_arquivamento?: string | null;
@@ -3970,6 +3972,7 @@ export type Database = {
           fechamento_previsto_em?: string | null;
           funil_id?: string;
           handoff_origem_id?: string | null;
+          icms?: number | null;
           id?: string;
           iluminacao_publica_mensal?: number;
           motivo_arquivamento?: string | null;
@@ -9550,6 +9553,7 @@ export type Database = {
           fechamento_previsto_em: string | null;
           funil_id: string;
           handoff_origem_id: string | null;
+          icms: number | null;
           id: string;
           iluminacao_publica_mensal: number;
           motivo_arquivamento: string | null;
@@ -9611,6 +9615,7 @@ export type Database = {
           fechamento_previsto_em: string | null;
           funil_id: string;
           handoff_origem_id: string | null;
+          icms: number | null;
           id: string;
           iluminacao_publica_mensal: number;
           motivo_arquivamento: string | null;

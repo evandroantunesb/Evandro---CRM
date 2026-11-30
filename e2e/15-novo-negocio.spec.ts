@@ -65,15 +65,16 @@ test.describe("Novo negócio — computador", () => {
     expect(calculo).toEqual({ estado_financeiro: "completo", tarifa_origem: "oficial_aneel", kit_potencia_kwp: 9.92 });
   });
 
-  test("comercial: cria, mas a prévia diz o que falta em vez de mostrar economia", async ({ page }) => {
+  test("comercial (item 11, 30/11/2026): a prévia calcula pela tarifa oficial B3 da distribuidora", async ({ page }) => {
     await entrarComo(page, base.usuarios.vendedor, base.senha);
     await preencherNovoNegocio(page, "Cliente Horizonte comercial (fictício)", "45900000021", "800");
     await escolher(page, "Tipo de cliente", "Comercial");
     await page.getByRole("combobox", { name: "Distribuidora" }).fill("Copel");
     await escolher(page, "Ligação", /Trif/);
     const resultado = page.getByRole("region", { name: "Resultado" });
-    await expect(resultado.getByText("Para calcular conta e economia, falta:")).toBeVisible();
-    await expect(resultado.getByText(/^R\$/)).toHaveCount(0);
+    await expect(page.getByText("Tarifa oficial aplicada:")).toBeVisible();
+    await expect(resultado.getByText("Economia por mês")).toBeVisible();
+    await expect(resultado.getByText("Para calcular conta e economia, falta:")).toHaveCount(0);
   });
 });
 
