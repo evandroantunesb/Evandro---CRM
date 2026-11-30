@@ -20,6 +20,7 @@ const snapshotCompleto = {
     status: "ganho",
     unidade_consumidora: "UC-123",
     distribuidora: "Copel",
+    tipo_sistema: "hibrido",
     tipo_telhado: "Cerâmico",
     estrutura_telhado: "Madeira",
     padrao_cliente: "PADRAO-COMERCIAL-SECRETO",
@@ -55,6 +56,7 @@ describe("extrairDadosTecnicos", () => {
       kitNome: "Kit 5 kWp",
       potenciaKwp: 5.4,
       tipoLigacao: "Bifásico",
+      tipoSistema: "Sistema híbrido",
       consumoMedioKwh: 500,
       geracaoEstimadaKwhMes: 650,
       distribuidora: "Copel",
@@ -62,7 +64,7 @@ describe("extrairDadosTecnicos", () => {
       estruturaTelhado: "Madeira",
     });
     expect(Object.keys(t).sort()).toEqual(
-      ["consumoMedioKwh", "distribuidora", "estruturaTelhado", "geracaoEstimadaKwhMes", "kit", "kitNome", "potenciaKwp", "tipoLigacao", "tipoTelhado"].sort(),
+      ["consumoMedioKwh", "distribuidora", "estruturaTelhado", "geracaoEstimadaKwhMes", "kit", "kitNome", "potenciaKwp", "tipoLigacao", "tipoSistema", "tipoTelhado"].sort(),
     );
   });
 
@@ -99,6 +101,7 @@ describe("extrairDadosTecnicos", () => {
       kitNome: null,
       potenciaKwp: null,
       tipoLigacao: null,
+      tipoSistema: null,
       consumoMedioKwh: null,
       geracaoEstimadaKwhMes: null,
       distribuidora: null,

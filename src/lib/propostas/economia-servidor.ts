@@ -1,6 +1,7 @@
 import "server-only";
 import { carregarVigencia } from "@/lib/calculo-vigencia";
 import type { SupabaseServidor } from "@/lib/supabase/server";
+import type { TipoSistema } from "@/lib/tipos";
 import { economiaDoModelo, situacaoDaEconomia, type SituacaoEconomia } from "./economia-emissao";
 
 /**
@@ -11,11 +12,12 @@ export async function carregarSituacaoEconomia(
   supabase: SupabaseServidor,
   negocioId: string,
   blocosDoModelo: { tipo: string; ativo: boolean; config: unknown }[] | null | undefined,
+  tipoSistema: TipoSistema,
 ): Promise<SituacaoEconomia> {
   const modelo = economiaDoModelo(blocosDoModelo);
-  if (!modelo.algum) return situacaoDaEconomia(modelo, null, false);
+  if (!modelo.algum || tipoSistema === "offgrid") return situacaoDaEconomia(modelo, null, false, tipoSistema);
   const carregamento = await carregarVigencia(supabase, negocioId);
   const calculo = carregamento.ok ? carregamento.calculo : null;
   const vigente = carregamento.ok && carregamento.calculo != null && carregamento.vigencia.vigente;
-  return situacaoDaEconomia(modelo, calculo, vigente);
+  return situacaoDaEconomia(modelo, calculo, vigente, tipoSistema);
 }

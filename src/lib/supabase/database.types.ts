@@ -3890,6 +3890,7 @@ export type Database = {
           status: Database["public"]["Enums"]["status_negocio"];
           tarifa_efetiva_kwh: number | null;
           tipo: Database["public"]["Enums"]["tipo_negocio"];
+          tipo_sistema: string;
           tipo_telhado: string | null;
           titulo: string;
           unidade_consumidora: string | null;
@@ -3944,6 +3945,7 @@ export type Database = {
           status?: Database["public"]["Enums"]["status_negocio"];
           tarifa_efetiva_kwh?: number | null;
           tipo?: Database["public"]["Enums"]["tipo_negocio"];
+          tipo_sistema?: string;
           tipo_telhado?: string | null;
           titulo: string;
           unidade_consumidora?: string | null;
@@ -3997,6 +3999,7 @@ export type Database = {
           status?: Database["public"]["Enums"]["status_negocio"];
           tarifa_efetiva_kwh?: number | null;
           tipo?: Database["public"]["Enums"]["tipo_negocio"];
+          tipo_sistema?: string;
           tipo_telhado?: string | null;
           titulo?: string;
           unidade_consumidora?: string | null;
@@ -9578,6 +9581,7 @@ export type Database = {
           status: Database["public"]["Enums"]["status_negocio"];
           tarifa_efetiva_kwh: number | null;
           tipo: Database["public"]["Enums"]["tipo_negocio"];
+          tipo_sistema: string;
           tipo_telhado: string | null;
           titulo: string;
           unidade_consumidora: string | null;
@@ -9640,6 +9644,7 @@ export type Database = {
           status: Database["public"]["Enums"]["status_negocio"];
           tarifa_efetiva_kwh: number | null;
           tipo: Database["public"]["Enums"]["tipo_negocio"];
+          tipo_sistema: string;
           tipo_telhado: string | null;
           titulo: string;
           unidade_consumidora: string | null;

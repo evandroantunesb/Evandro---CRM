@@ -147,6 +147,48 @@ export const ROTULO_TIPO_COMPONENTE_KIT: Record<TipoComponenteKit, string> = {
   outro: "Outro",
 };
 
+/** Tipo de sistema do negócio (`negocios.tipo_sistema`, prévia aprovada em 30/11/2026). Padrão: on-grid. */
+export const TIPOS_SISTEMA = ["ongrid", "hibrido", "offgrid", "bess"] as const;
+export type TipoSistema = (typeof TIPOS_SISTEMA)[number];
+export const TIPO_SISTEMA_PADRAO: TipoSistema = "ongrid";
+
+export const ROTULO_TIPO_SISTEMA: Record<TipoSistema, string> = {
+  ongrid: "On-grid (string)",
+  hibrido: "Híbrido",
+  offgrid: "Off-grid (bateria)",
+  bess: "BESS",
+};
+
+/** Como a proposta e a obra chamam o sistema ("Sistema híbrido"). */
+export const ROTULO_SISTEMA_PROPOSTA: Record<TipoSistema, string> = {
+  ongrid: "Sistema on-grid",
+  hibrido: "Sistema híbrido",
+  offgrid: "Sistema off-grid",
+  bess: "Sistema BESS",
+};
+
+/** Frase da proposta sobre o tipo (30/11/2026); o on-grid não precisa de explicação. */
+export const FRASE_SISTEMA_PROPOSTA: Record<TipoSistema, string | null> = {
+  ongrid: null,
+  hibrido: "Com bateria: o sistema guarda energia e mantém a casa ligada quando falta luz da rede. A bateria não muda a economia estimada.",
+  offgrid: "Sem ligação com a rede: a bateria guarda a energia gerada. Sem créditos na rede, esta proposta não mostra economia na conta de luz.",
+  bess: "Armazenamento em bateria, para reserva ou para usar a energia no horário mais caro. A bateria não muda a economia estimada.",
+};
+
+/** O que cada tipo é, em uma frase (kit). */
+export const EXPLICACAO_TIPO_SISTEMA: Record<TipoSistema, string> = {
+  ongrid: "On-grid com inversor string: injeta na rede e gera créditos. A economia é a da calculadora.",
+  hibrido: "Híbrido: inversor híbrido com bateria. Injeta na rede como o on-grid e guarda energia para quando faltar luz.",
+  offgrid: "Off-grid: sem ligação com a rede; a bateria guarda a energia. Não há créditos de energia na conta.",
+  bess: "BESS: armazenamento em bateria, para reserva ou para usar a energia no horário mais caro.",
+};
+
+/** Os tipos com bateria: o kit lembra de incluí-la (só lembrete, decisão de 30/11/2026). */
+export const tipoSistemaComBateria = (t: TipoSistema) => t !== "ongrid";
+
+/** Texto salvo no banco → tipo; desconhecido ou ausente = on-grid (todo negócio antigo é on-grid). */
+export const lerTipoSistema = (v: unknown): TipoSistema => ((TIPOS_SISTEMA as readonly unknown[]).includes(v) ? (v as TipoSistema) : TIPO_SISTEMA_PADRAO);
+
 export const CATEGORIAS_ANEXO = ["geral", "cnh", "fatura_gerador", "fatura_beneficiario", "cartao_cnpj"] as const;
 export type CategoriaAnexo = (typeof CATEGORIAS_ANEXO)[number];
 

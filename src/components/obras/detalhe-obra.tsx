@@ -62,6 +62,7 @@ export function DadosTecnicos({ tecnico, fixacao }: { tecnico: DadosTecnicosVM; 
   const campos: [string, string | null][] = [
     ["Kit", tecnico.kitNome],
     ["Potência", comUnidade(tecnico.potenciaKwp, "kWp")],
+    ["Tipo de sistema", tecnico.tipoSistema],
     ["Tipo de ligação", tecnico.tipoLigacao],
     ["Consumo médio", comUnidade(tecnico.consumoMedioKwh, "kWh/mês")],
     ["Geração estimada", comUnidade(tecnico.geracaoEstimadaKwhMes, "kWh/mês")],

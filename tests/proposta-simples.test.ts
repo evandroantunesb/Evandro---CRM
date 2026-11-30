@@ -310,8 +310,8 @@ describe("montarDadosEmissaoSimples", () => {
     const dados = dadosValidos();
     expect(dados.preco.valor).toBe(24500);
     expect(dados.sistema.consumoMedioKwh).toBe(450);
-    expect(dados.esquema === 10 && dados.economia).toBeNull();
-    expect(dados.esquema === 10 && dados.textosEconomia).toBeNull();
+    expect(dados.esquema === 11 && dados.economia).toBeNull();
+    expect(dados.esquema === 11 && dados.textosEconomia).toBeNull();
     const resto = { ...dados } as Record<string, unknown>;
     delete resto.economia;
     expect(jsonCanonico(resto)).not.toMatch(/"(economia|payback|conta|fio)/i);
@@ -352,7 +352,7 @@ describe("montarDadosEmissaoSimples", () => {
 
   it("emissão nova grava o esquema 10, com as condições por modalidade e a observação", () => {
     const dados = dadosValidos();
-    expect(dados.esquema).toBe(10);
+    expect(dados.esquema).toBe(11);
     expect(dados.comercial.condicoesPagamento).toEqual({
       aVista: { descontoPercentual: 0, valor: 24500 },
       parcelado: null,
@@ -418,7 +418,7 @@ describe("geração e consumo mês a mês (esquema 8)", () => {
 
     const dados = dadosValidos({ curvaGeracao: CURVA, consumoMensalKwhNegocio: CONSUMO_12 });
 
-    expect(dados.esquema).toBe(10);
+    expect(dados.esquema).toBe(11);
 
     const mensal = mensalDaEmissao(dados)!;
 
@@ -458,7 +458,7 @@ describe("geração e consumo mês a mês (esquema 8)", () => {
 
     const dados = dadosValidos({ curvaGeracao: CURVA });
 
-    const semGeracao = { ...dadosValidos({ produtividadeConfirmada: null }), mensal: dados.esquema === 10 ? dados.mensal : null };
+    const semGeracao = { ...dadosValidos({ produtividadeConfirmada: null }), mensal: dados.esquema === 11 ? dados.mensal : null };
 
     expect(lerDadosDaEmissao(semGeracao, hashDosDados(semGeracao))).toEqual({ ok: false });
 
@@ -481,6 +481,7 @@ describe("geração e consumo mês a mês (esquema 8)", () => {
     delete v7.mensal;
     delete v7.textosEconomia;
     delete v7.sistema.consumoOrigem;
+    delete v7.sistema.tipo;
 
     expect(lerDadosDaEmissao(v7, hashDosDados(v7))).toEqual({ ok: true, dados: v7 });
 
@@ -604,7 +605,7 @@ describe("consumo opcional (esquema 10, proposta rápida de 30/11/2026)", () => 
     const r = montarDadosEmissaoSimples(entrada({ consumoMedioKwhNegocio: null, consumoEstimadoKwhNegocio: null, curvaGeracao: CURVA12 }));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.dados.esquema).toBe(10);
+    expect(r.dados.esquema).toBe(11);
     expect(r.dados.sistema.consumoMedioKwh).toBeNull();
     expect(r.dados.sistema.consumoOrigem).toBeNull();
     expect(consumoDaEmissao(r.dados)).toBeNull();
