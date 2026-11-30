@@ -68,6 +68,11 @@ export type EntradaProjecao = {
   investimento: number | null;
   /** Preço atual do inversor do kit (R$); nulo = desconhecido (sem payback). */
   precoInversor: number | null;
+  /**
+   * Iluminação pública da fatura (R$/mês), somada igual às duas contas e fixa no horizonte (decisão de 27/11/2026):
+   * não muda a economia nem o payback. Ausente = zero.
+   */
+  iluminacaoPublicaMensal?: number;
   /** Só o que tiver dado melhor que o padrão aprovado. */
   premissas?: Partial<Record<"horizonteAnos" | "reajusteAnual" | "perdaPrimeiroAno" | "perdaAnual" | "anoTrocaInversor", number>>;
 };
@@ -142,6 +147,8 @@ export function projetarEconomia(e: EntradaProjecao): ResultadoProjecao {
   if (e.icms < 0 || e.pisCofins < 0 || e.icms + e.pisCofins >= 0.6) return falha("ICMS e PIS/Cofins fora da faixa esperada.");
   if (!(e.tarifaSemTributosRsKwh > 0) || e.fioBSemTributosRsKwh < 0) return falha("Tarifa e Fio B inválidos.");
   if (e.investimento != null && !(finito(e.investimento) && e.investimento >= 0)) return falha("O investimento não pode ser negativo.");
+  const iluminacao = e.iluminacaoPublicaMensal ?? 0;
+  if (!(finito(iluminacao) && iluminacao >= 0)) return falha("A iluminação pública não pode ser negativa.");
   if (!(Number.isInteger(p.horizonteAnos) && p.horizonteAnos >= 1 && p.horizonteAnos <= 40)) return falha("Horizonte inválido.");
   if (!(Number.isInteger(p.anoTrocaInversor) && p.anoTrocaInversor >= 2)) return falha("Ano da troca do inversor inválido.");
   if (fatorGeracao(p.horizonteAnos, p.perdaPrimeiroAno, p.perdaAnual) <= 0) return falha("A perda do módulo zera a geração no horizonte.");
@@ -179,9 +186,11 @@ export function projetarEconomia(e: EntradaProjecao): ResultadoProjecao {
         custoEnergiaCompensadaRsKwh: percentual * fioB0 * reajuste,
       });
       if (!r.ok) return falha(r.motivo);
-      if (!primeiroMes) primeiroMes = { contaSemSolar: r.contaSemSolar, contaComSolar: r.contaComSolar, economia: r.economiaMensal };
-      ano.contaSemSolar += r.contaSemSolar;
-      ano.contaComSolar += r.contaComSolar;
+      const contaSemSolar = r.contaSemSolar + iluminacao;
+      const contaComSolar = r.contaComSolar + iluminacao;
+      if (!primeiroMes) primeiroMes = { contaSemSolar, contaComSolar, economia: r.economiaMensal };
+      ano.contaSemSolar += contaSemSolar;
+      ano.contaComSolar += contaComSolar;
       ano.economia += r.economiaMensal;
       acumulado += r.economiaMensal;
       if (temPreco && payback == null && acumulado >= 0) payback = indice + 1;

@@ -46,6 +46,7 @@ function atual(sobrescrever: Partial<EstadoAtualParaVigencia> = {}, tributos = {
     consumoMedioKwhNegocio: 450,
     valorContaEnergiaNegocio: 400,
     autoconsumoNegocio: null,
+    iluminacaoNegocio: 20,
     parametros: {
       produtividade_kwh_kwp_mes: 120,
       percentual_fio_b: 0.45,
@@ -75,6 +76,22 @@ describe("avaliarVigencia: premissas do método v2", () => {
     expect(motivos(V2, atual({ autoconsumoNegocio: 0 }))).toContain("premissas");
   });
 
+  it("iluminação pública: igual à gravada vale; mudar no negócio deixa o cálculo desatualizado", () => {
+    expect(motivos({ ...V2, iluminacao_publica: 20 }, atual())).not.toContain("premissas");
+    expect(motivos({ ...V2, iluminacao_publica: 35.5 }, atual({ iluminacaoNegocio: 35.5 }))).not.toContain("premissas");
+    expect(motivos({ ...V2, iluminacao_publica: 20 }, atual({ iluminacaoNegocio: 35.5 }))).toContain("premissas");
+    expect(motivos({ ...V2, iluminacao_publica: 20 }, atual({ iluminacaoNegocio: 0 }))).toContain("premissas");
+  });
+
+  it("cálculo anterior à iluminação (coluna nula) segue valendo com o padrão de R$ 20 ou zero; outro valor desatualiza", () => {
+    expect(motivos({ ...V2, iluminacao_publica: null }, atual())).not.toContain("premissas");
+    expect(motivos({ ...V2, iluminacao_publica: null }, atual({ iluminacaoNegocio: 0 }))).not.toContain("premissas");
+    expect(motivos({ ...V2, iluminacao_publica: null }, atual({ iluminacaoNegocio: 25 }))).toContain("premissas");
+    const semIluminacao = atual();
+    delete semIluminacao.iluminacaoNegocio;
+    expect(motivos(V2, semIluminacao)).toContain("nao_comprovado");
+  });
+
   it("mudar o ICMS ou o PIS/Cofins da empresa deixa o cálculo desatualizado", () => {
     expect(motivos(V2, atual({}, { icms: 0.18, pis_cofins: 0.0763 }))).toContain("premissas");
     expect(motivos(V2, atual({}, { icms: 0.19, pis_cofins: 0.0812 }))).toContain("premissas");
@@ -99,9 +116,9 @@ describe("avaliarVigencia: premissas do método v2", () => {
   });
 
   it("a recusa diz o que mudou e pede para recalcular o kit", () => {
-    expect(textoDoMotivo("premissas")).toBe("o autoconsumo do negócio ou os tributos da empresa mudaram depois do último cálculo");
+    expect(textoDoMotivo("premissas")).toBe("o autoconsumo ou a iluminação pública do negócio, ou os tributos da empresa, mudaram depois do último cálculo");
     expect(mensagemDeRecusa(["premissas"], "proposta")).toBe(
-      "O autoconsumo do negócio ou os tributos da empresa mudaram depois do último cálculo. Recalcule o kit antes de gerar a proposta.",
+      "O autoconsumo ou a iluminação pública do negócio, ou os tributos da empresa, mudaram depois do último cálculo. Recalcule o kit antes de gerar a proposta.",
     );
   });
 });

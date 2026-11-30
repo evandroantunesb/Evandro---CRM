@@ -133,6 +133,7 @@ describe("linhaDeCalculo: estimativa incompleta, só o resultado técnico", () =
       ressalvas: null,
       // Método v2 (migration 20261221100000): nada da projeção numa linha incompleta.
       icms: null,
+      iluminacao_publica: null,
       pis_cofins: null,
       autoconsumo_fracao: null,
       preco_inversor: null,

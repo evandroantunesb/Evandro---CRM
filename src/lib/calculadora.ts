@@ -41,7 +41,12 @@ export type EntradaFinanceira = {
   autoconsumoFracao: number;
   /** Preço atual do inversor do kit (R$); nulo = desconhecido (sem payback). */
   precoInversor: number | null;
+  /** Iluminação pública da fatura (R$/mês), somada igual às duas contas (27/11/2026). Ausente = zero. */
+  iluminacaoPublica?: number;
 };
+
+/** Iluminação pública de partida de todo negócio (R$/mês; média, decisão de 27/11/2026); o vendedor ajusta pela fatura. */
+export const ILUMINACAO_PUBLICA_PADRAO = 20;
 
 /** Método v2: conta GD II com tributos e autoconsumo, e projeção de 25 anos com payback. */
 export const METODO_GD2_PISO_V2 = "gd2_piso_655i_v2" as const;
@@ -52,6 +57,8 @@ export type FinanceiroV2 = {
   pisCofins: number;
   autoconsumoFracao: number;
   precoInversor: number | null;
+  /** Iluminação pública somada às duas contas (R$/mês); zero = nenhuma. */
+  iluminacaoPublica: number;
   economiaPrimeiroAno: number;
   economia25Anos: number;
   saldo25Anos: number | null;
@@ -248,6 +255,7 @@ function calcularV2(
     mesInicio: dados.dataReferencia.slice(0, 7),
     investimento: entrada.precoKit > 0 ? entrada.precoKit : null,
     precoInversor: f.precoInversor,
+    iluminacaoPublicaMensal: f.iluminacaoPublica ?? 0,
   });
   if (!projecao.ok) return incompleta([{ codigo: "tarifa_abaixo_do_fio_b", mensagem: projecao.motivo }]);
 
@@ -280,8 +288,9 @@ function calcularV2(
     kwhCompensado: r.energiaCompensadaKwh,
     kwhNaoCompensado: r.energiaDisponivelNaoCompensadaKwh,
     custoFioB: r.custoEnergiaCompensada,
-    contaSemSolar: r.contaSemSolar,
-    contaComSolar: r.contaComSolar,
+    // A iluminação entra igual nas duas contas (já arredondadas): a economia continua a diferença delas.
+    contaSemSolar: arredondar2(r.contaSemSolar + (f.iluminacaoPublica ?? 0)),
+    contaComSolar: arredondar2(r.contaComSolar + (f.iluminacaoPublica ?? 0)),
     economiaMensal: r.economiaMensal,
     paybackMeses: projecao.paybackMeses,
     financeiro: {
@@ -289,6 +298,7 @@ function calcularV2(
       pisCofins: f.pisCofins,
       autoconsumoFracao: f.autoconsumoFracao,
       precoInversor: f.precoInversor,
+      iluminacaoPublica: f.iluminacaoPublica ?? 0,
       economiaPrimeiroAno: projecao.economiaPrimeiroAno,
       economia25Anos: projecao.economiaTotal,
       saldo25Anos: projecao.saldoFinal,
@@ -394,10 +404,10 @@ export type Dimensionamento = {
 
 /**
  * Fonte única do dimensionamento (assistente de novo negócio e kit personalizado).
- * Cobre 100% do consumo médio com a produtividade configurada da empresa (kWh/kWp/mês) e
- * arredonda os módulos para cima. Sem fator oculto: perdas e sazonalidade já estão na
- * produtividade. Estimativa comercial de partida — não considera Fio B, disponibilidade nem
- * espaço de telhado.
+ * Cobre o consumo médio mais a folga da empresa (`folga`, fração; padrão 15% desde 27/11/2026, o admin muda) com a
+ * produtividade configurada (kWh/kWp/mês) e arredonda os módulos para cima. Perdas e sazonalidade já estão na
+ * produtividade; a folga é a reserva pedida pelo Evandro. Estimativa comercial de partida — não considera Fio B,
+ * disponibilidade nem espaço de telhado; o vendedor continua livre para pôr mais ou menos módulos.
  *
  * O consumo é normalizado com `consumoComoPersistido` (numeric(10,2), como o banco grava) antes da conta,
  * para que o dimensionamento use o mesmo consumo que será salvo (ex.: 1190,404 → 1190,40). Entrada inválida
@@ -407,6 +417,7 @@ export function dimensionarSistema(
   consumoBrutoKwh: number,
   produtividadeKwhKwpMes: number,
   potenciaModuloW: number,
+  folga: number = 0,
 ): Dimensionamento | null {
   const consumoMedioKwh = consumoComoPersistido(consumoBrutoKwh);
   if (
@@ -415,11 +426,12 @@ export function dimensionarSistema(
     !(potenciaModuloW > 0) ||
     !Number.isFinite(consumoMedioKwh) ||
     !Number.isFinite(produtividadeKwhKwpMes) ||
-    !Number.isFinite(potenciaModuloW)
+    !Number.isFinite(potenciaModuloW) ||
+    !(Number.isFinite(folga) && folga >= 0)
   ) {
     return null;
   }
-  const potenciaNecessariaKwp = consumoMedioKwh / produtividadeKwhKwpMes;
+  const potenciaNecessariaKwp = (consumoMedioKwh * (1 + folga)) / produtividadeKwhKwpMes;
   // O arredondamento a 6 casas evita que 20,000000000000004 vire 21 módulos.
   const modulosExatos = Number(((potenciaNecessariaKwp * 1000) / potenciaModuloW).toFixed(6));
   const quantidadeModulos = Math.max(1, Math.ceil(modulosExatos));
@@ -430,13 +442,14 @@ export function dimensionarSistema(
   };
 }
 
-/** Quantos módulos de uma dada potência cobrem o consumo informado (mesma conta de `dimensionarSistema`). */
+/** Quantos módulos de uma dada potência cobrem o consumo informado mais a folga (mesma conta de `dimensionarSistema`). */
 export function sugerirQuantidadeModulos(
   consumoMedioKwh: number,
   produtividadeKwhKwpMes: number,
   potenciaModuloW: number,
+  folga: number = 0,
 ): number | null {
-  return dimensionarSistema(consumoMedioKwh, produtividadeKwhKwpMes, potenciaModuloW)?.quantidadeModulos ?? null;
+  return dimensionarSistema(consumoMedioKwh, produtividadeKwhKwpMes, potenciaModuloW, folga)?.quantidadeModulos ?? null;
 }
 
 export type ParametrosCustosInternos = {

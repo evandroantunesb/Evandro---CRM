@@ -18,7 +18,7 @@
 import { calcular, type EntradaCalculo } from "@/lib/calculadora";
 import { consumoComoPersistido, valorComoPersistido } from "@/lib/consumo-persistido";
 import { avaliarEstimativa, listaDePendencias, type Pendencia } from "@/lib/estimativa-financeira";
-import { calcularFioBGd2 } from "@/lib/fio-b-gd2";
+import { arredondar2, calcularFioBGd2 } from "@/lib/fio-b-gd2";
 import { comTributos, fatorGeracao, PREMISSAS_PROJECAO } from "@/lib/projecao-financeira";
 import type { Database } from "@/lib/supabase/database.types";
 import {
@@ -66,6 +66,8 @@ export type EntradaLinhaCalculo = {
   autoconsumoFracao?: number | null;
   /** Preço atual do inversor do kit (R$); nulo = desconhecido (sem payback). */
   precoInversor?: number | null;
+  /** Iluminação pública do negócio (R$/mês, `negocios.iluminacao_publica_mensal`); nula = zero. Só no método v2. */
+  iluminacaoPublica?: number | null;
 };
 
 /** Campos de `parametros_calculadora` usados no cálculo. */
@@ -237,6 +239,7 @@ export function linhaDeCalculo(
             pisCofins: Number(parametros.pis_cofins),
             autoconsumoFracao: entrada.autoconsumoFracao ?? PREMISSAS_PROJECAO.autoconsumoResidencial,
             precoInversor: entrada.precoInversor != null && entrada.precoInversor > 0 ? valorComoPersistido(entrada.precoInversor, CASAS_PRECO) : null,
+            iluminacaoPublica: entrada.iluminacaoPublica != null && entrada.iluminacaoPublica > 0 ? valorComoPersistido(entrada.iluminacaoPublica, CASAS_PRECO) : 0,
           }
         : undefined,
   });
@@ -337,6 +340,7 @@ const SEM_V2 = {
   saldo_25_anos: null,
   payback_motivo: null,
   projecao: null,
+  iluminacao_publica: null,
 } satisfies Partial<LinhaCalculo>;
 
 function colunasV2(f: Extract<ReturnType<typeof calcular>, { estado: "completa" }>["financeiro"]): Partial<LinhaCalculo> {
@@ -351,6 +355,7 @@ function colunasV2(f: Extract<ReturnType<typeof calcular>, { estado: "completa" 
     saldo_25_anos: f.saldo25Anos,
     payback_motivo: f.paybackMotivo,
     projecao: f.projecao,
+    iluminacao_publica: f.iluminacaoPublica,
   };
 }
 
@@ -394,6 +399,8 @@ export type LinhaCompletaGravada = {
   /** Método v2: tributos usados (nulos no v1). */
   icms?: number | null;
   pis_cofins?: number | null;
+  /** Método v2: iluminação pública somada às duas contas (nula = nenhuma). */
+  iluminacao_publica?: number | null;
 };
 
 /**
@@ -413,5 +420,8 @@ export function recalcularDaLinha(l: LinhaCompletaGravada) {
     custoDisponibilidadeKwh: Number(l.disponibilidade_kwh),
     custoEnergiaCompensadaRsKwh: tributar((Number(l.percentual_legal_fio_b) * Number(l.fio_b_rs_mwh)) / 1000),
   });
-  return r.ok ? r : null;
+  if (!r.ok) return null;
+  // A iluminação gravada entra igual nas duas contas (a economia não muda).
+  const iluminacao = Number(l.iluminacao_publica ?? 0);
+  return { ...r, contaSemSolar: arredondar2(r.contaSemSolar + iluminacao), contaComSolar: arredondar2(r.contaComSolar + iluminacao) };
 }

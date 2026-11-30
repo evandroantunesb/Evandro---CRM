@@ -74,6 +74,8 @@ type Parametros = {
   /** Tributos da empresa (método v2 do cálculo). */
   icms: number;
   pisCofins: number;
+  /** Folga do kit sugerido sobre o consumo (fração; padrão 15%). */
+  folgaDimensionamento: number;
 };
 type Etapa = 1 | 2 | 3;
 
@@ -249,6 +251,8 @@ export function FormularioNegocio({
   const [consumoMedioKwh, setConsumoMedioKwh] = useState("");
   const [valorFaturaMedio, setValorFaturaMedio] = useState("");
   const [tarifaEfetivaKwh, setTarifaEfetivaKwh] = useState("");
+  // Iluminação pública da fatura (R$/mês): R$ 20,00 de média de partida (27/11/2026); vazio = zero.
+  const [iluminacao, setIluminacao] = useState("20,00");
   const [tipoCliente, setTipoCliente] = useState<TipoClienteQualif | null>(null);
   const [tipoLigacao, setTipoLigacao] = useState<TipoLigacao | null>(null);
   // Lista suspensa que também se digita: o rótulo aparece na lista; o valor enviado é a sigla oficial, aceita pela tabela de
@@ -296,7 +300,7 @@ export function FormularioNegocio({
   const sistemaRecomendado = useMemo(
     () =>
       consumoMedioEstimado
-        ? dimensionarSistema(consumoMedioEstimado, parametros?.produtividadeKwhKwpMes ?? 120, ref.modulo.potenciaW)
+        ? dimensionarSistema(consumoMedioEstimado, parametros?.produtividadeKwhKwpMes ?? 120, ref.modulo.potenciaW, parametros?.folgaDimensionamento ?? 0)
         : null,
     [consumoMedioEstimado, parametros, ref],
   );
@@ -367,7 +371,7 @@ export function FormularioNegocio({
 
   const sugerirQuantidadeModulo = useMemo(() => {
     if (!parametros || !consumoMedioEstimado) return undefined;
-    return (potenciaW: number) => sugerirQuantidadeModulos(consumoMedioEstimado, parametros.produtividadeKwhKwpMes, potenciaW);
+    return (potenciaW: number) => sugerirQuantidadeModulos(consumoMedioEstimado, parametros.produtividadeKwhKwpMes, potenciaW, parametros.folgaDimensionamento);
   }, [parametros, consumoMedioEstimado]);
 
   // Resultado do motor com o contexto do servidor + a qualificação escolhida aqui: o mesmo cálculo que a criação grava.
@@ -386,9 +390,15 @@ export function FormularioNegocio({
         tarifaBaseTributaria: tarifaBase,
       },
       // Mesmo método que o servidor grava; o preço do inversor (custo da tabela) só o servidor lê: sem payback aqui.
-      financeiro: { icms: parametros.icms, pisCofins: parametros.pisCofins, autoconsumoFracao: PREMISSAS_PROJECAO.autoconsumoResidencial, precoInversor: null },
+      financeiro: {
+        icms: parametros.icms,
+        pisCofins: parametros.pisCofins,
+        autoconsumoFracao: PREMISSAS_PROJECAO.autoconsumoResidencial,
+        precoInversor: null,
+        iluminacaoPublica: Math.max(0, numero(iluminacao) ?? 0),
+      },
     });
-  }, [parametros, potenciaKwp, valor, tipoLigacao, consumoMedioEstimado, tarifaKwh, contexto, tipoCliente, distribuidora, tarifaBase]);
+  }, [parametros, potenciaKwp, valor, tipoLigacao, consumoMedioEstimado, tarifaKwh, contexto, tipoCliente, distribuidora, tarifaBase, iluminacao]);
   // Sem ligação o motor não fecha a conta: a prévia nunca mostra resultado completo com ligação presumida.
   const completo = previa?.estado === "completa" && tipoLigacao ? previa : null;
   const pendencias = [
@@ -597,6 +607,7 @@ export function FormularioNegocio({
       <input type="hidden" name="tarifa_base_tributaria" value={tarifaBase ?? ""} />
       <input type="hidden" name="qualif_tipo_cliente" value={tipoCliente ?? ""} />
       <input type="hidden" name="qualif_distribuidora" value={distribuidora} />
+      <input type="hidden" name="iluminacao_publica_mensal" value={iluminacao} />
       {contato && <input type="hidden" name="contato_id" value={contato.id} />}
 
       <div className="min-w-0">
@@ -935,6 +946,21 @@ export function FormularioNegocio({
               )}
             </div>
           )}
+
+          <div className="md:max-w-sm">
+            <Campo
+              rotulo="Iluminação pública (R$/mês)"
+              inputMode="decimal"
+              placeholder="20,00"
+              aria-describedby="iluminacao-ajuda"
+              value={iluminacao}
+              onChange={(e) => setIluminacao(e.target.value)}
+            />
+            <p id="iluminacao-ajuda" className="mt-1 text-xs text-texto-2">
+              Começa com R$ 20,00 de média. Ajuste pelo valor da fatura; vazio ou zero se o cliente não paga. Entra igual nas
+              duas contas: não muda a economia.
+            </p>
+          </div>
 
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <input

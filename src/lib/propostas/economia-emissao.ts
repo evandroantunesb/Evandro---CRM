@@ -50,6 +50,8 @@ export const esquemaEconomiaEmitida = z.object({
   horizonteAnos: z.union([z.literal(5), z.literal(10), z.literal(15), z.literal(20), z.literal(25)]),
   contaSemSolar: dinheiro.positive(),
   contaComSolar: dinheiro.nonnegative(),
+  /** Iluminação pública incluída nas duas contas (R$/mês; 27/11/2026); ausente = nenhuma (e emissões anteriores). */
+  iluminacaoPublica: dinheiro.positive().optional(),
   economiaMensal: dinheiro,
   economiaPrimeiroAno: dinheiro,
   /** Meses até o sistema se pagar; nulo = sem retorno (o card e o gráfico somem). */
@@ -87,6 +89,8 @@ export type CalculoParaEconomia = {
   icms: number | null;
   pis_cofins: number | null;
   projecao: unknown;
+  /** Iluminação pública somada às contas (nula = nenhuma). */
+  iluminacao_publica?: number | null;
 };
 
 export type SituacaoEconomia =
@@ -139,6 +143,7 @@ export function situacaoDaEconomia(
     horizonteAnos: modelo.horizonteAnos,
     contaSemSolar: Number(calculo.conta_sem_solar),
     contaComSolar: Number(calculo.conta_com_solar),
+    ...(Number(calculo.iluminacao_publica ?? 0) > 0 ? { iluminacaoPublica: Number(calculo.iluminacao_publica) } : {}),
     economiaMensal: Number(calculo.economia_mensal),
     economiaPrimeiroAno: Number(calculo.economia_primeiro_ano),
     paybackMeses: calculo.payback_meses == null ? null : Math.round(Number(calculo.payback_meses)),
@@ -184,6 +189,8 @@ export function paybackDepoisDoHorizonte(e: EconomiaEmitida): boolean {
 
 const pct = (v: number) => `${(v * 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
 
+const reaisPremissa = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
 /** Premissas da economia, como a proposta as mostra ao cliente. */
 export function textoPremissasEconomia(e: EconomiaEmitida): string {
   const p = e.premissas;
@@ -191,6 +198,9 @@ export function textoPremissasEconomia(e: EconomiaEmitida): string {
   return (
     `Premissas: autoconsumo de ${pct(p.autoconsumo)}, ICMS ${pct(p.icms)} e PIS/Cofins ${pct(p.pisCofins)}, reajuste da tarifa de ` +
     `${pct(p.reajusteAnual)} ao ano, perda dos módulos de ${pct(p.perdaPrimeiroAno)} no 1º ano e ${pct(p.perdaAnual)} ao ano depois, ` +
-    `Fio B de 60% (2026) a 100% (a partir de 2029)${troca}. Bandeiras tarifárias e iluminação pública ficam fora.`
+    `Fio B de 60% (2026) a 100% (a partir de 2029)${troca}. ` +
+    (e.iluminacaoPublica
+      ? `Iluminação pública de ${reaisPremissa(e.iluminacaoPublica)} por mês incluída nas duas contas. Bandeiras tarifárias ficam fora.`
+      : "Bandeiras tarifárias e iluminação pública ficam fora.")
   );
 }

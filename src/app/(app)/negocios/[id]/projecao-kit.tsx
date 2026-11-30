@@ -15,6 +15,8 @@ export type ResultadoV2Salvo = {
   saldo25Anos: number | null;
   investimento: number;
   autoconsumoFracao: number;
+  /** Iluminação pública somada às duas contas (R$/mês); zero = nenhuma. */
+  iluminacaoPublica: number;
   icms: number;
   pisCofins: number;
   /** Premissas gravadas com a projeção (reajuste, perdas, ano da troca). */
@@ -32,12 +34,15 @@ export function NumerosDoKit({
   economiaMensal,
   payback,
   paybackRodape,
+  iluminacaoPublica = 0,
 }: {
   contaSemSolar: number;
   contaComSolar: number;
   economiaMensal: number;
   payback: string;
   paybackRodape: string | null;
+  /** Iluminação pública somada às duas contas (R$/mês); zero = a linha não aparece. */
+  iluminacaoPublica?: number;
 }) {
   const item = (rotulo: string, valor: string, rodape: string | null, extra = "", testid?: string) => (
     <div className="flex flex-col gap-1 bg-superficie px-4 py-3">
@@ -60,6 +65,11 @@ export function NumerosDoKit({
         "economia-salva",
       )}
       {item("Payback", payback, paybackRodape, "", "payback-salvo")}
+      {iluminacaoPublica > 0 && (
+        <p data-testid="iluminacao-kit" className="col-span-2 bg-superficie px-4 py-2 text-xs text-texto-2 md:col-span-4">
+          Inclui {formatarMoeda(iluminacaoPublica)} de iluminação pública nas duas contas.
+        </p>
+      )}
     </dl>
   );
 }
@@ -146,6 +156,7 @@ export function ResultadoKitV2({ r }: { r: ResultadoV2Salvo }) {
         economiaMensal={r.economiaMensal}
         payback={payback}
         paybackRodape={paybackRodape}
+        iluminacaoPublica={r.iluminacaoPublica}
       />
       {!textoPb && r.paybackMotivo && (
         <p data-testid="payback-motivo" role="status" className="-mt-2 text-xs text-texto-2">
@@ -192,7 +203,9 @@ export function ResultadoKitV2({ r }: { r: ResultadoV2Salvo }) {
         <b>Premissas:</b> autoconsumo de {pct(r.autoconsumoFracao)} (do negócio), ICMS {pct(r.icms)} e PIS/Cofins {pct(r.pisCofins)} (da
         empresa), reajuste da tarifa de {pct(reajuste)} ao ano, perda dos módulos de {pct(perda1)} no 1º ano e {pct(perdaAno)} ao
         ano depois, Fio B de 60% (2026) a 100% (a partir de 2029), troca do inversor no ano {anoTroca} pelo preço de hoje na tabela.
-        Bandeiras tarifárias e iluminação pública ficam fora.
+        {r.iluminacaoPublica > 0
+          ? ` Iluminação pública de ${formatarMoeda(r.iluminacaoPublica)} por mês (do negócio), fixa e igual nas duas contas. Bandeiras tarifárias ficam fora.`
+          : " Bandeiras tarifárias e iluminação pública ficam fora."}
       </p>
 
       <details data-testid="projecao-ano-a-ano" className="text-sm">
