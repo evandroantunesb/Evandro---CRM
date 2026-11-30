@@ -1,6 +1,17 @@
 # Estado do projeto — Raion CRM
 
-## Ponto de retomada (27/11/2026)
+## Ponto de retomada (30/11/2026)
+
+- **Produção:** `main` em `2760e66` (#442). Ajustes dos testes de 27/11/2026 concluídos:
+  - #440 (27/11, sem migration): no novo negócio, a lista de distribuidoras só abre depois do primeiro caractere, já filtrada.
+  - #441 (27/11): financiamento automático pela taxa ao mês (até 5 opções, parcelas Price em 24, 36, 48 e 60x), entrada única e cartão com a taxa do vendedor ou pré-configurada pela empresa. Migration `20261225100000_cartao_taxa_mensal.sql` aplicada em 27/11 antes do merge (tag `migracao-pr441-ff95f32`; dry-run 46052583258, aplicação 46052965054).
+  - #442 (30/11): iluminação pública por negócio (padrão R$ 20; entra igual nas duas contas, a economia não muda) e folga da empresa no kit sugerido (padrão 15%, em Configurações › Kits e calculadora). O cálculo guarda a iluminação usada: segue vigente com R$ 20 ou zero e fica desatualizado se o valor mudar. Migration `20261226100000_iluminacao_folga.sql` aplicada em 30/11 antes do merge (tag `migracao-pr442-5d674a0`; dry-run 46383036620 na tag `migracao-iluminacao-folga`, que ficou no GitHub porque a regra do repositório não deixa apagar tags `migracao-*`; aplicação 46383568059), autorizada e aprovada pelo Evandro no `producao-banco`.
+- **Testes da #442:** lint, typecheck, build e os 3.380 testes passaram localmente; os e2e 06 a 13 e 15 passaram (07, 13 e 15 atualizados: 1.200 kWh agora sugerem 19 módulos, 11,78 kWp; as contas sobem R$ 20). No CI o job `navegador` foi pulado, então os demais e2e não rodaram com a #442.
+- **Lição:** ao autorizar uma migration no `banco-producao.yml`, atualize junto a lista `AUTORIZADAS` de `tests/validar-conjunto-migrations.test.ts` (na #442 o CI quebrou por isso).
+- **Próximo:** aguardando comando. Seguem do Evandro: conferir no app a iluminação e a folga, as concessionárias (Configurações › Engenharia), o engenheiro confirmar CAW e Atendimento comercial, e o CSV real de preços. Em aberto para a calculadora: faturas reais da Copel (tributação do Fio B), fim do PIS/Cofins zero (contador) e curva de irradiação por cidade.
+- **Ambiente:** o trabalho foi feito em `C:\dev\crm-calc` (worktree da #442, já mesclado; pode ser removido com OK do Evandro). A stack local `evandro---crm` está de pé a partir desse worktree; volte a subi-la do `C:\dev\crm-clean`.
+
+## Ponto de retomada anterior (27/11/2026)
 
 - **Produção:** mescladas em 27/11/2026, sem migration: #434 (este status) e #435 (teste da Agenda sem depender da data: em 27/11 a entrega contratada de outra obra do mesmo vendedor caiu na janela consultada). Mescladas em 26/11/2026, sem migration: #432 (eixo do gráfico mês a mês em degraus redondos e e2e da calculadora no v2) e #433 (textos do Fio B e da parcela × economia; emissão no esquema 9).
 - **Proposta de teste conferida em 26/11/2026** no banco local, com dados fictícios e o código já com a #433 (negócio Copel residencial, kit de 5 módulos de 500 W, financiamento Sicredi): capa com 2,5 kWp, 300 kWh/mês (60% do consumo) e economia de R$ 274/mês; conta de R$ 523 para R$ 249; "Como funciona a conta com energia solar" depois da economia; frase parcela × economia abaixo do financiamento (no PDF) e dentro do quadro do financiamento (na página on-line). Retorno e gráfico de 25 anos não aparecem porque o kit do teste não tem inversor com preço; seções da empresa não aparecem porque a empresa fictícia não tem esse conteúdo. Nada foi feito em produção.
