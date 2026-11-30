@@ -51,8 +51,12 @@ function Modalidade({ secao, p, estreita }: { secao: SecaoCondicao; p: Paleta; e
       {/* Título e linha de apoio na mesma linha. */}
       <Text style={{ fontSize: 7, ...NEGRITO, letterSpacing: 0.8, color: p.acento }}>
         {secao.titulo.toUpperCase()}
-        {secao.subtitulo ? <Text style={{ fontFamily: "Inter", fontWeight: 400, letterSpacing: 0, color: p.suave }}>{`  ·  ${secao.subtitulo}`}</Text> : null}
+        {secao.subtitulo && secao.modalidade !== "parcelado" ? (
+          <Text style={{ fontFamily: "Inter", fontWeight: 400, letterSpacing: 0, color: p.suave }}>{`  ·  ${secao.subtitulo}`}</Text>
+        ) : null}
       </Text>
+      {/* Parcelado com entrada: a frase da entrada numa linha própria, antes das parcelas (30/11/2026). */}
+      {secao.subtitulo && secao.modalidade === "parcelado" ? <Text style={{ fontSize: 8, marginTop: 3 }}>{secao.subtitulo}</Text> : null}
       {secao.modalidade === "aVista" ? (
         <Text style={{ fontSize: 14, ...TITULO, marginTop: 3 }}>{secao.itens[0]!.valor}</Text>
       ) : secao.modalidade === "parcelado" ? (

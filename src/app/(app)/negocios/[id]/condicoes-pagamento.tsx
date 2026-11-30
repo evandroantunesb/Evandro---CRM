@@ -7,6 +7,7 @@ import { CLASSE_ENTRADA, Campo, Selecao } from "@/components/ui";
 import { MAX_PARCELAS, MEIOS_PARCELAMENTO, ROTULO_MEIO_PARCELAMENTO, type MeioParcelamento } from "@/lib/condicoes-pagamento";
 import {
   CARENCIAS_FINANCIAMENTO,
+  FORMAS_ENTRADA_PARCELADO,
   FORMAS_PERSONALIZADO,
   LIMITES_CONDICOES,
   MOMENTOS_PERSONALIZADO,
@@ -86,6 +87,8 @@ export function CondicoesPagamento({
   const [taxaMensalCartao, setTaxaMensalCartao] = useRascunhoSessao(`${rascunho}taxaMensalCartao`, "");
   const [taxasPorParcela, setTaxasPorParcela] = useRascunhoSessao<Record<number, string>>(`${rascunho}taxasPorParcela`, {});
   const [repassarTaxas, setRepassarTaxas] = useRascunhoSessao(`${rascunho}repassarTaxas`, true);
+  // Entrada do parcelado (30/11/2026): opcional; as parcelas ficam sobre o saldo.
+  const [entradaParcelado, setEntradaParcelado] = useRascunhoSessao(`${rascunho}entradaParcelado`, { valor: "", forma: "pix" });
   const [financiamento, setFinanciamento] = useRascunhoSessao(`${rascunho}financiamento`, false);
   const [dadosFinanciamento, setDadosFinanciamento] = useRascunhoSessao<Financiamento>(`${rascunho}dadosFinanciamento`, {
     instituicao: "",
@@ -113,6 +116,7 @@ export function CondicoesPagamento({
                 porParcela: parcelasMarcadas[meio].map((n) => ({ parcelas: n, taxa: taxasPorParcela[n] ?? "" })),
               }
             : null,
+          entrada: entradaParcelado,
         }
       : null,
     financiamento: financiamento ? dadosFinanciamento : null,
@@ -142,8 +146,13 @@ export function CondicoesPagamento({
   const taxaVendedorNoMeio = taxaPeloVendedor(meio, regras);
   const mensalCartao = lerNumeroBr(taxaMensalCartao);
   const taxaMensalOk = mensalCartao != null && Number.isFinite(mensalCartao) && mensalCartao >= 0 && mensalCartao <= LIMITES_CONDICOES.taxaMensal;
+  // Saldo do parcelado depois da entrada (vazia ou zero = o preço); entrada inválida = sem prévia.
+  const valorEntradaParcelado = lerNumeroBr(entradaParcelado.valor) ?? 0;
+  const entradaParceladoOk = temPreco && Number.isFinite(valorEntradaParcelado) && valorEntradaParcelado >= 0 && valorEntradaParcelado < preco;
+  const saldoParcelado = entradaParceladoOk ? Math.round((preco - valorEntradaParcelado) * 100) / 100 : null;
   const previaParcela = (n: number): number | null => {
-    if (!temPreco) return null;
+    if (saldoParcelado == null) return null;
+    const preco = saldoParcelado;
     if (!taxaVendedorNoMeio) {
       const t = regras.taxas[meio].find((x) => x.parcelas === n);
       if (!t) return null;
@@ -228,6 +237,36 @@ export function CondicoesPagamento({
               ))}
             </div>
           )}
+          <div className="flex flex-wrap items-end gap-3 rounded-lg bg-superficie-2 p-3">
+            <div className="w-44">
+              <CampoMoeda
+                rotulo="Entrada (R$, opcional)"
+                placeholder="0"
+                valor={entradaParcelado.valor}
+                aoMudar={(texto) => setEntradaParcelado((e) => ({ ...e, valor: texto }))}
+              />
+            </div>
+            <div className="w-52">
+              <Selecao rotulo="Forma da entrada" value={entradaParcelado.forma} onChange={(e) => setEntradaParcelado((x) => ({ ...x, forma: e.target.value }))}>
+                {FORMAS_ENTRADA_PARCELADO.map((f) => (
+                  <option key={f} value={f}>
+                    {ROTULO_FORMA[f]}
+                  </option>
+                ))}
+              </Selecao>
+            </div>
+            {temPreco && valorEntradaParcelado > 0 && (
+              <p className="w-full text-xs text-dourado-texto tabular-nums" data-testid="saldo-parcelado">
+                {saldoParcelado != null ? (
+                  <>
+                    Saldo no {ROTULO_MEIO_PARCELAMENTO[meio].toLowerCase()}: <b>{formatarMoeda(saldoParcelado)}</b>. As parcelas e os juros são só sobre o saldo.
+                  </>
+                ) : (
+                  "A entrada precisa ser menor que o preço."
+                )}
+              </p>
+            )}
+          </div>
           {taxaVendedorNoMeio ? (
             <>
               <Alternar
@@ -300,6 +339,7 @@ export function CondicoesPagamento({
           {temPreco && parcelasMarcadas[meio].length > 0 && (
             <p className="text-xs text-texto-2" data-testid="previa-parcelado">
               Prévia:{" "}
+              {saldoParcelado != null && valorEntradaParcelado > 0 && `entrada ${formatarMoeda(valorEntradaParcelado)} + `}
               {parcelasMarcadas[meio]
                 .map((n) => {
                   const v = previaParcela(n);

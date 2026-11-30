@@ -48,6 +48,9 @@ export function opcoesDeEscolha(c: CondicoesEmitidas, preco: number, regra: Valo
   }
   if (c.parcelado) {
     const meio = c.parcelado.meio === "cartao" ? "Cartão de crédito" : "Boleto parcelado";
+    // Entrada do parcelado (30/11/2026): soma no total pago pelo cliente e vai por extenso no contrato.
+    const entrada = c.parcelado.entrada;
+    const textoEntrada = entrada ? `Entrada de ${formatarMoeda(entrada.valor)} (${ROTULO_FORMA[entrada.forma]})` : null;
     for (const o of c.parcelado.opcoes) {
       opcoes.push({
         id: `parcelado:${o.parcelas}`,
@@ -55,9 +58,9 @@ export function opcoesDeEscolha(c: CondicoesEmitidas, preco: number, regra: Valo
       base: regra["parcelado"],
         grupo: meio,
         titulo: `${o.parcelas}x de ${formatarMoeda(o.valorParcela)}`,
-        detalhe: null,
-        valorNegocio: valor("parcelado", reais(centavos(o.valorParcela) * o.parcelas)),
-        descricao: `${ROTULO_MEIO_PARCELAMENTO[c.parcelado.meio]} em ${o.parcelas}x de ${formatarMoeda(o.valorParcela)}.`,
+        detalhe: textoEntrada,
+        valorNegocio: valor("parcelado", reais((entrada ? centavos(entrada.valor) : 0) + centavos(o.valorParcela) * o.parcelas)),
+        descricao: `${textoEntrada ? `${textoEntrada} + ${ROTULO_MEIO_PARCELAMENTO[c.parcelado.meio].toLowerCase()}` : ROTULO_MEIO_PARCELAMENTO[c.parcelado.meio]} em ${o.parcelas}x de ${formatarMoeda(o.valorParcela)}.`,
       });
     }
   }

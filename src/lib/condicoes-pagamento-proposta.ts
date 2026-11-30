@@ -19,6 +19,10 @@ export const ROTULO_FORMA: Record<FormaPersonalizado, string> = {
   boleto: "Boleto",
 };
 
+/** Formas da entrada do parcelado (30/11/2026): as do Personalizado, menos o cartão. */
+export const FORMAS_ENTRADA_PARCELADO = ["pix", "transferencia", "dinheiro", "boleto"] as const satisfies readonly FormaPersonalizado[];
+export type FormaEntradaParcelado = (typeof FORMAS_ENTRADA_PARCELADO)[number];
+
 export const MOMENTOS_PERSONALIZADO = ["assinatura", "entrega_material", "fim_instalacao", "conexao", "data"] as const;
 export type MomentoPersonalizado = (typeof MOMENTOS_PERSONALIZADO)[number];
 export const ROTULO_MOMENTO: Record<MomentoPersonalizado, string> = {
@@ -74,6 +78,8 @@ export const esquemaEntradaCondicoes = z.object({
         })
         .nullable()
         .optional(),
+      // Entrada opcional (30/11/2026): as parcelas e os juros ficam só sobre o saldo. Vazia ou zero = sem entrada.
+      entrada: z.object({ valor: z.string().max(30), forma: z.string().max(20) }).nullable().optional(),
     })
     .nullable(),
   // Uma entrada e uma carência para a simulação inteira (27/11/2026); automático pela taxa ao mês ou opções manuais.
@@ -176,6 +182,8 @@ export const esquemaCondicoesEmitidas = z
         repassarTaxas: z.boolean(),
         // Cartão com a taxa ao mês informada pelo vendedor (27/11/2026); ausente nas emissões anteriores e nas outras.
         taxaMensal: z.number().min(0).max(LIMITES_CONDICOES.taxaMensal).optional(),
+        // Entrada (30/11/2026): as parcelas são sobre o saldo (preço − entrada). Ausente = sem entrada.
+        entrada: z.object({ valor: dinheiro, forma: z.enum(FORMAS_ENTRADA_PARCELADO) }).optional(),
         opcoes: z
           .array(z.object({ parcelas: z.number().int().min(1).max(MAX_PARCELAS), taxaPercentual: z.number().min(0).lt(100), valorParcela: dinheiro }))
           .min(1)
@@ -296,6 +304,24 @@ export const taxaPeloVendedor = (meio: MeioParcelamento, regras: Pick<RegrasCond
 
 const taxaValida = (t: number | null | undefined): t is number => t != null && Number.isFinite(t) && t >= 0 && t < 100;
 
+/**
+ * Entrada do parcelado (30/11/2026): vazia ou zero = sem entrada; senão, maior que zero, menor que o preço e com a forma
+ * da lista. A tela mostra o saldo; o servidor confere aqui.
+ */
+export function lerEntradaParcelado(
+  e: { valor: string; forma: string } | null | undefined,
+  preco: number,
+): { ok: true; entrada: { valor: number; forma: FormaEntradaParcelado } | null } | { ok: false; mensagem: string } {
+  const texto = e?.valor.trim() ?? "";
+  if (!texto) return { ok: true, entrada: null };
+  const v = lerNumeroBr(texto);
+  if (v == null || !Number.isFinite(v) || centavos(v) < 0) return { ok: false, mensagem: "Parcelado: a entrada precisa ser um valor em reais." };
+  if (centavos(v) === 0) return { ok: true, entrada: null };
+  if (centavos(v) >= centavos(preco)) return { ok: false, mensagem: "Parcelado: a entrada precisa ser menor que o preço." };
+  if (!(FORMAS_ENTRADA_PARCELADO as readonly string[]).includes(e!.forma)) return { ok: false, mensagem: "Parcelado: escolha a forma da entrada." };
+  return { ok: true, entrada: { valor: emReais(centavos(v)), forma: e!.forma as FormaEntradaParcelado } };
+}
+
 export type ResultadoCondicoes = { ok: true; condicoes: CondicoesEmitidas } | { ok: false; pendencias: string[] };
 
 /**
@@ -335,8 +361,15 @@ export function montarCondicoesPagamento(entrada: EntradaCondicoes, regras: Regr
   }
 
   let parcelado: CondicoesEmitidas["parcelado"] = null;
-  if (entrada.parcelado) {
+  // Entrada do parcelado: lida antes, porque o saldo é a base das parcelas.
+  const entradaParcelado = entrada.parcelado ? lerEntradaParcelado(entrada.parcelado.entrada, preco) : { ok: true as const, entrada: null };
+  if (!entradaParcelado.ok) p.push(entradaParcelado.mensagem);
+  if (entrada.parcelado && entradaParcelado.ok) {
     const { meio, repassarTaxas } = entrada.parcelado;
+    const comEntrada = entradaParcelado.entrada;
+    // Base das parcelas: o preço, ou o saldo depois da entrada.
+    const base = comEntrada ? emReais(centavos(preco) - centavos(comEntrada.valor)) : preco;
+    const extra = comEntrada ? { entrada: comEntrada } : {};
     const tabela = new Map(regras.taxas[meio].map((t) => [t.parcelas, t.taxa]));
     const escolhidas = [...new Set(entrada.parcelado.parcelas)].sort((a, b) => a - b);
     const nomeMeio = ROTULO_MEIO_PARCELAMENTO[meio].toLowerCase();
@@ -356,16 +389,18 @@ export function montarCondicoesPagamento(entrada: EntradaCondicoes, regras: Regr
         parcelado = {
           meio,
           repassarTaxas,
+          ...extra,
           taxaMensal: i,
-          opcoes: escolhidas.map((n) => ({ parcelas: n, taxaPercentual: taxaTotalDaMensal(i, n), valorParcela: parcelaCartaoMensal(preco, i, n, repassarTaxas) })),
+          opcoes: escolhidas.map((n) => ({ parcelas: n, taxaPercentual: taxaTotalDaMensal(i, n), valorParcela: parcelaCartaoMensal(base, i, n, repassarTaxas) })),
         };
       } else {
         parcelado = {
           meio,
           repassarTaxas,
+          ...extra,
           opcoes: escolhidas.map((n) => {
             const taxa = Math.round(porParcela.get(n)! * 100) / 100;
-            return { parcelas: n, taxaPercentual: taxa, valorParcela: valorParcela(preco, n, taxa, repassarTaxas) };
+            return { parcelas: n, taxaPercentual: taxa, valorParcela: valorParcela(base, n, taxa, repassarTaxas) };
           }),
         };
       }
@@ -378,14 +413,16 @@ export function montarCondicoesPagamento(entrada: EntradaCondicoes, regras: Regr
       parcelado = {
         meio,
         repassarTaxas,
+        ...extra,
         taxaMensal: i,
-        opcoes: escolhidas.map((n) => ({ parcelas: n, taxaPercentual: tabela.get(n)!, valorParcela: parcelaCartaoMensal(preco, i, n, repassarTaxas) })),
+        opcoes: escolhidas.map((n) => ({ parcelas: n, taxaPercentual: tabela.get(n)!, valorParcela: parcelaCartaoMensal(base, i, n, repassarTaxas) })),
       };
     } else {
       parcelado = {
         meio,
         repassarTaxas,
-        opcoes: escolhidas.map((n) => ({ parcelas: n, taxaPercentual: tabela.get(n)!, valorParcela: valorParcela(preco, n, tabela.get(n)!, repassarTaxas) })),
+        ...extra,
+        opcoes: escolhidas.map((n) => ({ parcelas: n, taxaPercentual: tabela.get(n)!, valorParcela: valorParcela(base, n, tabela.get(n)!, repassarTaxas) })),
       };
     }
   }

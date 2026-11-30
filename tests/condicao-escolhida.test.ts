@@ -55,6 +55,23 @@ describe("opções da condição escolhida", () => {
     expect(opcoesDeEscolha(CONDICOES, PRECO, regra).map((o) => o.valorNegocio)).toEqual([30000, 33377.8, 42400, 30000]);
   });
 
+  it("parcelado com entrada (30/11/2026): a entrada no texto do contrato e no total pago pelo cliente", () => {
+    const comEntrada: CondicoesEmitidas = {
+      ...CONDICOES,
+      parcelado: { meio: "boleto", repassarTaxas: true, entrada: { valor: 5000, forma: "pix" }, opcoes: [{ parcelas: 10, taxaPercentual: 0, valorParcela: 2500 }] },
+    };
+    const opcao = opcoesDeEscolha(comEntrada, PRECO, VALOR_NEGOCIO_PADRAO).find((o) => o.id === "parcelado:10")!;
+    expect([opcao.grupo, opcao.titulo, opcao.detalhe, opcao.descricao, opcao.valorNegocio]).toEqual([
+      "Boleto parcelado",
+      `10x de ${R("2.500,00")}`,
+      `Entrada de ${R("5.000,00")} (PIX)`,
+      `Entrada de ${R("5.000,00")} (PIX) + boleto em 10x de ${R("2.500,00")}.`,
+      30000,
+    ]);
+    const regra = { ...VALOR_NEGOCIO_PADRAO, parcelado: "total_cliente" } as const;
+    expect(opcoesDeEscolha(comEntrada, PRECO, regra).find((o) => o.id === "parcelado:10")!.valorNegocio).toBe(30000);
+  });
+
   it("sem configuração gravada, vale o padrão; valor desconhecido também cai no padrão", () => {
     expect(valorNegocioDaEmpresa(null)).toEqual(VALOR_NEGOCIO_PADRAO);
     expect(
