@@ -66,10 +66,11 @@ export function useSalvarAoSair(salvar: (dados: FormData, campo: string) => Prom
   const props = {
     ref: form,
     onSubmit: (e: FormEvent<HTMLFormElement>) => e.preventDefault(),
-    // Texto: ao sair do campo. Sem mudança desde o último envio, nada sai (campos auxiliares sem nome não salvam à toa).
+    // Texto: ao sair do campo, na hora (o que foi digitado já está na tela). Sem mudança desde o último envio, nada sai
+    // (campos auxiliares sem nome não salvam à toa).
     onBlur: (e: FocusEvent<HTMLFormElement>) => {
       const c = campoDe(e.target);
-      if (c && !(c instanceof HTMLSelectElement) && !["file", "checkbox", "radio"].includes(c.type)) salvarDepois(c.name || "campo");
+      if (c && !(c instanceof HTMLSelectElement) && !["file", "checkbox", "radio"].includes(c.type)) void salvarAgora(c.name || "campo");
     },
     onChange: (e: ChangeEvent<HTMLFormElement>) => {
       const c = campoDe(e.target);

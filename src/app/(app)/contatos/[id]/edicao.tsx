@@ -1,8 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
-import { useEnvioSemReset } from "@/components/envio-sem-reset";
-import { Botao, Campo, Mensagem, Selecao } from "@/components/ui";
+import { SituacaoSalvamento, useSalvarAoSair } from "@/components/salvar-ao-sair";
+import { Campo, Selecao } from "@/components/ui";
 import { editarContato } from "@/lib/acoes/contatos";
 
 export type ContatoEdicao = {
@@ -19,10 +18,10 @@ export type ContatoEdicao = {
 };
 
 export function EdicaoContato({ contato }: { contato: ContatoEdicao }) {
-  const [resultado, acao, pendente] = useActionState(editarContato, null);
-  const enviar = useEnvioSemReset(acao);
+  // Salva sozinho (01/12/2026): cada campo ao sair dele, lista ao mudar.
+  const { props: propsForm, salvando, resultado } = useSalvarAoSair((dados) => editarContato(null, dados));
   return (
-    <form onSubmit={enviar} className="grid gap-3 md:grid-cols-2">
+    <form {...propsForm} className="grid gap-3 md:grid-cols-2">
       <input type="hidden" name="contatoId" value={contato.id} />
       <Selecao rotulo="Tipo" name="tipo" defaultValue={contato.tipo}>
         <option value="pf">Pessoa física</option>
@@ -44,12 +43,7 @@ export function EdicaoContato({ contato }: { contato: ContatoEdicao }) {
       </div>
       <Campo rotulo="Cidade" name="cidade" defaultValue={contato.cidade ?? ""} />
       <Campo rotulo="UF" name="uf" maxLength={2} defaultValue={contato.uf ?? ""} />
-      <div className="flex items-center gap-3 md:col-span-2">
-        <Botao type="submit" disabled={pendente}>
-          Salvar contato
-        </Botao>
-        <Mensagem resultado={resultado} />
-      </div>
+      <SituacaoSalvamento salvando={salvando} resultado={resultado} />
     </form>
   );
 }
