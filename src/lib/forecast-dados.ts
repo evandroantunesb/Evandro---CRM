@@ -1,7 +1,17 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Etapa } from "@/lib/crm";
-import { fimDoMes, inicioDoMes, mesesDoForecast, montarForecast, type MetaReceita, type NegocioForecastEntrada } from "@/lib/forecast";
+import {
+  CICLO_PADRAO_DIAS,
+  dataDeFechamento,
+  fimDoMes,
+  inicioDoMes,
+  mesesDoForecast,
+  montarForecast,
+  type MetaReceita,
+  type NegocioForecastEntrada,
+} from "@/lib/forecast";
+import { hojeEmSaoPaulo } from "@/lib/formatacao";
 import { carregarLeadsParados } from "@/lib/leads-parados";
 import type { Database } from "@/lib/supabase/database.types";
 import { carregarTemperaturas } from "@/lib/temperatura";
@@ -9,7 +19,8 @@ import { carregarTemperaturas } from "@/lib/temperatura";
 /**
  * Dados do Forecast: negócios abertos que a pessoa enxerga (RLS: vendedor e SDR os próprios, gestor a equipe, admin
  * todos), com a chance da etapa, a temperatura e se está parado; e as metas de receita que cobrem os três meses.
- * `responsavelId` restringe à carteira de uma pessoa ("Minha carteira").
+ * `responsavelId` restringe à carteira de uma pessoa ("Minha carteira"). Sem data prevista, a data é estimada pelo
+ * primeiro envio da proposta e o ciclo da empresa (`ciclo_proposta_ganho_dias`).
  */
 export async function carregarForecast(
   supabase: SupabaseClient<Database>,
@@ -37,13 +48,20 @@ export async function carregarForecast(
     .gte("periodo_fim", inicioDoMes(hoje));
   if (responsavelId) consultaMetas = consultaMetas.eq("membro_id", responsavelId);
 
-  const [{ data: negocios, error }, { data: metas, error: erroMetas }, parados] = await Promise.all([
+  const [{ data: negocios, error }, { data: metas, error: erroMetas }, parados, { data: ciclo, error: erroCiclo }] = await Promise.all([
     consulta.limit(2000),
     consultaMetas,
     carregarLeadsParados(supabase, empresaId, { responsavelId, diasLimite: diasParado }),
+    supabase.rpc("ciclo_proposta_ganho_dias", { p_empresa_id: empresaId }),
   ]);
   if (error) throw error;
   if (erroMetas) throw erroMetas;
+  if (erroCiclo) throw erroCiclo;
+  const cicloDias = ciclo ?? CICLO_PADRAO_DIAS;
+  const envios = await primeirosEnvios(
+    supabase,
+    (negocios ?? []).filter((n) => !n.fechamento_previsto_em && !n.fechamento_previsto).map((n) => n.id),
+  );
 
   const temperaturas = await carregarTemperaturas(supabase, (negocios ?? []).map((n) => n.id));
   const idsParados = new Set(parados.map((p) => p.id));
@@ -52,6 +70,9 @@ export async function carregarForecast(
   const entrada: NegocioForecastEntrada[] = (negocios ?? []).map((n) => {
     const etapa = etapaPorId.get(n.etapa_id);
     const temperatura = temperaturas.get(n.id);
+    // Mês legado (de antes da data com dia) vale até o último dia do mês.
+    const informada = n.fechamento_previsto_em ?? (n.fechamento_previsto ? fimDoMes(n.fechamento_previsto) : null);
+    const previsao = dataDeFechamento(informada, envios.get(n.id) ?? null, cicloDias);
     return {
       id: n.id,
       numero: n.numero,
@@ -62,9 +83,9 @@ export async function carregarForecast(
       temperatura: temperatura?.temperatura ?? null,
       risco: temperatura?.temperatura === "frio" ? temperatura.porque : null,
       valor: n.valor,
-      // Mês legado (de antes da data com dia) vale até o último dia do mês.
-      fechamentoPrevisto: n.fechamento_previsto_em ?? (n.fechamento_previsto ? fimDoMes(n.fechamento_previsto) : null),
-      previstoNoDia: n.fechamento_previsto_em != null,
+      fechamentoPrevisto: previsao.data,
+      previstoNoDia: n.fechamento_previsto_em != null || previsao.estimada,
+      dataEstimada: previsao.estimada,
       parado: idsParados.has(n.id),
       responsavelId: n.responsavel_id,
     };
@@ -78,4 +99,20 @@ export async function carregarForecast(
   }));
 
   return montarForecast(entrada, metasReceita, hoje);
+}
+
+/** Dia (em São Paulo) do primeiro envio de proposta de cada negócio, para os que não têm data prevista. */
+async function primeirosEnvios(supabase: SupabaseClient<Database>, negocioIds: string[]) {
+  const envios = new Map<string, string>();
+  // Em lotes: a lista de ids vai na URL da consulta.
+  for (let i = 0; i < negocioIds.length; i += 200) {
+    const { data, error } = await supabase
+      .from("propostas_emissoes")
+      .select("negocio_id, emitida_em")
+      .in("negocio_id", negocioIds.slice(i, i + 200))
+      .order("emitida_em");
+    if (error) throw error;
+    for (const e of data ?? []) if (!envios.has(e.negocio_id)) envios.set(e.negocio_id, hojeEmSaoPaulo(Date.parse(e.emitida_em)));
+  }
+  return envios;
 }
