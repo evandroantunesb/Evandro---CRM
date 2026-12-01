@@ -22,7 +22,7 @@ import { mensagemPendenciasContrato } from "@/lib/dados-cliente-contrato";
 import { mensagemPendenciasDocumentos, pendenciasDocumentosContrato, recusasAtivas } from "@/lib/documentos-cliente";
 import { DocumentosCliente } from "./documentos-cliente";
 import { EletropostoNegocio } from "./eletroposto";
-import { normalizarModelos, type ModeloEletroposto } from "@/lib/eletroposto";
+import { opcoesDoRegistro } from "@/lib/eletroposto";
 import { Pagamento } from "./pagamento";
 import { Procuracao } from "./procuracao";
 import { PagamentoSolo } from "./pagamento-solo";
@@ -88,8 +88,7 @@ export function AbaProposta({ ficha }: { ficha: Ficha }) {
             eletroposto
               ? {
                   token: eletroposto.token,
-                  modelos: normalizarModelos(eletroposto.modelos),
-                  precos: eletroposto.precos as Partial<Record<ModeloEletroposto, number>>,
+                  opcoes: opcoesDoRegistro(eletroposto.modelos, eletroposto.precos),
                   localProprio: eletroposto.local_proprio,
                   usinaFv: eletroposto.usina_fv,
                   emitidaEm: eletroposto.emitida_em,

@@ -8933,6 +8933,7 @@ export type Database = {
           obras: number;
         }[];
       };
+      opcoes_eletroposto_validas: { Args: { p_modelos: string[] }; Returns: boolean };
       opcoes_enquadramento_engenharia: { Args: Record<PropertyKey, never>; Returns: Json };
       oportunidades_pendentes_equipe: {
         Args: { p_empresa_id: string };

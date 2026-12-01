@@ -1,13 +1,12 @@
 "use client";
 
-import { Check } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { OPCAO_INICIAL, OpcoesEletroposto, type LinhaOpcao } from "@/components/opcoes-eletroposto";
 import { Botao, Campo, GrupoOpcoes, Mensagem, Selecao } from "@/components/ui";
 import { criarNegocioEletroposto } from "@/lib/acoes/eletroposto";
 import { buscarContatos, verificarDuplicado, type Duplicado } from "@/lib/acoes/negocios";
-import { CATALOGO_ELETROPOSTO, MODELOS_ELETROPOSTO, mascararWhatsapp, whatsappValido, type ModeloEletroposto } from "@/lib/eletroposto";
-import { formatarMoeda } from "@/lib/formatacao";
+import { mascararWhatsapp, whatsappValido } from "@/lib/eletroposto";
 import type { ResultadoAcao } from "@/lib/tipos";
 
 type Opcao = { id: string; nome: string };
@@ -32,9 +31,9 @@ function Bloco({ titulo, descricao, children }: { titulo: string; descricao?: st
 }
 
 /**
- * Cadastro do negócio de eletroposto: modelos da proposta (um ou mais, preços fixos do catálogo), cliente
- * (nome, WhatsApp e endereço) e o que o vendedor precisa saber (local próprio e usina FV). Cria o negócio e a
- * proposta juntos e abre a ficha na aba do eletroposto. O SDR cria sem modelos (sem proposta).
+ * Cadastro do negócio de eletroposto: potências da proposta (uma a três, cada uma com o preço à vista; a de 80 kW
+ * vem sugerida), cliente (nome, WhatsApp e endereço) e o que o vendedor precisa saber (local próprio e usina FV). Cria
+ * o negócio e a proposta juntos e abre a ficha na aba do eletroposto. O SDR cria sem potências (sem proposta).
  */
 export function FormularioEletroposto({
   funilId,
@@ -53,7 +52,7 @@ export function FormularioEletroposto({
   /** Vazio quando quem cria é vendedor: ele sempre fica como responsável. */
   responsaveis: Opcao[];
   meuMembroId: string;
-  /** Falso para o SDR: ele cadastra o lead sem modelos; quem gera proposta escolhe depois, na ficha. */
+  /** Falso para o SDR: ele cadastra o lead sem potências; quem gera proposta informa depois, na ficha. */
   escolheModelos: boolean;
   /** Cliente já escolhido ("Novo negócio para este cliente", na ficha de outro negócio). */
   contatoInicial?: ContatoEncontrado | null;
@@ -63,7 +62,7 @@ export function FormularioEletroposto({
   const [pendente, iniciarEnvio] = useTransition();
   const [, iniciar] = useTransition();
 
-  const [modelos, setModelos] = useState<ModeloEletroposto[]>([]);
+  const [opcoes, setOpcoes] = useState<LinhaOpcao[]>([OPCAO_INICIAL]);
   const [modo, setModo] = useState<"novo" | "existente">(contatoInicial ? "existente" : "novo");
   const [contato, setContato] = useState<ContatoEncontrado | null>(contatoInicial);
   const [busca, setBusca] = useState("");
@@ -76,10 +75,6 @@ export function FormularioEletroposto({
   const [localProprio, setLocalProprio] = useState<SimNao | null>(null);
   const [usinaFv, setUsinaFv] = useState<SimNao | null>(null);
   const [origemId, setOrigemId] = useState<string | null>(origemSugerida);
-
-  function alternarModelo(m: ModeloEletroposto) {
-    setModelos((atuais) => (atuais.includes(m) ? atuais.filter((x) => x !== m) : MODELOS_ELETROPOSTO.filter((x) => x === m || atuais.includes(x))));
-  }
 
   function pesquisar(termo: string) {
     setBusca(termo);
@@ -94,7 +89,7 @@ export function FormularioEletroposto({
   const enderecoExistente = modo === "existente" ? (contato?.endereco ?? null) : null;
 
   function problema(): string | null {
-    if (escolheModelos && !modelos.length) return "Escolha pelo menos um modelo de eletroposto.";
+    if (escolheModelos && !opcoes.some((o) => o.potencia.trim())) return "Informe pelo menos uma potência de carregador, com o preço.";
     if (modo === "existente" && !contato) return "Selecione o cliente existente.";
     if (modo === "novo") {
       if (nome.trim().length < 2) return "Informe o nome do cliente.";
@@ -140,9 +135,6 @@ export function FormularioEletroposto({
       <input type="hidden" name="funil_id" value={funilId} />
       {etapaId && <input type="hidden" name="etapa_id" value={etapaId} />}
       <input type="hidden" name="origem_id" value={origemId ?? ""} />
-      {modelos.map((m) => (
-        <input key={m} type="hidden" name="modelos" value={m} />
-      ))}
       {modo === "existente" && contato ? (
         <input type="hidden" name="contato_id" value={contato.id} />
       ) : (
@@ -155,48 +147,8 @@ export function FormularioEletroposto({
       <input type="hidden" name="contato_endereco" value={endereco} />
 
       {escolheModelos && (
-      <Bloco titulo="Modelos na proposta" descricao="Carregador DC de 80 kW com duas saídas. Escolha um ou mais: cada modelo é uma alternativa, os preços não se somam.">
-        <div role="group" aria-label="Modelos de eletroposto" className="grid gap-3 md:grid-cols-3">
-          {MODELOS_ELETROPOSTO.map((m) => {
-            const item = CATALOGO_ELETROPOSTO[m];
-            const marcado = modelos.includes(m);
-            return (
-              <button
-                key={m}
-                type="button"
-                role="checkbox"
-                aria-checked={marcado}
-                aria-label={`${item.nome}, ${formatarMoeda(item.preco)}`}
-                onClick={() => alternarModelo(m)}
-                className={`flex flex-col gap-2 rounded-xl border p-4 text-left transition-[border-color,background-color] duration-200 ease-raion outline-none focus-visible:ring-2 focus-visible:ring-dourado/60 ${
-                  marcado ? "border-dourado bg-dourado/10" : "border-linha bg-superficie hover:border-texto-2"
-                }`}
-              >
-                <span className="flex items-start justify-between gap-2">
-                  <span className="text-xs font-semibold tracking-wide text-texto-2 uppercase">{item.tag}</span>
-                  <span
-                    aria-hidden
-                    className={`grid h-5 w-5 shrink-0 place-items-center rounded border ${marcado ? "border-dourado bg-dourado text-carvao" : "border-linha"}`}
-                  >
-                    {marcado && <Check size={14} strokeWidth={3} />}
-                  </span>
-                </span>
-                <span className="font-titulo text-lg font-semibold text-texto">{item.nome}</span>
-                <span className="font-titulo text-xl font-light text-texto tabular-nums">{formatarMoeda(item.preco)}</span>
-                <ul className="mt-1 flex flex-col gap-1 text-xs text-texto-2">
-                  {item.itens.map((t) => (
-                    <li key={t}>• {t}</li>
-                  ))}
-                </ul>
-              </button>
-            );
-          })}
-        </div>
-        <p className="text-sm text-texto-2" aria-live="polite">
-          {modelos.length
-            ? `${modelos.length} modelo${modelos.length > 1 ? "s" : ""} na proposta: ${modelos.map((m) => formatarMoeda(CATALOGO_ELETROPOSTO[m].preco)).join(" · ")}`
-            : "Nenhum modelo escolhido."}
-        </p>
+      <Bloco titulo="Carregadores na proposta">
+        <OpcoesEletroposto inicial={opcoes} aoMudar={setOpcoes} />
       </Bloco>
       )}
 

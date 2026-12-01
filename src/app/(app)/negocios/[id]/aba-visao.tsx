@@ -6,7 +6,7 @@ import { alternarEtiqueta } from "@/lib/acoes/negocios";
 import { formatarMoeda } from "@/lib/crm";
 import { FECHAR_NEGOCIO, pode } from "@/lib/permissoes";
 import { calcularStatusQualificacao } from "@/lib/qualificacao";
-import { CATALOGO_ELETROPOSTO, normalizarModelos } from "@/lib/eletroposto";
+import { opcoesDoRegistro, rotuloOpcao } from "@/lib/eletroposto";
 import { FeedbackHandoff } from "./feedback-handoff";
 import { HandoffAceite } from "./handoff-aceite";
 import { Qualificacao } from "./qualificacao";
@@ -157,11 +157,11 @@ export function AbaVisao({ ficha, arquivamento }: { ficha: Ficha; arquivamento: 
                 <dd className="text-texto">{eletroposto.usina_fv ? "Sim" : "Não"}</dd>
               </div>
               <div>
-                <dt className="text-texto-2">Modelos</dt>
+                <dt className="text-texto-2">Carregadores</dt>
                 <dd className="text-texto">
                   {propostaEletroposto
-                    ? normalizarModelos(eletroposto.modelos).map((m) => CATALOGO_ELETROPOSTO[m].nome).join(" · ")
-                    : "Ainda não escolhidos"}
+                    ? opcoesDoRegistro(eletroposto.modelos, eletroposto.precos).map(rotuloOpcao).join(" · ")
+                    : "Ainda não informados"}
                 </dd>
               </div>
             </dl>
