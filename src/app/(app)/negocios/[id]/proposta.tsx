@@ -2,6 +2,7 @@
 
 import { Eye } from "lucide-react";
 import { useActionState, useState } from "react";
+import { SituacaoSalvamento, useSalvarAoSair } from "@/components/salvar-ao-sair";
 import { Botao, Mensagem, Selecao } from "@/components/ui";
 import { definirExibicaoProposta, gerarLinkProposta } from "@/lib/acoes/propostas";
 import { formatarDataHora } from "@/lib/formatacao";
@@ -36,7 +37,8 @@ export function Proposta({
   modelos: ModeloDisponivel[];
 }) {
   const [resultadoGerar, acaoGerar, gerando] = useActionState(gerarLinkProposta, null);
-  const [resultadoExibicao, acaoExibicao] = useActionState(definirExibicaoProposta, null);
+  // Exibição do link: salva sozinha ao mudar a lista ou as caixas (01/12/2026).
+  const exibicao = useSalvarAoSair((dados) => definirExibicaoProposta(null, dados));
   const [copiado, setCopiado] = useState(false);
 
   if (!proposta) {
@@ -103,7 +105,7 @@ export function Proposta({
         </div>
       </div>
 
-      <form action={acaoExibicao} className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-3">
+      <form {...exibicao.props} className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-3">
         <input type="hidden" name="negocioId" value={negocioId} />
         <Selecao rotulo="Como mostrar o preço" name="modoPreco" defaultValue={proposta.modoPreco}>
           {MODOS_PRECO.map((m) => (
@@ -123,10 +125,7 @@ export function Proposta({
             Sua economia (conta, economia, payback)
           </label>
         </div>
-        <Botao type="submit" variante="secundario" className="self-start">
-          Salvar
-        </Botao>
-        <Mensagem resultado={resultadoExibicao} />
+        <SituacaoSalvamento salvando={exibicao.salvando} resultado={exibicao.resultado} />
       </form>
 
       {proposta.aberturas === 0 ? (

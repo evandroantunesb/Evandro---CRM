@@ -1,11 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { flushSync } from "react-dom";
+import { useState } from "react";
 import { CampoArquivo } from "@/components/campo-arquivo";
 import { CampoMoeda } from "@/components/campo-moeda";
+import { SituacaoSalvamento, useSalvarAoSair } from "@/components/salvar-ao-sair";
 import { ConsumoMesAMes } from "./consumo-mes-a-mes";
-import { Botao, Campo, Mensagem, Selecao } from "@/components/ui";
+import { Botao, Campo, Selecao } from "@/components/ui";
 import { registrarAnexo } from "@/lib/acoes/anexos";
 import { editarNegocio } from "@/lib/acoes/negocios";
 import { enviarArquivos } from "@/lib/anexos-navegador";
@@ -15,7 +17,6 @@ import { formatarMesAno, formatarMoeda, lerNumeroBr } from "@/lib/formatacao";
 import { icmsRuralEfetivo, regraIcmsRural } from "@/lib/icms-rural";
 import { percentualParaCampo } from "@/lib/percentual-exibicao";
 import { criarClienteNavegador } from "@/lib/supabase/navegador";
-import type { ResultadoAcao } from "@/lib/tipos";
 
 type Opcao = { id: string; nome: string };
 
@@ -83,9 +84,7 @@ export function EdicaoNegocio({
   faturaAnexada?: string | null;
 }) {
   const router = useRouter();
-  const [resultado, setResultado] = useState<ResultadoAcao>(null);
-  const [pendente, iniciar] = useTransition();
-  // Sem o reset automático, o arquivo escolhido ficaria no campo: limpa só ele depois que a fatura chega.
+  // O arquivo escolhido ficaria no campo: limpa só ele depois que a fatura chega.
   const [versaoArquivo, setVersaoArquivo] = useState(0);
   // Com fatura já anexada, o campo só aparece se o vendedor quiser trocar.
   const [trocarFatura, setTrocarFatura] = useState(false);
@@ -96,37 +95,32 @@ export function EdicaoNegocio({
   const [consumoMedio, setConsumoMedio] = useState(negocio.consumoMedioKwh != null ? String(negocio.consumoMedioKwh).replace(".", ",") : "");
 
   /**
-   * Salva sem limpar o formulário (nada do que foi digitado se perde se o servidor recusar).
-   * A fatura não passa pela ação (limite de 1 MB): depois de salvar, vai direto ao Storage.
+   * Salva sozinho (01/12/2026): cada campo ao sair dele, lista e arquivo ao mudar. A fatura não passa pela ação
+   * (limite de 1 MB): depois de salvar os dados, vai direto ao Storage.
    */
-  function enviar(evento: React.FormEvent<HTMLFormElement>) {
-    evento.preventDefault();
-    const formulario = new FormData(evento.currentTarget);
+  const { props: propsForm, salvarAgora, salvando, resultado } = useSalvarAoSair(async (formulario) => {
     const [fatura] = arquivosEscolhidos(formulario, "anexo_fatura_energia");
     formulario.delete("anexo_fatura_energia");
     const problema = fatura ? problemaArquivo(metaArquivo(fatura)) : null;
-    if (problema) return setResultado({ ok: false, mensagem: `${problema} Escolha outro arquivo.` });
-    iniciar(async () => {
-      const r = await editarNegocio(null, formulario);
-      if (!r?.ok || !fatura) {
-        if (r?.ok) router.refresh();
-        return setResultado(r);
-      }
+    if (problema) return { ok: false, mensagem: `${problema} Escolha outro arquivo.` };
+    const r = await editarNegocio(null, formulario);
+    if (!r?.ok) return r;
+    if (fatura) {
       const [falha] = await enviarArquivos(criarClienteNavegador(), registrarAnexo, { empresaId, negocioId: negocio.id }, [
         { arquivo: fatura, categoria: "fatura_gerador" },
       ]);
-      router.refresh();
       if (falha) {
-        // A fatura continua escolhida no campo: salvar de novo tenta outra vez (os dados não mudam).
-        return setResultado({ ok: false, mensagem: `Dados salvos, mas a fatura não foi anexada (${falha}). Salve de novo para tentar outra vez.` });
+        router.refresh();
+        return { ok: false, mensagem: `Dados salvos, mas a fatura não foi anexada (${falha}). Escolha o arquivo de novo.` };
       }
       setVersaoArquivo((v) => v + 1);
       setTrocarFatura(false);
-      setResultado({ ok: true, mensagem: "Salvo." });
-    });
-  }
+    }
+    router.refresh();
+    return { ok: true, mensagem: "Salvo." };
+  });
   return (
-    <form onSubmit={enviar} className="grid gap-3 md:grid-cols-2">
+    <form {...propsForm} className="grid gap-3 md:grid-cols-2">
       <input type="hidden" name="negocioId" value={negocio.id} />
       {secao === "comercial" ? (
         <>
@@ -263,7 +257,11 @@ export function EdicaoNegocio({
                   type="button"
                   variante="secundario"
                   className="self-start"
-                  onClick={() => setIcms(percentualParaCampo(icmsRuralEfetivo(regraRural, lerNumeroBr(consumoMedio))))}
+                  onClick={() => {
+                    // O valor entra no campo antes de salvar: o envio lê o formulário da tela.
+                    flushSync(() => setIcms(percentualParaCampo(icmsRuralEfetivo(regraRural, lerNumeroBr(consumoMedio)))));
+                    void salvarAgora("icms");
+                  }}
                 >
                   Aplicar ICMS de produtor rural
                 </Botao>
@@ -318,12 +316,7 @@ export function EdicaoNegocio({
           </div>
         </>
       )}
-      <div className="flex items-center gap-3 md:col-span-2">
-        <Botao type="submit" disabled={pendente}>
-          Salvar
-        </Botao>
-        <Mensagem resultado={resultado} />
-      </div>
+      <SituacaoSalvamento salvando={salvando} resultado={resultado} />
     </form>
   );
 }

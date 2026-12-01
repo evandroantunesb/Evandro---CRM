@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, useTransition, type FocusEvent } from "react";
+import { useState } from "react";
 import { flushSync } from "react-dom";
+import { useSalvarAoSair } from "@/components/salvar-ao-sair";
 import { Campo, Mensagem, Selecao } from "@/components/ui";
 import { salvarDadosClienteContrato } from "@/lib/acoes/contatos";
 import { camposObrigatoriosContrato, type CampoContrato } from "@/lib/dados-cliente-contrato";
@@ -25,8 +26,6 @@ export type DadosClienteFicha = {
   uf: string | null;
 };
 
-const serializar = (f: HTMLFormElement) => JSON.stringify([...new FormData(f).entries()]);
-
 /**
  * Dados do cliente que o contrato exige (regra em `@/lib/dados-cliente-contrato`; o banco trava o contrato também).
  * Salva parcial e sozinho (prévia aprovada em 01/12/2026): ao sair de um campo alterado, o formulário inteiro vai ao
@@ -34,12 +33,7 @@ const serializar = (f: HTMLFormElement) => JSON.stringify([...new FormData(f).en
  * rua, bairro, cidade e UF quando encontrado, e salva de novo.
  */
 export function DadosCliente({ negocioId, contato, pendencias }: { negocioId: string; contato: DadosClienteFicha; pendencias: string[] }) {
-  const [resultado, acao, salvando] = useActionState(salvarDadosClienteContrato, null);
-  const [, iniciar] = useTransition();
-  const form = useRef<HTMLFormElement>(null);
-  // O que já foi enviado: sair de um campo sem mudar nada não salva de novo.
-  const enviado = useRef<string | null>(null);
-  const [campoSalvo, setCampoSalvo] = useState<string | null>(null);
+  const { props: propsForm, salvarAgora, salvando, resultado, campo: campoSalvo } = useSalvarAoSair((dados) => salvarDadosClienteContrato(null, dados));
   const [tipo, setTipo] = useState(contato.tipo === "pj" ? "pj" : "pf");
   const [cep, setCep] = useState(contato.cep ? contato.cep.replace(/(\d{5})(\d{3})/, "$1-$2") : "");
   const [logradouro, setLogradouro] = useState(contato.logradouro ?? "");
@@ -58,27 +52,6 @@ export function DadosCliente({ negocioId, contato, pendencias }: { negocioId: st
     };
   };
 
-  // Ponto de partida: o formulário como veio do banco.
-  useEffect(() => {
-    if (form.current && enviado.current == null) enviado.current = serializar(form.current);
-  }, []);
-
-  // Recusado pelo servidor: o próximo "sair do campo" tenta de novo.
-  useEffect(() => {
-    if (resultado && !resultado.ok) enviado.current = null;
-  }, [resultado]);
-
-  function salvar(campo: string) {
-    const f = form.current;
-    if (!f) return;
-    const atual = serializar(f);
-    if (atual === enviado.current) return;
-    enviado.current = atual;
-    setCampoSalvo(campo);
-    const dados = new FormData(f);
-    iniciar(() => acao(dados));
-  }
-
   async function buscarCep(valor: string) {
     const limpo = valor.replace(/\D/g, "");
     if (limpo.length !== 8) return;
@@ -94,7 +67,7 @@ export function DadosCliente({ negocioId, contato, pendencias }: { negocioId: st
           setCidade(dados.localidade ?? "");
           setUf(dados.uf ?? "");
         });
-        salvar("cep");
+        void salvarAgora("cep");
       }
     } catch {
       // Preenchimento automático é só conveniência: sem CEP encontrado, o vendedor preenche à mão.
@@ -103,14 +76,8 @@ export function DadosCliente({ negocioId, contato, pendencias }: { negocioId: st
     }
   }
 
-  // Sair de qualquer campo (o blur do React sobe do campo até o formulário) salva o que mudou.
-  const aoSair = (e: FocusEvent<HTMLFormElement>) => {
-    const alvo: EventTarget = e.target;
-    if ((alvo instanceof HTMLInputElement || alvo instanceof HTMLSelectElement) && alvo.name) salvar(alvo.name);
-  };
-
   return (
-    <form ref={form} onBlur={aoSair} onSubmit={(e) => e.preventDefault()} className="flex flex-col gap-4">
+    <form {...propsForm} className="flex flex-col gap-4">
       <input type="hidden" name="negocioId" value={negocioId} />
       <input type="hidden" name="contatoId" value={contato.id} />
       {pendencias.length > 0 ? (
