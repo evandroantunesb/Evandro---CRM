@@ -85,7 +85,7 @@ test.describe("proposta rápida", () => {
     await expect(page.getByText("Consumo informado")).toHaveCount(0);
   });
 
-  test("os 12 meses preenchem o consumo médio, e salvar grava a média", async ({ page }) => {
+  test("os 12 meses preenchem o consumo médio, que salva sozinho", async ({ page }) => {
     const n = await negocioComKit("Cliente rápida mês a mês (fictício)", { valor_conta_energia: 600 });
     await entrarComo(page, base.usuarios.vendedor, base.senha);
     await page.goto(fichaNaAba(n.id, "Conta e sistema"));
@@ -96,10 +96,11 @@ test.describe("proposta rápida", () => {
     const valores = ["400", "410", "420", "430", "440", "450", "460", "470", "480", "490", "500", "510"];
     for (const [i, v] of valores.entries()) await meses.nth(i).fill(v);
     await expect(page.getByLabel("Consumo médio (12 meses, kWh)")).toHaveValue("455");
-    await page.getByRole("button", { name: "Salvar" }).first().click();
-    await expect(page.getByText("Salvo.")).toBeVisible();
-    const { data } = await n.cliente.from("negocios").select("consumo_medio_kwh").eq("id", n.id).single();
-    expect(Number(data!.consumo_medio_kwh)).toBe(455);
+    // Salva sozinho ao sair do campo (01/12/2026).
+    await meses.nth(11).blur();
+    await expect
+      .poll(async () => Number((await n.cliente.from("negocios").select("consumo_medio_kwh").eq("id", n.id).single()).data!.consumo_medio_kwh))
+      .toBe(455);
   });
 
   test("novo negócio só com o valor da conta: estima o consumo pela tarifa oficial com tributos e sugere o kit", async ({ page }) => {

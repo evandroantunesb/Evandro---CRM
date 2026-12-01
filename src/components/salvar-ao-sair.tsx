@@ -21,6 +21,9 @@ export function useSalvarAoSair(salvar: (dados: FormData, campo: string) => Prom
   const [campo, setCampo] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [resultado, setResultado] = useState<ResultadoAcao>(null);
+  // Envios em andamento e o número do último: dois campos seguidos geram dois envios, e só o último diz o resultado.
+  const emAndamento = useRef(0);
+  const ultimo = useRef(0);
 
   // Ponto de partida: o formulário como veio do banco.
   useEffect(() => {
@@ -34,36 +37,49 @@ export function useSalvarAoSair(salvar: (dados: FormData, campo: string) => Prom
     const atual = serializar(f);
     if (!forcar && atual === enviado.current) return;
     enviado.current = atual;
+    const numero = ++ultimo.current;
+    emAndamento.current++;
     setCampo(nome);
     setSalvando(true);
+    let r: ResultadoAcao;
     try {
-      const r = await salvar(new FormData(f), nome);
+      r = await salvar(new FormData(f), nome);
+    } catch {
+      r = { ok: false, mensagem: "Não foi possível salvar. Confira a conexão; o próximo campo tenta de novo." };
+    }
+    if (numero === ultimo.current) {
+      // Recusado: o próximo campo tenta de novo.
       if (r && !r.ok) enviado.current = null;
       setResultado(r);
-    } catch {
-      enviado.current = null;
-      setResultado({ ok: false, mensagem: "Não foi possível salvar. Confira a conexão; o próximo campo tenta de novo." });
-    } finally {
-      setSalvando(false);
     }
+    if (--emAndamento.current === 0) setSalvando(false);
   }
+
+  /**
+   * Salva depois que a tela atualiza: campos controlados e campos ocultos montados a partir do estado (taxas, blocos
+   * da proposta) só refletem a mudança depois da renderização. Use também em botões que mudam o formulário.
+   */
+  const salvarDepois = (nome: string, forcar = false) => {
+    setTimeout(() => void salvarAgora(nome, forcar), 0);
+  };
 
   const props = {
     ref: form,
     onSubmit: (e: FormEvent<HTMLFormElement>) => e.preventDefault(),
+    // Texto: ao sair do campo. Sem mudança desde o último envio, nada sai (campos auxiliares sem nome não salvam à toa).
     onBlur: (e: FocusEvent<HTMLFormElement>) => {
       const c = campoDe(e.target);
-      if (c?.name && c.type !== "file" && !(c instanceof HTMLSelectElement) && c.type !== "checkbox" && c.type !== "radio") void salvarAgora(c.name);
+      if (c && !(c instanceof HTMLSelectElement) && !["file", "checkbox", "radio"].includes(c.type)) salvarDepois(c.name || "campo");
     },
     onChange: (e: ChangeEvent<HTMLFormElement>) => {
       const c = campoDe(e.target);
-      if (c?.name && (c instanceof HTMLSelectElement || c.type === "checkbox" || c.type === "radio")) void salvarAgora(c.name);
+      if (c && (c instanceof HTMLSelectElement || c.type === "checkbox" || c.type === "radio")) salvarDepois(c.name || "campo");
       // Arquivo escolhido: salva já, mesmo sem outra mudança (o arquivo não entra na comparação).
-      else if (c instanceof HTMLInputElement && c.type === "file" && c.files?.length) void salvarAgora(c.name, true);
+      else if (c instanceof HTMLInputElement && c.type === "file" && c.files?.length) salvarDepois(c.name, true);
     },
   };
 
-  return { props, salvarAgora, salvando, resultado, campo };
+  return { props, salvarAgora, salvarDepois, salvando, resultado, campo };
 }
 
 /** No lugar do botão "Salvar": diz que o formulário salva sozinho e mostra o último salvamento ou o erro. */

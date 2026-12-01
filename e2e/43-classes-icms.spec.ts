@@ -61,26 +61,22 @@ test.describe("classes e ICMS do negócio", () => {
     await expect(icms).toHaveAttribute("placeholder", icmsEmpresa);
     await expect(page.getByText(`Vazio vale ${icmsEmpresa}%, o ICMS da empresa.`)).toBeVisible();
 
-    // Salvar sem mudar nada estima pela tarifa oficial B2 com o ICMS da empresa.
-    await page.getByRole("button", { name: "Salvar" }).first().click();
-    await expect(page.getByText("Salvo.")).toBeVisible();
-    const comIcmsDaEmpresa = await ler();
-    expect(comIcmsDaEmpresa.icms).toBeNull();
-    expect(Number(comIcmsDaEmpresa.consumo_estimado_kwh)).toBeGreaterThan(0);
-
+    // Salva sozinho ao sair do campo (01/12/2026): ICMS 0 primeiro, depois vazio (vale o da empresa).
     await icms.fill("0");
-    await page.getByRole("button", { name: "Salvar" }).first().click();
-    await expect(page.getByText("Salvo.")).toBeVisible();
-    await expect.poll(async () => Number((await ler()).icms)).toBe(0);
-    await expect.poll(async () => Number((await ler()).consumo_estimado_kwh)).toBeGreaterThan(Number(comIcmsDaEmpresa.consumo_estimado_kwh));
+    await icms.blur();
+    await expect.poll(async () => (await ler()).icms).not.toBeNull();
+    await expect.poll(async () => Number((await ler()).consumo_estimado_kwh)).toBeGreaterThan(0);
+    const comIcmsZero = await ler();
+    expect(Number(comIcmsZero.icms)).toBe(0);
 
     await page.reload();
     await abrirCartao(page, "Conta de luz e local");
     await expect(page.getByLabel("ICMS da conta (%)")).toHaveValue("0");
     await page.getByLabel("ICMS da conta (%)").fill("");
-    await page.getByRole("button", { name: "Salvar" }).first().click();
-    await expect(page.getByText("Salvo.")).toBeVisible();
+    await page.getByLabel("ICMS da conta (%)").blur();
     await expect.poll(async () => (await ler()).icms).toBeNull();
-    await expect.poll(async () => Number((await ler()).consumo_estimado_kwh)).toBe(Number(comIcmsDaEmpresa.consumo_estimado_kwh));
+    // Com o ICMS da empresa (maior que zero), a mesma conta rende menos kWh estimados.
+    await expect.poll(async () => Number((await ler()).consumo_estimado_kwh)).toBeLessThan(Number(comIcmsZero.consumo_estimado_kwh));
+    expect(Number((await ler()).consumo_estimado_kwh)).toBeGreaterThan(0);
   });
 });
