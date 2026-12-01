@@ -8005,6 +8005,7 @@ export type Database = {
       };
       chave_fornecedor: { Args: { p_nome: string }; Returns: string };
       checklist_engenharia_enviado: { Args: { p_obra_id: string }; Returns: boolean };
+      ciclo_proposta_ganho_dias: { Args: { p_empresa_id: string }; Returns: number };
       compartilha_empresa: { Args: { p_user_id: string }; Returns: boolean };
       compartilha_empresa_comercial: { Args: { p_user_id: string }; Returns: boolean };
       compartilha_empresa_identidade: { Args: { p_user_id: string }; Returns: boolean };

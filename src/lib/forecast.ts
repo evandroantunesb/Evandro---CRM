@@ -10,9 +10,13 @@ import type { Temperatura } from "@/lib/temperatura";
  * "Fora do forecast": negócio aberto que não entra por falta de dado (sem data prevista, data vencida, sem valor),
  * parado ou em etapa sem chance; cada um conta uma vez, no primeiro motivo dessa ordem.
  * Meta do mês: soma das metas de receita que cobrem o mês; meta de período maior entra pela fração de dias no mês.
+ * Data estimada (01/12/2026): sem data prevista, o negócio com proposta enviada entra com a data do primeiro envio
+ * mais o ciclo da empresa (mediana da proposta ao ganho; 30 dias sem histórico). A data do vendedor sempre vale mais.
  */
 
 export const CHANCE_MINIMA = 20;
+/** Ciclo da proposta ao ganho quando a empresa ainda não tem histórico (menos de 5 negócios ganhos com proposta). */
+export const CICLO_PADRAO_DIAS = 30;
 export const AJUSTE_TEMPERATURA: Record<Temperatura, number> = { quente: 10, morno: 0, frio: -10 };
 
 export const CATEGORIAS = ["compromisso", "provavel", "possivel"] as const;
@@ -23,7 +27,7 @@ export const FAIXA_CATEGORIA: Record<Categoria, string> = { compromisso: "chance
 export const MOTIVOS_FORA = ["sem_data", "data_passada", "sem_valor", "parado", "etapa_sem_chance"] as const;
 export type MotivoFora = (typeof MOTIVOS_FORA)[number];
 export const ROTULO_MOTIVO_FORA: Record<MotivoFora, (dias: number) => string> = {
-  sem_data: () => "sem data prevista de fechamento",
+  sem_data: () => "sem data prevista nem proposta enviada",
   data_passada: () => "com a data prevista vencida",
   sem_valor: () => "sem valor",
   parado: (dias) => `parados há mais de ${dias} ${dias === 1 ? "dia" : "dias"}`,
@@ -46,6 +50,8 @@ export type NegocioForecastEntrada = {
   fechamentoPrevisto: string | null;
   /** A data tem dia informado (falso no mês legado, que vale até o fim do mês). */
   previstoNoDia: boolean;
+  /** A data não foi informada: é o envio da proposta mais o ciclo da empresa. */
+  dataEstimada: boolean;
   parado: boolean;
   responsavelId: string | null;
 };
@@ -84,6 +90,21 @@ export function semana(hoje: string, n = 0): { de: string; ate: string } {
   const segunda = d.getTime() - ((d.getUTCDay() + 6) % 7) * 86_400_000 + n * 7 * 86_400_000;
   const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
   return { de: iso(segunda), ate: iso(segunda + 6 * 86_400_000) };
+}
+
+/** `dataIso` mais `dias` dias corridos. */
+export const somarDias = (dataIso: string, dias: number) =>
+  new Date(Date.parse(`${dataIso.slice(0, 10)}T00:00:00Z`) + dias * 86_400_000).toISOString().slice(0, 10);
+
+/** Data prevista do negócio: a informada; sem ela, a estimada pelo envio da proposta e o ciclo; sem proposta, nenhuma. */
+export function dataDeFechamento(
+  informada: string | null,
+  propostaEnviadaEm: string | null,
+  cicloDias: number,
+): { data: string | null; estimada: boolean } {
+  if (informada) return { data: informada, estimada: false };
+  if (propostaEnviadaEm) return { data: somarDias(propostaEnviadaEm, cicloDias), estimada: true };
+  return { data: null, estimada: false };
 }
 
 /** "2026-11-15" → "15/11". */

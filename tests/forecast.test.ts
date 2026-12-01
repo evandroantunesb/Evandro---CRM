@@ -10,6 +10,9 @@ import {
   montarForecast,
   semana,
   type NegocioForecastEntrada,
+  CICLO_PADRAO_DIAS,
+  dataDeFechamento,
+  somarDias,
 } from "@/lib/forecast";
 
 const base: NegocioForecastEntrada = {
@@ -24,6 +27,7 @@ const base: NegocioForecastEntrada = {
   valor: 50_000,
   fechamentoPrevisto: "2026-11-20",
   previstoNoDia: true,
+  dataEstimada: false,
   parado: false,
   responsavelId: "m1",
 };
@@ -123,5 +127,31 @@ describe("montarForecast", () => {
       { membroId: "m1", ponderado: 80_000, meta: 200_000 },
       { membroId: "m2", ponderado: 20_000, meta: 0 },
     ]);
+  });
+});
+
+describe("data estimada (01/12/2026): sem data prevista, envio da proposta + ciclo", () => {
+  it("a data informada pelo vendedor vale sempre", () => {
+    expect(dataDeFechamento("2026-12-20", "2026-11-01", 30)).toEqual({ data: "2026-12-20", estimada: false });
+  });
+
+  it("sem data, soma o ciclo ao envio da proposta", () => {
+    expect(dataDeFechamento(null, "2026-11-25", CICLO_PADRAO_DIAS)).toEqual({ data: "2026-12-25", estimada: true });
+    expect(dataDeFechamento(null, "2026-12-20", 18)).toEqual({ data: "2027-01-07", estimada: true });
+  });
+
+  it("sem data e sem proposta, continua sem data (fora do forecast)", () => {
+    expect(dataDeFechamento(null, null, 30)).toEqual({ data: null, estimada: false });
+  });
+
+  it("negócio com data estimada entra no forecast como os outros", () => {
+    const { data } = dataDeFechamento(null, "2026-11-10", 30);
+    const c = classificar(neg({ fechamentoPrevisto: data, dataEstimada: true }), "2026-11-04");
+    expect(c.tipo).toBe("dentro");
+  });
+
+  it("somarDias atravessa o mês e o ano", () => {
+    expect(somarDias("2026-12-31", 1)).toBe("2027-01-01");
+    expect(somarDias("2026-02-27T15:00:00Z", 2)).toBe("2026-03-01");
   });
 });

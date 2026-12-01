@@ -159,7 +159,7 @@ function CartaoNegocio({ n, responsavel }: { n: NegocioForecast; responsavel: st
         <span className="tabular-nums">
           {n.chance}% de {formatarMoeda(n.valor)}
         </span>
-        <span>{n.previstoNoDia ? diaMes(n.data) : mesCurto(n.mes)}</span>
+        <DataPrevista n={n} />
       </div>
       {n.risco && (
         <div>
@@ -167,6 +167,16 @@ function CartaoNegocio({ n, responsavel }: { n: NegocioForecast; responsavel: st
         </div>
       )}
     </li>
+  );
+}
+
+/** Data prevista; a estimada (envio da proposta + ciclo da empresa) vem marcada, para não passar por data informada. */
+function DataPrevista({ n }: { n: NegocioForecast }) {
+  return (
+    <span className="whitespace-nowrap" title={n.dataEstimada ? "Sem data informada: envio da proposta mais o ciclo médio da empresa" : undefined}>
+      {n.previstoNoDia ? diaMes(n.data) : mesCurto(n.mes)}
+      {n.dataEstimada && <span className="text-texto-2"> · estimada</span>}
+    </span>
   );
 }
 
@@ -195,7 +205,9 @@ function LinhaNegocio({ n, responsavel }: { n: NegocioForecast; responsavel: str
       </td>
       <td className="px-4 py-3 tabular-nums whitespace-nowrap">{formatarMoeda(n.valor)}</td>
       <td className="px-4 py-3 font-semibold tabular-nums whitespace-nowrap">{formatarMoeda(n.ponderado)}</td>
-      <td className="px-4 py-3 tabular-nums">{n.previstoNoDia ? diaMes(n.data) : mesCurto(n.mes)}</td>
+      <td className="px-4 py-3 tabular-nums">
+        <DataPrevista n={n} />
+      </td>
       <td className="px-4 py-3">{responsavel}</td>
       <td className="px-4 py-3">{n.risco ? <Selo tom="atencao">{n.risco}</Selo> : <span className="text-texto-2">—</span>}</td>
     </tr>
@@ -249,7 +261,7 @@ export function RegrasForecast({ exemplo }: { exemplo: string }) {
   const regras = [
     ["Chance base pela etapa", `${exemplo}. Definida em Configurações › Funis e etapas.`],
     ["Ajuste pela temperatura", "Quente +10 pontos, Frio −10 pontos."],
-    ["Só entra quem tem chance real", "Chance a partir de 20%, com valor e com data prevista de fechamento a partir de hoje."],
+    ["Só entra quem tem chance real", "Chance a partir de 20%, com valor e com data prevista de fechamento a partir de hoje. Sem data informada, vale a estimada: o envio da proposta mais o tempo médio da empresa até o ganho."],
   ];
   return (
     <section className="min-w-0 rounded-2xl border border-linha bg-superficie p-5">
