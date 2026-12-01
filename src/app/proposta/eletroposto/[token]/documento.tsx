@@ -30,7 +30,7 @@ const numero = (v: number) => v.toLocaleString("pt-BR");
 const dataBr = (d: Date) => d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
 
 const NOTA_ILUSTRATIVA =
-  "Consumo, receita, resultado e retorno são cenários ilustrativos da apresentação IBS, não projeções personalizadas nem garantia de resultado. Sujeito à avaliação técnica, contratual e da concessionária.";
+  "Consumo, receita, resultado e retorno são cenários ilustrativos da apresentação comercial, não projeções personalizadas nem garantia de resultado. Sujeito à avaliação técnica, contratual e da concessionária.";
 
 const ITENS_INCLUSOS: { item: string; inclui: Record<ModeloEletroposto, boolean> }[] = [
   { item: "Carregador instalado, software e pagamento", inclui: { basic: true, full: true, screen: true } },
@@ -38,7 +38,7 @@ const ITENS_INCLUSOS: { item: string; inclui: Record<ModeloEletroposto, boolean>
   { item: "Projeto, ART e trâmites na concessionária", inclui: { basic: false, full: true, screen: true } },
   { item: "Padrão de entrada de energia homologado", inclui: { basic: false, full: true, screen: true } },
   { item: "Comissionamento, ativação e treinamento de operação", inclui: { basic: true, full: true, screen: true } },
-  { item: "Tela de mídia, com apoio da agência IBS", inclui: { basic: false, full: false, screen: true } },
+  { item: "Tela de mídia, com apoio de agência", inclui: { basic: false, full: false, screen: true } },
   { item: "Energia compartilhada e comissão em usinas", inclui: { basic: false, full: false, screen: true } },
 ];
 
@@ -213,7 +213,7 @@ export function DocumentoEletroposto({ dados }: { dados: DadosPropostaEletropost
                     <b>
                       {p.potenciaKw} kW · {p.pontosRecarga} pontos de recarga
                     </b>
-                    <small>2 módulos de 40 kW, corrente contínua. Sem tela no IBS Basic e no IBS Full; com tela de mídia no IBS Full Screen.</small>
+                    <small>2 módulos de 40 kW, corrente contínua. Sem tela no Basic e no Full; com tela de mídia no Full Screen.</small>
                   </td>
                 </tr>
                 <tr>
@@ -275,7 +275,7 @@ export function DocumentoEletroposto({ dados }: { dados: DadosPropostaEletropost
             </table>
             <p className="faixa-clara">
               <b>Fora do escopo:</b> obras civis de grande porte (as obras ligadas à instalação do produto estão incluídas)
-              {temBasic && ". No IBS Basic, projeto, trâmites com a concessionária e obras de rede e de padrão de entrada ficam por conta do cliente, quando necessários"}.
+              {temBasic && ". No Basic, projeto, trâmites com a concessionária e obras de rede e de padrão de entrada ficam por conta do cliente, quando necessários"}.
             </p>
           </div>
           <div>
@@ -283,7 +283,7 @@ export function DocumentoEletroposto({ dados }: { dados: DadosPropostaEletropost
               <h3>Pacote Fidelidade: energia mais barata, margem maior.</h3>
             </div>
             <p>
-              Exclusivo para quem compra carregadores IBS: quanto mais energia você contrata, maior o desconto na tarifa da concessionária e maior a
+              Exclusivo para quem compra o carregador: quanto mais energia você contrata, maior o desconto na tarifa da concessionária e maior a
               sua margem em cada kWh vendido. O cenário desta proposta usa {p.descontoPct}% de desconto.
             </p>
             <div className="faixas">
@@ -357,7 +357,7 @@ export function DocumentoEletroposto({ dados }: { dados: DadosPropostaEletropost
             )}
             <div className="parcelas">
               <div>
-                <b>Financiamento IBS</b>
+                <b>Financiamento</b>
                 <small>BV, Santander e Sol Agora, numa consulta só</small>
                 <strong>Em até 72x</strong>
               </div>
@@ -426,7 +426,7 @@ export function DocumentoEletroposto({ dados }: { dados: DadosPropostaEletropost
             <p className="nota" style={{ marginTop: 8 }}>
               Venda ao motorista a {brl2(p.vendaKwh)} por kWh, tarifa de referência de {brl2(p.tarifaKwh)} por kWh e {p.descontoPct}% de desconto na
               energia; os resultados já descontam o custo da energia e o uso da rede.
-              {comEcossistema && ` No IBS Full Screen, o retorno soma ${brl0(receitaEcossistemaMensal("screen"))} por mês de receitas estimadas da tela e do ecossistema IBS.`}{" "}
+              {comEcossistema && ` No Full Screen, o retorno soma ${brl0(receitaEcossistemaMensal("screen"))} por mês de receitas estimadas da tela e do ecossistema.`}{" "}
               O volume de recargas é um cenário de demanda e não constitui garantia de faturamento.
             </p>
           </div>
@@ -447,18 +447,17 @@ export function DocumentoEletroposto({ dados }: { dados: DadosPropostaEletropost
           <div className="contato">
             <div>
               <h3>Vamos tirar o seu eletroposto do papel?</h3>
-              <p>Do projeto à operação, a IBS está ao seu lado para construir o melhor modelo de negócio para o seu ponto.</p>
+              <p>Do projeto à operação, estamos ao seu lado para construir o melhor modelo de negócio para o seu ponto.</p>
               <p className="quem">
-                {dados.consultor.nome && <>{dados.consultor.nome} · </>}
+                {dados.consultor.nome && <>{dados.consultor.nome}{whatsappDigitos.length >= 10 ? " · " : ""}</>}
                 {whatsappDigitos.length >= 10 ? (
                   <>
                     WhatsApp{" "}
-                    <a href={`https://wa.me/${whatsappDigitos.startsWith("55") ? whatsappDigitos : `55${whatsappDigitos}`}`}>{dados.consultor.whatsapp}</a> ·{" "}
+                    <a href={`https://wa.me/${whatsappDigitos.startsWith("55") ? whatsappDigitos : `55${whatsappDigitos}`}`}>{dados.consultor.whatsapp}</a>
                   </>
                 ) : (
-                  !dados.consultor.nome && <>Fale com o seu consultor IBS · </>
+                  !dados.consultor.nome && <>Fale com o seu consultor</>
                 )}
-                ibs.eco.br
               </p>
             </div>
             <div className="validade">

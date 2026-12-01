@@ -26,25 +26,25 @@ type ItemCatalogo = {
 
 export const CATALOGO_ELETROPOSTO: Record<ModeloEletroposto, ItemCatalogo> = {
   basic: {
-    nome: "IBS Basic",
+    nome: "Basic",
     tag: "Porta de entrada",
     preco: 99900,
     receitaEcossistema: false,
-    itens: ["Carregador de 80 kW homologado e instalado", "Software IBS para cobrança e pagamento", "Assistência técnica e peças de reposição", "Acesso ao Pacote Fidelidade"],
+    itens: ["Carregador de 80 kW homologado e instalado", "Software para cobrança e pagamento", "Assistência técnica e peças de reposição", "Acesso ao Pacote Fidelidade"],
   },
   full: {
-    nome: "IBS Full",
+    nome: "Full",
     tag: "Chave na mão",
     preco: 119900,
     receitaEcossistema: false,
-    itens: ["Tudo do IBS Basic", "Projeto, ART e trâmites da concessionária", "Padrão de entrada de energia homologado", "Instalação, ativação e operação", "Repasse financeiro conciliado"],
+    itens: ["Tudo do Basic", "Projeto, ART e trâmites da concessionária", "Padrão de entrada de energia homologado", "Instalação, ativação e operação", "Repasse financeiro conciliado"],
   },
   screen: {
-    nome: "IBS Full Screen",
+    nome: "Full Screen",
     tag: "Chave na mão com tela",
     preco: 149900,
     receitaEcossistema: true,
-    itens: ["Tudo do IBS Full", "Tela de mídia integrada", "Potencial de receitas do ecossistema IBS", "Energia compartilhada e comissão em usinas"],
+    itens: ["Tudo do Full", "Tela de mídia integrada", "Potencial de receitas da tela e do ecossistema", "Energia compartilhada e comissão em usinas"],
   },
 };
 
