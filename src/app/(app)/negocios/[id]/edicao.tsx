@@ -12,6 +12,7 @@ import { enviarArquivos } from "@/lib/anexos-navegador";
 import { arquivosEscolhidos, metaArquivo, problemaArquivo } from "@/lib/anexos-regras";
 import { descontoTotal, formatarPercentual } from "@/lib/condicoes-pagamento-proposta";
 import { formatarMesAno, formatarMoeda, lerNumeroBr } from "@/lib/formatacao";
+import { icmsRuralEfetivo, regraIcmsRural } from "@/lib/icms-rural";
 import { percentualParaCampo } from "@/lib/percentual-exibicao";
 import { criarClienteNavegador } from "@/lib/supabase/navegador";
 import type { ResultadoAcao } from "@/lib/tipos";
@@ -60,6 +61,9 @@ export function EdicaoNegocio({
     icms: number | null;
     /** ICMS da empresa (fração), o padrão quando o do negócio está vazio; nulo = não configurado. */
     icmsEmpresa: number | null;
+    /** Tipo de cliente e distribuidora da qualificação: rural numa distribuidora com regra oferece o ICMS de produtor. */
+    tipoCliente: string | null;
+    distribuidora: string | null;
     /** Consumo dos 12 meses (janeiro a dezembro), opcional; só para o gráfico da proposta. */
     consumoMensalKwh: number[] | null;
     /** Data prevista (AAAA-MM-DD) ou nula. */
@@ -86,6 +90,9 @@ export function EdicaoNegocio({
   // Com fatura já anexada, o campo só aparece se o vendedor quiser trocar.
   const [trocarFatura, setTrocarFatura] = useState(false);
   // Consumo médio controlado: a tabela mês a mês completa o preenche com a média (30/11/2026).
+  const [icms, setIcms] = useState(negocio.icms != null ? percentualParaCampo(negocio.icms) : "");
+  // Produtor rural (01/12/2026): o botão preenche o ICMS da conta pela regra da distribuidora; o vendedor pode mudar.
+  const regraRural = negocio.tipoCliente === "rural" ? regraIcmsRural(negocio.distribuidora) : null;
   const [consumoMedio, setConsumoMedio] = useState(negocio.consumoMedioKwh != null ? String(negocio.consumoMedioKwh).replace(".", ",") : "");
 
   /**
@@ -238,13 +245,37 @@ export function EdicaoNegocio({
               name="icms"
               inputMode="decimal"
               placeholder={negocio.icmsEmpresa != null ? percentualParaCampo(negocio.icmsEmpresa) : ""}
-              defaultValue={negocio.icms != null ? percentualParaCampo(negocio.icms) : ""}
+              value={icms}
+              onChange={(e) => setIcms(e.target.value)}
             />
             <p className="text-xs text-texto-2">
               {negocio.icmsEmpresa != null ? `Vazio vale ${percentualParaCampo(negocio.icmsEmpresa)}%, o ICMS da empresa.` : "Vazio vale o ICMS da empresa."}{" "}
               Mude só se a conta do cliente tiver outro ICMS (ex.: rural isento: 0). Ao mudar, o cálculo do kit fica
               desatualizado até recalcular.
             </p>
+            {regraRural ? (
+              <div className="flex flex-col gap-1.5 rounded-lg border border-linha bg-superficie-2 px-3 py-2 text-xs text-texto-2">
+                <p>
+                  <b className="text-texto">Produtor rural na {regraRural.nome}:</b> {regraRural.regra}. Vale se o cliente tiver{" "}
+                  {regraRural.exigencia}.
+                </p>
+                <Botao
+                  type="button"
+                  variante="secundario"
+                  className="self-start"
+                  onClick={() => setIcms(percentualParaCampo(icmsRuralEfetivo(regraRural, lerNumeroBr(consumoMedio))))}
+                >
+                  Aplicar ICMS de produtor rural
+                </Botao>
+              </div>
+            ) : (
+              negocio.tipoCliente === "rural" && (
+                <p className="text-xs text-texto-2">
+                  Cliente rural: confira na conta se ele tem benefício de ICMS de produtor rural
+                  {negocio.distribuidora ? ` (a ${negocio.distribuidora} não tem regra automática)` : ""} e ajuste o ICMS acima.
+                </p>
+              )
+            )}
           </div>
           <ConsumoMesAMes inicial={negocio.consumoMensalKwh} aoCompletar={(media) => setConsumoMedio(media.toLocaleString("pt-BR"))} />
           <Campo rotulo="Unidade consumidora" name="unidade_consumidora" defaultValue={negocio.unidadeConsumidora ?? ""} />

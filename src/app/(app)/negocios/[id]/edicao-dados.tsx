@@ -31,6 +31,8 @@ export function EdicaoDados({ ficha, secao }: { ficha: Ficha; secao: "comercial"
         iluminacaoPublica: Number(negocio.iluminacao_publica_mensal),
         icms: negocio.icms == null ? null : Number(negocio.icms),
         icmsEmpresa: parametros?.icms == null ? null : Number(parametros.icms),
+        tipoCliente: negocio.qualif_tipo_cliente,
+        distribuidora: negocio.qualif_distribuidora,
         consumoMensalKwh: negocio.consumo_mensal_kwh?.map(Number) ?? null,
         fechamentoPrevistoEm: negocio.fechamento_previsto_em,
         fechamentoPrevisto: negocio.fechamento_previsto,
