@@ -37,15 +37,38 @@ export const CLASSE_ENTRADA =
 export function Campo({
   rotulo,
   erro,
+  obrigatorio = false,
+  pendente = false,
+  situacao,
   "aria-describedby": descritoPor,
   ...props
-}: InputHTMLAttributes<HTMLInputElement> & { rotulo: string; erro?: string | null }) {
+}: InputHTMLAttributes<HTMLInputElement> & {
+  rotulo: string;
+  erro?: string | null;
+  /** Marca com * (sem o `required` nativo, que bloquearia o envio parcial). */
+  obrigatorio?: boolean;
+  /** Obrigatório ainda vazio: borda de erro. */
+  pendente?: boolean;
+  /** Texto curto à direita do rótulo (ex.: "Salvo"). */
+  situacao?: ReactNode;
+}) {
   const idErro = erro ? `${props.id ?? props.name ?? "campo"}-erro` : undefined;
   return (
     <label className="flex flex-col gap-1 text-sm">
-      <span className="font-medium text-texto-2">{rotulo}</span>
+      <span className="flex items-baseline justify-between gap-2 font-medium text-texto-2">
+        <span>
+          {rotulo}
+          {obrigatorio && (
+            <span aria-hidden className="ml-0.5 text-dourado-texto">
+              *
+            </span>
+          )}
+        </span>
+        {situacao && <span className="text-xs font-normal text-texto-2">{situacao}</span>}
+      </span>
       <input
-        className={CLASSE_ENTRADA}
+        className={pendente ? `${CLASSE_ENTRADA} border-erro!` : CLASSE_ENTRADA}
+        aria-required={obrigatorio || undefined}
         aria-invalid={erro ? true : undefined}
         aria-describedby={[descritoPor, idErro].filter(Boolean).join(" ") || undefined}
         {...props}

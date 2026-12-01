@@ -17,7 +17,8 @@ test.beforeAll(() => {
 const CARTOES = {
   Negócio: ["Oportunidade", "Perfil do lead", "Contato"],
   "Conta e sistema": ["Conta de luz e local", "Kit personalizado"],
-  "Proposta e contrato": ["Contrato"],
+  Proposta: ["Proposta"],
+  Contrato: ["Contrato"],
   Atividades: ["Tarefas", "Notas e linha do tempo"],
 } as const;
 type Aba = keyof typeof CARTOES | "Arquivos";
@@ -75,10 +76,10 @@ test("admin: fechamento antes das abas e cada aba com só os seus cartões", asy
   const yFechamento = (await fechamento.boundingBox())!.y;
   expect(yFechamento).toBeLessThan((await nav.boundingBox())!.y);
   expect(yFechamento).toBeGreaterThan((await page.getByRole("heading", { level: 1 }).boundingBox())!.y);
-  await expect(nav.getByRole("link")).toHaveText([/^Negócio/, /^Conta e sistema/, /^Proposta e contrato/, /^Atividades/, /^Arquivos/]);
+  await expect(nav.getByRole("link")).toHaveText([/^Negócio/, /^Conta e sistema/, /^Proposta/, /^Contrato/, /^Atividades/, /^Arquivos/]);
 
   await soCartoesDa(page, "Negócio");
-  for (const aba of ["Conta e sistema", "Proposta e contrato", "Atividades", "Arquivos", "Negócio"] as const) {
+  for (const aba of ["Conta e sistema", "Proposta", "Contrato", "Atividades", "Arquivos", "Negócio"] as const) {
     await abrirAba(page, aba);
     await soCartoesDa(page, aba);
     // O fechamento fica fora das abas: está em todas, uma vez só.
@@ -95,7 +96,7 @@ test("venda concluída: os 3 marcos, o link da obra e os cartões de contrato e 
   await expect(fechamento).toContainText("Venda concluída · 3 de 3 marcos concluídos");
   await expect(fechamento.getByRole("link", { name: `Ver obra nº ${obra!.numero}` })).toBeVisible();
 
-  await abrirAba(page, "Proposta e contrato");
+  await abrirAba(page, "Contrato");
   await expect(cartao(page, "Contrato")).toBeVisible();
   await expect(cartao(page, "Pagamento")).toBeVisible();
   await expect(page.locator("#contrato")).toHaveCount(1);

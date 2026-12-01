@@ -314,14 +314,14 @@ export async function carregarFicha(atual: Vinculo, id: string, abaParam: string
   const etiquetasMarcadas = new Set((marcadas ?? []).map((m) => m.etiqueta_id));
   const etiquetasVisiveis = config.etiquetas.filter((e) => e.ativa || etiquetasMarcadas.has(e.id));
 
-  // Abas da ficha (?aba=): cada uma mostra só o seu conteúdo. Proposta e contrato só para quem pode.
+  // Abas da ficha (?aba=): cada uma mostra só o seu conteúdo. Proposta e Contrato (separadas em 01/12/2026) só para quem pode.
   const abas: { id: string; rotulo: string; contador?: number }[] = [
     { id: "visao", rotulo: "Negócio" },
     ...(ehEletroposto ? [] : [{ id: "sistema", rotulo: "Conta e sistema" }]),
     ...(ehEletroposto
       ? [{ id: "proposta", rotulo: "Eletroposto" }]
       : pode(atual.papel, PROPOSTA_E_CONTRATO)
-        ? [{ id: "proposta", rotulo: "Proposta e contrato" }]
+        ? [{ id: "proposta", rotulo: "Proposta" }, { id: "contrato", rotulo: "Contrato" }]
         : []),
     { id: "atividades", rotulo: "Atividades", contador: (tarefas ?? []).filter((t) => !t.concluida_em).length },
     { id: "arquivos", rotulo: "Arquivos", contador: anexos?.length ?? 0 },
@@ -332,7 +332,7 @@ export async function carregarFicha(atual: Vinculo, id: string, abaParam: string
     aba === "atividades" && pode(atual.papel, PEDIDOS_AOS_SETORES)
       ? await carregarTarefasSetor(supabase, { empresaId: atual.empresaId, membroId: atual.membroId, papel: atual.papel, negocioId: negocio.id, filtro: "todas" })
       : null;
-  const procuracao = aba === "proposta" && !ehEletroposto // procuração: só na aba Proposta e contrato
+  const procuracao = aba === "contrato" // procuração: só na aba Contrato
     ? { ...(await carregarProcuracaoNegocio(supabase, atual.empresaId, negocio.id)), podeCadastrarModelo: pode(atual.papel, EDITAR_MODELO_CONTRATO) } : null;
 
   return {
@@ -342,7 +342,7 @@ export async function carregarFicha(atual: Vinculo, id: string, abaParam: string
     economiaEmissao: avisoDaEconomia(modeloPadrao?.proposta_modelo_blocos, carregamento, lerTipoSistema(negocio.tipo_sistema)), registroManualIndisponivel, registrosPagamento, situacaoPagamentoSolo, mostrarPagamentoSolo, mostrarPagamentoPro, ultimoHandoff,
     podeResponderHandoff, obraDoNegocio, arquivado, precoDesatualizado, precoContratoDesatualizado, escolhaCondicao, condicaoRegistrada, vigenciaDaTela, contextoEstimativa, historicoCalculo,
     bloqueioProposta, bloqueioEmissao, bloqueioContrato, responsavelInativo, cartao, contato, pendenciasCliente, nomes, souAdmin,
-    etiquetasMarcadas, etiquetasVisiveis, abas, aba, pedidosSetor, desconto, procuracao, recusasDocumentos: aba === "proposta" && obraDoNegocio ? await carregarRecusasDocumentos(supabase, negocio.id, nomes.membro) : [],
+    etiquetasMarcadas, etiquetasVisiveis, abas, aba, pedidosSetor, desconto, procuracao, recusasDocumentos: aba === "contrato" && obraDoNegocio ? await carregarRecusasDocumentos(supabase, negocio.id, nomes.membro) : [],
   };
 }
 

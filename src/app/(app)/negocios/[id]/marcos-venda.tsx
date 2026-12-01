@@ -47,6 +47,7 @@ export function MarcosVenda({
   proposta = null,
   hrefBase = "",
   hrefProposta,
+  hrefContrato,
   soVenda = false,
   children,
 }: {
@@ -60,6 +61,8 @@ export function MarcosVenda({
   hrefBase?: string;
   /** Destino do passo "Proposta" no lugar de `hrefBase#proposta` (ex.: Conta e sistema antes da primeira proposta). */
   hrefProposta?: string;
+  /** Destino dos passos Contrato e Pagamento (aba Contrato), no lugar de `hrefBase`. */
+  hrefContrato?: string;
   /** A ação de fechamento (componente `Fechamento`), ao lado do próximo passo. */
   children?: ReactNode;
 }) {
@@ -67,7 +70,12 @@ export function MarcosVenda({
   // O contador "x de 3 marcos" só vale para a jornada completa.
   const progresso = soVenda ? null : marcos.progresso;
   const proximo = proximoPassoDaVenda(marcos, proposta, soVenda);
-  const hrefDe = (ancora: string) => (ancora === "#proposta" && hrefProposta ? hrefProposta : `${hrefBase}${ancora}`);
+  const hrefDe = (ancora: string) =>
+    ancora === "#proposta" && hrefProposta
+      ? hrefProposta
+      : (ancora === "#contrato" || ancora === "#pagamento") && hrefContrato
+        ? `${hrefContrato}${ancora}`
+        : `${hrefBase}${ancora}`;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between lg:gap-8">

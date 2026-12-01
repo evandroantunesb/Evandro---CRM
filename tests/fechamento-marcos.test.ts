@@ -340,13 +340,15 @@ describe("ficha do negócio: posição do cartão de fechamento (jornada da vend
     expect(i, trecho).toBeGreaterThanOrEqual(0);
     return i;
   };
-  const COMPONENTE_DA_ABA = { visao: "AbaVisao", sistema: "AbaSistema", proposta: "AbaProposta", atividades: "AbaAtividades", arquivos: "AbaArquivos" };
+  const COMPONENTE_DA_ABA = { visao: "AbaVisao", sistema: "AbaSistema", proposta: "AbaProposta", contrato: "AbaContrato", atividades: "AbaAtividades", arquivos: "AbaArquivos" };
   // Cartão → aba onde ele aparece.
   const CARTOES_DAS_ABAS: [string, keyof typeof ABAS_FICHA][] = [
     ['<CartaoRecolhivel titulo="Oportunidade"', "visao"],
     ['<Cartao titulo="Kit personalizado">', "sistema"],
     ['<CartaoRecolhivel titulo="Perfil do lead"', "visao"],
-    ['<Cartao titulo="Contrato">', "proposta"],
+    ['<Cartao titulo="Proposta">', "proposta"],
+    ['<Cartao titulo="Contrato">', "contrato"],
+    ['<Cartao titulo="Pagamento">', "contrato"],
     ['<Cartao titulo="Tarefas">', "atividades"],
     ['<Cartao titulo="Notas e linha do tempo">', "atividades"],
     ['<Cartao titulo="Contato">', "visao"],

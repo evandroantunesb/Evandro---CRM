@@ -108,11 +108,12 @@ export async function anexarDocumentosContrato(empresaId: string, negocioId: str
   if (error) throw error;
 }
 
-type AbaFicha = "Negócio" | "Conta e sistema" | "Proposta e contrato" | "Atividades" | "Arquivos";
+type AbaFicha = "Negócio" | "Conta e sistema" | "Proposta" | "Contrato" | "Atividades" | "Arquivos";
 const PARAMETRO_ABA: Record<AbaFicha, string> = {
   Negócio: "visao",
   "Conta e sistema": "sistema",
-  "Proposta e contrato": "proposta",
+  Proposta: "proposta",
+  Contrato: "contrato",
   Atividades: "atividades",
   Arquivos: "arquivos",
 };

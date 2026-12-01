@@ -66,7 +66,7 @@ test.describe("tipo de sistema", () => {
     await page.getByRole("button", { name: /^Salvar kit/ }).click();
     await expect.poll(async () => (await n.cliente.from("negocios").select("tipo_sistema").eq("id", n.id).single()).data!.tipo_sistema).toBe("hibrido");
 
-    await page.goto(fichaNaAba(n.id, "Proposta e contrato"));
+    await page.goto(fichaNaAba(n.id, "Proposta"));
     await page.getByLabel("Válida até").fill(AMANHA());
     await preencherCondicoes(page, "Valores de teste");
     await page.getByRole("button", { name: /^Emitir/ }).click();
@@ -86,7 +86,7 @@ test.describe("tipo de sistema", () => {
     const { error } = await n.cliente.from("negocios").update({ tipo_sistema: "offgrid" }).eq("id", n.id);
     if (error) throw error;
     await entrarComo(page, base.usuarios.vendedor, base.senha);
-    await page.goto(fichaNaAba(n.id, "Proposta e contrato"));
+    await page.goto(fichaNaAba(n.id, "Proposta"));
     await expect(page.getByText(/sistema é off-grid/)).toBeVisible();
     await page.getByLabel("Válida até").fill(AMANHA());
     await preencherCondicoes(page, "Valores de teste");

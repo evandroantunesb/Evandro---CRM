@@ -10,6 +10,7 @@ import { Fechamento } from "./fechamento";
 import { MarcosVenda, proximoPassoDaVenda } from "./marcos-venda";
 import { AbaArquivos } from "./aba-arquivos";
 import { AbaAtividades } from "./aba-atividades";
+import { AbaContrato } from "./aba-contrato";
 import { AbaProposta } from "./aba-proposta";
 import { AbaSistema } from "./aba-sistema";
 import { AbaVisao } from "./aba-visao";
@@ -131,7 +132,7 @@ export default async function DetalheNegocio({ params, searchParams }: PageProps
       )}
 
       {/* Jornada da venda: logo após o cabeçalho e fora das abas (no celular e no computador), com a
-          única instância da ação de fechamento. Os links levam à aba onde ficam proposta, contrato e pagamento. */}
+          única instância da ação de fechamento. Os links levam às abas Proposta e Contrato (contrato e pagamento). */}
       <Cartao titulo={cartao.titulo}>
         {cartao.tipo === "marcos" ? (
           <MarcosVenda
@@ -139,6 +140,7 @@ export default async function DetalheNegocio({ params, searchParams }: PageProps
             obra={obraDoNegocio}
             proposta={marcoProposta}
             hrefBase={`/negocios/${negocio.id}?aba=proposta`}
+            hrefContrato={abas.some((a) => a.id === "contrato") ? `/negocios/${negocio.id}?aba=contrato` : undefined}
             // Antes da primeira proposta, "Gerar proposta" passa por Conta e sistema (conta, estrutura e kit); de lá,
             // "Continuar para a proposta" leva ao pagamento e à emissão (30/11/2026).
             hrefProposta={
@@ -177,6 +179,7 @@ export default async function DetalheNegocio({ params, searchParams }: PageProps
       {aba === "sistema" && <AbaSistema ficha={ficha} />}
       {/* Eletroposto: a aba mostra só o eletroposto (proposta própria; contrato e pagamento ficam de fora). */}
       {aba === "proposta" && <AbaProposta ficha={ficha} />}
+      {aba === "contrato" && <AbaContrato ficha={ficha} />}
       {aba === "atividades" && <AbaAtividades ficha={ficha} />}
       {aba === "arquivos" && <AbaArquivos ficha={ficha} />}
     </div>

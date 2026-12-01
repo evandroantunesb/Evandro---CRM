@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { CampoArquivo } from "@/components/campo-arquivo";
 import { CampoMoeda } from "@/components/campo-moeda";
+import { ConsumoMesAMes } from "./consumo-mes-a-mes";
 import { Botao, Campo, Mensagem, Selecao } from "@/components/ui";
 import { registrarAnexo } from "@/lib/acoes/anexos";
 import { editarNegocio } from "@/lib/acoes/negocios";
@@ -11,7 +12,6 @@ import { enviarArquivos } from "@/lib/anexos-navegador";
 import { arquivosEscolhidos, metaArquivo, problemaArquivo } from "@/lib/anexos-regras";
 import { descontoTotal, formatarPercentual } from "@/lib/condicoes-pagamento-proposta";
 import { formatarMesAno, formatarMoeda, lerNumeroBr } from "@/lib/formatacao";
-import { MESES_ABREV, mediaDosMeses } from "@/lib/geracao-mensal";
 import { percentualParaCampo } from "@/lib/percentual-exibicao";
 import { criarClienteNavegador } from "@/lib/supabase/navegador";
 import type { ResultadoAcao } from "@/lib/tipos";
@@ -294,56 +294,5 @@ export function EdicaoNegocio({
         <Mensagem resultado={resultado} />
       </div>
     </form>
-  );
-}
-
-/**
- * Consumo mês a mês (proposta completa, PR 4; prévia aprovada em 25/11/2026): os 12 meses da fatura, opcionais, só para
- * o gráfico "Geração e consumo mês a mês" da proposta. Campos `consumo_mes_01`…`12`; 12 ou nenhum (o servidor confere).
- */
-function ConsumoMesAMes({ inicial, aoCompletar }: { inicial: number[] | null; aoCompletar: (media: number) => void }) {
-  const [valores, setValores] = useState<string[]>(() => MESES_ABREV.map((_, i) => (inicial?.[i] != null ? String(inicial[i]).replace(".", ",") : "")));
-  const numeros = valores.map((v) => lerNumeroBr(v));
-  const completos = numeros.every((n) => n != null && n >= 0) ? (numeros as number[]) : null;
-  return (
-    <fieldset data-testid="consumo-mes-a-mes" className="flex flex-col gap-3 rounded-xl border border-dourado bg-dourado/10 p-4 md:col-span-2">
-      <legend className="sr-only">Consumo mês a mês (kWh)</legend>
-      <div className="flex flex-wrap items-center gap-2" aria-hidden>
-        <p className="text-sm font-semibold text-texto">Consumo mês a mês (kWh)</p>
-        <span className="rounded-full bg-dourado/25 px-2.5 py-0.5 text-xs font-medium text-texto">Novo</span>
-        <span className="rounded-full bg-superficie-2 px-2.5 py-0.5 text-xs font-medium text-texto-2">opcional</span>
-      </div>
-      <p className="text-xs leading-relaxed text-texto-2">
-        Copie o histórico de 12 meses da fatura para o gráfico &quot;Geração e consumo mês a mês&quot; da proposta. Com os 12
-        preenchidos, o consumo médio passa a ser a média deles. Preencha os 12 ou deixe todos vazios (mês sem consumo = 0).
-      </p>
-      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-        {MESES_ABREV.map((mes, i) => (
-          <label key={mes} className="flex flex-col gap-1 text-xs font-semibold text-texto-2">
-            {mes}
-            <input
-              name={`consumo_mes_${String(i + 1).padStart(2, "0")}`}
-              inputMode="decimal"
-              value={valores[i]}
-              onChange={(ev) => {
-                const novos = valores.map((x, j) => (j === i ? ev.target.value : x));
-                setValores(novos);
-                const n = novos.map((v) => lerNumeroBr(v));
-                if (n.every((x) => x != null && x >= 0)) aoCompletar(mediaDosMeses(n as number[]));
-              }}
-              className="min-h-11 w-full rounded-lg border border-linha bg-superficie px-2.5 text-base tabular-nums text-texto"
-            />
-          </label>
-        ))}
-      </div>
-      {completos && (
-        <p data-testid="consumo-mes-a-mes-media" className="flex flex-wrap gap-x-4 gap-y-1 rounded-lg bg-superficie px-3 py-2 text-sm text-texto-2">
-          <span>
-            Média dos 12 meses: <b className="tabular-nums text-texto">{mediaDosMeses(completos).toLocaleString("pt-BR")} kWh</b>{" "}
-            (vai para o consumo médio)
-          </span>
-        </p>
-      )}
-    </fieldset>
   );
 }

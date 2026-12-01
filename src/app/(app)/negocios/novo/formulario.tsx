@@ -482,7 +482,8 @@ export function FormularioNegocio({
           avisos.push("anexos");
         }
       }
-      router.push(`/negocios/${r.negocioId}${avisos.length ? `?avisos=${avisos.join(",")}` : ""}`);
+      // O próximo passo do negócio solar é a conta e o kit: a ficha já abre em Conta e sistema (01/12/2026).
+      router.push(`/negocios/${r.negocioId}?aba=sistema${avisos.length ? `&avisos=${avisos.join(",")}` : ""}`);
     });
   }
 

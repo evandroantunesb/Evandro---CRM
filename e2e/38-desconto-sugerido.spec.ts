@@ -75,7 +75,7 @@ const cartaoDesconto = (page: Page) => page.locator("#desconto");
 
 test("vendedora: valor abaixo do sugerido além do limite pede aprovação", async ({ page }) => {
   await entrarComo(page, base.usuarios.vendedor, base.senha);
-  await page.goto(fichaNaAba(negocioId, "Proposta e contrato"));
+  await page.goto(fichaNaAba(negocioId, "Proposta"));
   const cartao = cartaoDesconto(page);
   await expect(cartao.getByRole("heading", { name: "Desconto", exact: true })).toBeVisible();
   await expect(cartao).toContainText(/Preço sugerido: R\$\s30\.000,00 · valor do negócio: R\$\s28\.000,00 · desconto de 6,67%/);
@@ -119,7 +119,7 @@ test("gestor: aprova pelo Início", async ({ page }) => {
 
 test("vendedora: pedido aprovado libera o desconto", async ({ page }) => {
   await entrarComo(page, base.usuarios.vendedor, base.senha);
-  await page.goto(fichaNaAba(negocioId, "Proposta e contrato"));
+  await page.goto(fichaNaAba(negocioId, "Proposta"));
   const cartao = cartaoDesconto(page);
   await expect(cartao.getByText("Aprovado", { exact: true })).toBeVisible();
   await expect(cartao).toContainText(`Aprovado por ${base.usuarios.gestor.nome}`);
