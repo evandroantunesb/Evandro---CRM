@@ -2,14 +2,17 @@
 
 ## Ponto de retomada (01/12/2026, tarde)
 
-- **Produção:** `main` em `44262ab` (#463). Pendências dos testes do Evandro de 01/12, em cinco frentes (A a E); A, B e C mescladas:
+- **Produção:** `main` em `39b536f` (#466). Pendências dos testes do Evandro de 01/12, em cinco frentes (A a E), todas mescladas:
   - #461 (A, sem migration): o vendedor gera o contrato de negócio ganho quando a condição escolhida não muda o valor; a trava e o aviso valem só quando muda (aí é correção de valor, só admin ou gestor, como o banco já exigia).
   - #462 (B, sem migration; prévia aprovada no canvas "Prévia: ficha do negócio (PR B)"): a aba "Proposta e contrato" virou **Proposta** e **Contrato** (dados do cliente, documentos, contrato, procuração e pagamento); links antigos com âncora do contrato (avisos gravados) levam à aba nova (`ancora-contrato.tsx`). Dados do cliente salvam sozinhos ao sair do campo ("Salvo"), com * nos obrigatórios do contrato (`camposObrigatoriosContrato`) e borda de erro nos que faltam. Consumo mês a mês recolhido. Novo negócio solar abre em "Conta e sistema". `Campo` ganhou `obrigatorio`, `pendente` e `situacao`.
   - #463 (C): emitir a proposta leva o negócio aberto à primeira etapa ativa "proposta" do funil, à frente da atual (não volta, não pula, não trava a emissão se faltar campo obrigatório; `deal.stage_changed` não pontua). Sem data prevista, o Forecast estima: primeiro envio da proposta + mediana da empresa da proposta ao ganho (`ciclo_proposta_ganho_dias`, 12 meses, a partir de 5 ganhos; senão 30 dias), marcada "estimada"; a data do vendedor vale mais. Migration `20270101100000_forecast_proposta_etapa_ciclo.sql` aplicada em 01/12 antes do merge (tag `migracao-pr463-071ebb6`; dry-run 46628287933, aplicação 46628562011), autorizada e aprovada pelo Evandro no `producao-banco`.
   - #457 (sem migration): PDF solar em fundo branco, com o investimento no fim.
+  - #465 (D, sem migration): no novo negócio, a distribuidora é sugerida pelo CEP (código IBGE do ViaCEP), pela cidade com a UF ou pelo contato escolhido; nunca troca o que o vendedor escolheu. Base `src/lib/dados/distribuidora-por-municipio.json` (5.567 municípios: a distribuidora com mais sistemas ligados), gerada por `scripts/aneel/gerar-distribuidora-municipio.mjs` da relação de micro e minigeração da ANEEL (só município e distribuidora); a sigla da tarifa vem pelo CNPJ.
+  - #466 (E, sem migration; valores aprovados pelo Evandro): no negócio rural, "Aplicar ICMS de produtor rural" preenche o ICMS da conta pela regra da distribuidora (`src/lib/icms-rural.ts`): Copel, CPFL Paulista e Coelba 0%; Celesc 12% até 500 kWh e 17% acima (média pelo consumo); Equatorial Goiás 12%. Cemig, Energisa MT e MS ficam manuais até confirmar a regra.
 - **Testes:** em cada PR, typecheck, lint e os testes das áreas tocadas. Na #463, suíte inteira com a migration no banco local: 3.421 passaram; as falhas são das suítes instáveis de sempre (passam sozinhas), menos `rls › auditoria`, que falha também na `main`. Os e2e das #462 foram atualizados mas não rodaram (job `navegador` pulado no CI).
 - **Pendências do Evandro:** conferir no app a ficha nova (abas, "Salvo", Conta e sistema ao criar) e o negócio da Sara Boffe no Forecast (sem nova emissão, mover à mão para "Proposta enviada" se ainda estiver antes); testar o eletroposto com uma e duas potências e revisar os parâmetros do retorno; testar o PDF solar novo.
-- **Próximo:** D, concessionária sugerida pela cidade/CEP (falta a fonte de dados município → distribuidora) e E, isenção de ICMS rural por concessionária (pesquisar e levar ao Evandro decidir). Aguardando comando.
+- **Pendências:** confirmar a regra do ICMS rural de Cemig, Energisa MT e Energisa MS (fontes conflitantes); atualizar a base de distribuidora por município de tempos em tempos (rodar o script com o CSV novo da ANEEL).
+- **Próximo:** aguardando comando.
 
 ## Ponto de retomada anterior (01/12/2026, manhã)
 
