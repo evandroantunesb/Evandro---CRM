@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { ReactNode } from "react";
 import {
   CATALOGO_ELETROPOSTO,
   MODELOS_ELETROPOSTO,
@@ -19,6 +19,8 @@ export type DadosPropostaEletroposto = {
   precos: Partial<Record<ModeloEletroposto, number>>;
   cliente: { nome: string; endereco: string | null; telefone: string | null };
   empresa: { nome: string };
+  /** Foto de capa da empresa (link temporário); nula = a capa sai com um painel claro. */
+  fotoCapaUrl: string | null;
   consultor: { nome: string | null; whatsapp: string | null };
 };
 
@@ -42,15 +44,11 @@ const ITENS_INCLUSOS: { item: string; inclui: Record<ModeloEletroposto, boolean>
 
 const FAIXAS_FIDELIDADE = ["Até 19.999 kWh", "De 20.000 a 49.999 kWh", "De 50.000 a 199.999 kWh", "A partir de 200.000 kWh"];
 
-const ESPECIFICACOES = [
-  { rotulo: "Potência", valor: `${PREMISSAS_ELETROPOSTO.potenciaKw} kW`, sub: "2 módulos de 40 kW" },
-  { rotulo: "Pontos de recarga", valor: `${PREMISSAS_ELETROPOSTO.pontosRecarga} pontos`, sub: "Corrente contínua" },
-  { rotulo: "Entrada", valor: "380/400 Vca", sub: "Trifásico, 129 A por fase" },
-  { rotulo: "Saída", valor: "200 a 1000 Vcc", sub: "Corrente de até 200 A" },
-  { rotulo: "Eficiência", valor: "95% ou mais", sub: "Fator de potência de 0,99" },
-  { rotulo: "Proteção", valor: "IP54 e IK10", sub: "Uso interno e externo" },
-  { rotulo: "Operação", valor: "-25 °C a +50 °C", sub: "Altitude de até 2000 m" },
-  { rotulo: "Dimensões e peso", valor: "1500×700×430 mm", sub: "Peso de 166 kg" },
+const ETAPAS = [
+  { titulo: "Escolha do produto", desc: "Basic, Full ou Full Screen" },
+  { titulo: "Avaliação do ponto", desc: "Carga e posicionamento" },
+  { titulo: "Contrato", desc: "Investimento e Pacote Fidelidade" },
+  { titulo: "Instalação e ativação", desc: "Publicação no aplicativo" },
 ];
 
 /** Lista em português: "a", "a e b", "a, b e c". */
@@ -58,41 +56,42 @@ function lista(itens: string[]) {
   return itens.length <= 1 ? (itens[0] ?? "") : `${itens.slice(0, -1).join(", ")} e ${itens[itens.length - 1]}`;
 }
 
-function Cabecalho({ dados }: { dados: DadosPropostaEletroposto }) {
+function Folha({ dados, pagina, capa = false, children }: { dados: DadosPropostaEletroposto; pagina: number; capa?: boolean; children: ReactNode }) {
   return (
-    <>
-      <div className="page-top-bar" />
-      <header className="page-header">
-        <div className="page-header-brand">
-          <span>{dados.empresa.nome}</span>
+    <section className={`folha${capa ? " capa" : ""}`}>
+      <div className="faixa" aria-hidden="true">
+        <span />
+        <span />
+      </div>
+      <header className="topo">
+        <span className="empresa">{dados.empresa.nome}</span>
+        <div className="meta">
+          <strong>PROPOSTA COMERCIAL</strong>
+          <span>
+            Nº {dados.numero} · {dataBr(new Date(dados.emitidaEm))}
+          </span>
         </div>
-        <div className="page-header-tag">Eletroposto · {dados.cliente.nome}</div>
       </header>
-    </>
-  );
-}
-
-function Rodape({ dados, pagina }: { dados: DadosPropostaEletroposto; pagina: number }) {
-  return (
-    <>
-      <div className="nota-ilustrativa">{NOTA_ILUSTRATIVA}</div>
-      <footer className="page-footer">
-        <div>{dados.empresa.nome}</div>
-        <div>{pagina} / 4</div>
+      {children}
+      <footer className="rodape">
+        <span>{dados.empresa.nome}</span>
+        <span>{String(pagina).padStart(2, "0")} / 03</span>
       </footer>
-    </>
+    </section>
   );
 }
 
 /**
- * As 4 páginas da proposta de eletroposto (modelo IBS): capa, simulação comercial, resumo técnico e
- * investimento. Com um modelo, ele é o destaque; com vários, a proposta é comparativa: preços lado a lado
- * (nunca somados), retorno por modelo e só as colunas escolhidas na tabela do que cada um inclui.
+ * As 3 folhas da proposta de eletroposto (prévia em fundo branco aprovada pelo Evandro em 30/11/2026), na mesma
+ * estrutura das propostas solares: capa com a foto da empresa, o nome do cliente, os números e o resultado do mês; "O
+ * que você recebe" (equipamento, garantia, o que cada modelo inclui, Pacote Fidelidade e etapas); "Seu investimento" por
+ * último (valor à vista, financiamento, retorno e contato). Com um modelo, ele é o destaque; com vários, a proposta é
+ * comparativa: preços lado a lado (nunca somados), retorno por modelo e só as colunas escolhidas na tabela.
  */
 export function DocumentoEletroposto({ dados }: { dados: DadosPropostaEletroposto }) {
   const modelos = MODELOS_ELETROPOSTO.filter((m) => dados.modelos.includes(m));
   const comparativo = modelos.length > 1;
-  const unico = comparativo ? null : modelos[0];
+  const unico = comparativo ? null : modelos[0]!;
   const preco = (m: ModeloEletroposto) => dados.precos[m] ?? CATALOGO_ELETROPOSTO[m].preco;
   const nome = (m: ModeloEletroposto) => CATALOGO_ELETROPOSTO[m].nome;
 
@@ -100,402 +99,379 @@ export function DocumentoEletroposto({ dados }: { dados: DadosPropostaEletropost
   const cenario = cenarioMensal();
   const retornos = modelos.map((m) => ({ modelo: m, meses: paybackMeses(m, preco(m)) }));
   const mesesValidos = retornos.map((r) => r.meses).filter((m): m is number => m != null);
-  const paybackTexto = !mesesValidos.length
+  const textoRetorno = !mesesValidos.length
     ? "n/d"
     : Math.min(...mesesValidos) === Math.max(...mesesValidos)
-      ? String(mesesValidos[0])
-      : `${Math.min(...mesesValidos)}–${Math.max(...mesesValidos)}`;
+      ? `~${mesesValidos[0]} meses`
+      : `~${Math.min(...mesesValidos)} a ${Math.max(...mesesValidos)} meses`;
   const comEcossistema = modelos.includes("screen");
   const temBasic = modelos.includes("basic");
   const temFull = modelos.some((m) => m !== "basic");
-  const destaque = unico ? nome(unico) : "Comparativo de modelos";
 
   const emitida = new Date(dados.emitidaEm);
   const validade = new Date(emitida.getTime() + p.validadeDias * 86_400_000);
-
-  const alturaCusto = Math.max(8, Math.round((100 * cenario.custo) / cenario.faturamento));
-  const alturaResultado = Math.max(8, Math.round((100 * Math.max(cenario.resultado, 0)) / cenario.faturamento));
   const whatsappDigitos = dados.consultor.whatsapp?.replace(/\D/g, "") ?? "";
 
+  // Retorno mês a mês do modelo único (no comparativo, só os cartões por modelo).
+  const resultadoMes = unico ? cenario.resultado + receitaEcossistemaMensal(unico) : 0;
+  const mesesGrafico = 24;
+  const acumulado = unico ? Array.from({ length: mesesGrafico }, (_, i) => resultadoMes * (i + 1)) : [];
+  const topoGrafico = unico ? Math.max(preco(unico), ...acumulado) * 1.12 : 1;
+
   return (
-    <div className="preview-stage">
-      {/* ==================== PÁGINA 1 CAPA ==================== */}
-      <section className="a4-page cover-page">
-        <div className="cover-gold-bar" />
-        {/* eslint-disable-next-line @next/next/no-img-element -- capa impressa em A4: sem otimização do next/image */}
-        <img className="cover-bg-img" src="/eletroposto/capa.jpg" alt="Eletroposto com carregador e dois veículos elétricos ao entardecer" />
-        <div className="cover-scrim" />
-        <div className="cover-content">
-          <header className="cover-top">
-            <div className="brand-title">{dados.empresa.nome}</div>
-            <div className="cover-meta">
-              <div>
-                Proposta <strong>#{dados.numero}</strong>
-              </div>
-              <div>
-                Emissão <strong>{dataBr(emitida)}</strong> · Validade <strong>{p.validadeDias} dias</strong>
-              </div>
-            </div>
-          </header>
-
-          <div className="cover-bottom-block">
-            <div className="cover-accent-dash" />
-            <div className="cover-kicker">Proposta Comercial · {destaque}</div>
-            <h1 className="cover-client">{dados.cliente.nome}</h1>
-            <div className="cover-address">
-              {dados.cliente.endereco && <div className="cover-id-line">{dados.cliente.endereco}</div>}
-              {dados.cliente.telefone && <div className="cover-id-line">WhatsApp: {dados.cliente.telefone}</div>}
-            </div>
-            <div className="cover-divider" />
-            <div className="cover-metrics-grid">
-              <div className="cover-metric-card destaque">
-                <div className="metric-label">Faturamento médio por mês</div>
-                <div className="metric-value">{brl0(cenario.faturamento)}</div>
-                <div className="metric-sub">Cenário realista, com {numero(cenario.recargas)} recargas por mês</div>
-              </div>
-              <div className="cover-metric-card">
-                <div className="metric-label">Potência do carregador</div>
-                <div className="metric-value acento">{p.potenciaKw} kW</div>
-                <div className="metric-sub">{p.pontosRecarga} pontos de recarga</div>
-              </div>
-              <div className="cover-metric-card">
-                <div className="metric-label">Tempo para se pagar</div>
-                <div className="metric-value">~{paybackTexto} meses</div>
-                <div className="metric-sub">
-                  {unico ? nome(unico) : "Conforme o modelo"}, com {p.descontoPct}% de desconto na energia
-                </div>
-              </div>
-            </div>
+    <div className="palco">
+      {/* ==================== FOLHA 1: CAPA ==================== */}
+      <Folha dados={dados} pagina={1} capa>
+        {dados.fotoCapaUrl ? (
+          <div className="foto">
+            {/* eslint-disable-next-line @next/next/no-img-element -- capa impressa em A4: sem otimização do next/image */}
+            <img src={dados.fotoCapaUrl} alt="" />
+          </div>
+        ) : (
+          <div className="foto vazia" aria-hidden="true" />
+        )}
+        <div className="preparado">
+          <small>PREPARADO PARA</small>
+          <h1>{dados.cliente.nome}</h1>
+          {(dados.cliente.endereco || dados.cliente.telefone) && (
+            <p>{[dados.cliente.endereco, dados.cliente.telefone ? `WhatsApp: ${dados.cliente.telefone}` : null].filter(Boolean).join(" · ")}</p>
+          )}
+        </div>
+        <div className="numeros">
+          <div>
+            <small>POTÊNCIA DO CARREGADOR</small>
+            <strong>{p.potenciaKw}</strong>
+            <em>kW · {p.pontosRecarga} pontos</em>
+          </div>
+          <div>
+            <small>RECARGAS POR MÊS</small>
+            <strong>{numero(cenario.recargas)}</strong>
+            <em>no cenário realista</em>
+          </div>
+          <div>
+            <small>ENERGIA VENDIDA</small>
+            <strong>{numero(p.kwhMes)}</strong>
+            <em>kWh/mês</em>
           </div>
         </div>
-        <div className="nota-ilustrativa">{NOTA_ILUSTRATIVA}</div>
-      </section>
-
-      {/* ==================== PÁGINA 2 FATURAMENTO, RETORNO E PACOTE FIDELIDADE ==================== */}
-      <section className="a4-page">
-        <Cabecalho dados={dados} />
-        <div className="page-body">
-          <div className="clean-card">
-            <h2 className="card-heading">Faturamento médio no cenário realista</h2>
-            <div className="bill-comparison">
-              <div className="bars-stage">
-                <div className="bar-col">
-                  <div className="bar-v fat" style={{ height: 100 }} />
-                  <div className="bar-caption">Faturamento</div>
-                  <div className="bar-amount">{brl0(cenario.faturamento)}</div>
-                </div>
-                <div className="bar-col">
-                  <div className="bar-v custo" style={{ height: alturaCusto }} />
-                  <div className="bar-caption">Energia e rede</div>
-                  <div className="bar-amount">{brl0(cenario.custo)}</div>
-                </div>
-                <div className="bar-col">
-                  <div className="bar-v res" style={{ height: alturaResultado }} />
-                  <div className="bar-caption">Resultado</div>
-                  <div className="bar-amount acento">{brl0(cenario.resultado)}</div>
-                </div>
-              </div>
-
-              <div className="savings-highlight">
-                <div className="savings-small">Resultado mensal estimado</div>
-                <div className="savings-big">{brl0(cenario.resultado)}/mês</div>
-                <div className="savings-year">{brl0(cenario.resultado * 12)} em 12 meses</div>
-                <div className="savings-note">
-                  ⚡ Com esse resultado,{" "}
-                  {lista(
-                    retornos.map((r) => (
-                      `o ${nome(r.modelo)} se paga em cerca de ${r.meses == null ? "n/d" : `${r.meses} meses`}`
-                    )),
-                  )}
-                  .
-                  {comEcossistema && (
-                    <span className="eco-note">
-                      No IBS Full Screen, o retorno considera ainda {brl0(receitaEcossistemaMensal("screen"))} por mês de receitas da tela e do
-                      ecossistema IBS, uma estimativa.
-                    </span>
-                  )}
-                </div>
-              </div>
+        <div className="corpo">
+          <div>
+            <div className="secao">
+              <h3>O resultado aparece todo mês.</h3>
+              <span>CENÁRIO ILUSTRATIVO</span>
             </div>
-
-            <div className="system-grid-4" style={{ marginTop: 14 }}>
-              <div className="sys-pill">
-                <div className="sys-pill-label">Potência</div>
-                <div className="sys-pill-value">{p.potenciaKw} kW</div>
-                <div className="sys-pill-sub">Carregador de recarga rápida</div>
+            <div className="resumo">
+              <div className="destaque">
+                <small>RESULTADO MENSAL ESTIMADO</small>
+                <strong>{brl0(cenario.resultado)}</strong>
+                <p>
+                  <b className="dourado">{brl0(cenario.resultado * 12)}</b> em 12 meses
+                </p>
               </div>
-              <div className="sys-pill">
-                <div className="sys-pill-label">Pontos de recarga</div>
-                <div className="sys-pill-value">{p.pontosRecarga} pontos</div>
-                <div className="sys-pill-sub">No mapa do aplicativo de recarga</div>
-              </div>
-              <div className="sys-pill">
-                <div className="sys-pill-label">Recargas por mês</div>
-                <div className="sys-pill-value">{numero(cenario.recargas)}</div>
-                <div className="sys-pill-sub">Média de {p.kwhPorRecarga} kWh por recarga</div>
-              </div>
-              <div className="sys-pill">
-                <div className="sys-pill-label">Energia vendida</div>
-                <div className="sys-pill-value">{numero(p.kwhMes)} kWh</div>
-                <div className="sys-pill-sub">A {brl2(p.vendaKwh)} por kWh ao motorista</div>
-              </div>
-            </div>
-            <div className="fine">
-              Retorno calculado {unico ? `para o ${nome(unico)}` : "para cada modelo"}, com {p.descontoPct}% de desconto na energia, venda ao
-              motorista a {brl2(p.vendaKwh)} por kWh e tarifa de referência de {brl2(p.tarifaKwh)} por kWh. Os resultados já descontam o custo
-              da energia e o uso da rede. {comEcossistema && "No IBS Full Screen, o retorno soma as receitas estimadas da tela e do ecossistema IBS. "}O
-              volume de recargas é um cenário de demanda e não constitui garantia de faturamento.
-            </div>
-          </div>
-
-          <div className="clean-card">
-            <h2 className="card-heading">Pacote Fidelidade IBS, energia mais barata para o seu carregador</h2>
-            <p className="card-lead">
-              Exclusivo para quem compra carregadores IBS. Quanto mais energia você contrata, maior o desconto na tarifa da concessionária e maior
-              a sua margem em cada kWh vendido.
-            </p>
-            <div className="tier-grid">
-              {p.faixasFidelidade.map((desconto, i) => (
-                <div key={desconto} className={`tier${desconto === p.descontoPct ? " active" : ""}`}>
-                  <div className="tier-range">{FAIXAS_FIDELIDADE[i]}</div>
-                  <div className="tier-disc">{desconto}%</div>
-                  <div className="tier-sub">
-                    de desconto na tarifa
-                    <br />
-                    Margem <strong>{brl2(margemPorKwh(desconto))}</strong>/kWh
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div className="fine">
-              Modelos de aquisição com pacote de créditos feito na compra do produto podem levar o desconto a até 50%. Consulte a nossa equipe. A
-              margem por kWh varia conforme a concessionária e a localidade do ponto.
-            </div>
-          </div>
-        </div>
-        <Rodape dados={dados} pagina={2} />
-      </section>
-
-      {/* ==================== PÁGINA 3 EQUIPAMENTO, GARANTIA E ESCOPO ==================== */}
-      <section className="a4-page">
-        <Cabecalho dados={dados} />
-        <div className="page-body">
-          <div className="clean-card">
-            <h2 className="card-heading">Resumo técnico do carregador</h2>
-            <div className="tech-version">
-              Carregador de <strong>{p.potenciaKw} kW</strong>, disponível <strong>sem tela</strong> no IBS Basic e no IBS Full, e{" "}
-              <strong>com tela de mídia</strong> no IBS Full Screen.
-            </div>
-            <div className="tech-specs">
-              {ESPECIFICACOES.map((e) => (
-                <div key={e.rotulo} className="sys-pill">
-                  <div className="sys-pill-label">{e.rotulo}</div>
-                  <div className="sys-pill-value">{e.valor}</div>
-                  <div className="sys-pill-sub">{e.sub}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="clean-card">
-            <h2 className="card-heading">Garantia e assistência técnica</h2>
-            <div className="warr-grid">
-              <div className="warr-card">
-                <div className="equip-name">Carregador IBS de {p.potenciaKw} kW</div>
-                <div className="equip-desc">Homologado, com peças de reposição.</div>
-                <div className="equip-warranty">Conforme contrato</div>
-              </div>
-              <div className="warr-card">
-                <div className="equip-name">Suporte remoto 24/7</div>
-                <div className="equip-desc">Assistência técnica ao carregador e ao software.</div>
-                <div className="equip-warranty">Incluído</div>
-              </div>
-              <div className="warr-card">
-                <div className="equip-name">Software e pagamento</div>
-                <div className="equip-desc">Gestão e cobrança pelo aplicativo de recarga.</div>
-                <div className="equip-warranty">Incluído</div>
-              </div>
-            </div>
-          </div>
-
-          <div className="clean-card">
-            <h2 className="card-heading">O que cada produto inclui</h2>
-            <div className="ptable" style={{ "--colunas": modelos.length } as CSSProperties}>
-              <div className="pt-row pt-head">
-                <div className="pt-cell">Item</div>
-                {modelos.map((m) => (
-                  <div key={m} className={`pt-cell pt-prod-cell${m === unico ? " featured" : ""}`}>
-                    <div className="pt-prod">{nome(m)}</div>
-                    <div className="pt-sub">{CATALOGO_ELETROPOSTO[m].tag}</div>
-                  </div>
-                ))}
-              </div>
-              {ITENS_INCLUSOS.map((linha) => (
-                <div key={linha.item} className="pt-row">
-                  <div className="pt-cell">{linha.item}</div>
-                  {modelos.map((m) => (
-                    <div key={m} className={`pt-cell mark${m === unico ? " featured" : ""}`}>
-                      {linha.inclui[m] ? (
-                        <span className="ck" aria-label="Incluído">
-                          ✓
-                        </span>
-                      ) : (
-                        <span className="xx" aria-label="Não incluído">
-                          ✕
-                        </span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </div>
-            <div className="scope-box-out">
-              <div className="scope-title-out">✕ O que não está incluso</div>
-              <ul className="scope-list">
-                <li>
-                  • <strong>Obras civis de grande porte.</strong> As obras relacionadas à instalação do produto estão incluídas.
-                </li>
-                {temBasic && (
-                  <li>
-                    • <strong>No IBS Basic,</strong> projeto, trâmites com a concessionária e obras de rede e de padrão de entrada ficam por conta do
-                    cliente, quando necessários.
-                  </li>
-                )}
-              </ul>
-            </div>
-          </div>
-        </div>
-        <Rodape dados={dados} pagina={3} />
-      </section>
-
-      {/* ==================== PÁGINA 4 INVESTIMENTO, PAGAMENTO E PRÓXIMOS PASSOS ==================== */}
-      <section className="a4-page">
-        <Cabecalho dados={dados} />
-        <div className="page-body">
-          <div className="clean-card">
-            <h2 className="card-heading">{comparativo ? "Comparativo de investimento · escolha uma opção" : "Investimento à vista"}</h2>
-            {unico ? (
-              <div className="dark-investment-card">
+              <div className="comparacao">
                 <div>
-                  <div className="inv-kicker">Valor à vista, {nome(unico)}</div>
-                  <div className="inv-total-value">{brl0(preco(unico))}</div>
+                  <div className="linha">
+                    <span>Faturamento</span>
+                    <b>{brl0(cenario.faturamento)}</b>
+                  </div>
+                  <div className="trilho">
+                    <i style={{ width: "100%", background: "var(--escuro2)" }} />
+                  </div>
                 </div>
-                <div className="inv-badge-right">
+                <div>
+                  <div className="linha">
+                    <span>Energia e rede</span>
+                    <b>{brl0(cenario.custo)}</b>
+                  </div>
+                  <div className="trilho">
+                    <i style={{ width: `${Math.round((100 * cenario.custo) / cenario.faturamento)}%`, background: "var(--acento)" }} />
+                  </div>
+                </div>
+                <p>
+                  {lista(retornos.map((r) => `${nome(r.modelo)} se paga em cerca de ${r.meses == null ? "n/d" : `${r.meses} meses`}`))}
+                </p>
+              </div>
+            </div>
+          </div>
+          <p className="nota">{NOTA_ILUSTRATIVA}</p>
+        </div>
+      </Folha>
+
+      {/* ==================== FOLHA 2: O QUE VOCÊ RECEBE ==================== */}
+      <Folha dados={dados} pagina={2}>
+        <div className="corpo">
+          <div className="titulo-folha">
+            <p className="sobre">EQUIPAMENTO, ESCOPO E PACOTE FIDELIDADE</p>
+            <h2>O que você recebe.</h2>
+          </div>
+          <div>
+            <table className="tabela">
+              <tbody>
+                <tr>
+                  <th scope="row">Potência e pontos</th>
+                  <td>
+                    <b>
+                      {p.potenciaKw} kW · {p.pontosRecarga} pontos de recarga
+                    </b>
+                    <small>2 módulos de 40 kW, corrente contínua. Sem tela no IBS Basic e no IBS Full; com tela de mídia no IBS Full Screen.</small>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">Alimentação</th>
+                  <td>
+                    <b>380/400 Vca trifásico</b> · saída de 200 a 1000 Vcc
+                    <small>129 A por fase; corrente de saída de até 200 A; eficiência de 95% ou mais, fator de potência de 0,99.</small>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">Robustez</th>
+                  <td>
+                    <b>IP54 e IK10</b> · uso interno e externo
+                    <small>Opera de -25 °C a +50 °C, até 2000 m de altitude; 1500×700×430 mm, 166 kg.</small>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <div className="blocos" style={{ marginTop: 12 }}>
+              <div>
+                <b>Conforme contrato</b>
+                <span>Garantia do carregador, com peças</span>
+              </div>
+              <div>
+                <b>24/7</b>
+                <span>Suporte remoto ao carregador e ao software</span>
+              </div>
+              <div>
+                <b>Incluso</b>
+                <span>Software de gestão e cobrança no aplicativo</span>
+              </div>
+            </div>
+          </div>
+          <div>
+            <table className="inclui">
+              <thead>
+                <tr>
+                  <th>O que {comparativo ? "cada modelo inclui" : `o ${nome(unico!)} inclui`}</th>
+                  {modelos.map((m) => (
+                    <th key={m}>
+                      {nome(m)}
+                      <small>{CATALOGO_ELETROPOSTO[m].tag}</small>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {ITENS_INCLUSOS.map((linha) => (
+                  <tr key={linha.item}>
+                    <td>{linha.item}</td>
+                    {modelos.map((m) => (
+                      <td key={m} className={linha.inclui[m] ? "sim" : "nao"}>
+                        {linha.inclui[m] ? "✓ incluído" : "✕ não incluído"}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="faixa-clara">
+              <b>Fora do escopo:</b> obras civis de grande porte (as obras ligadas à instalação do produto estão incluídas)
+              {temBasic && ". No IBS Basic, projeto, trâmites com a concessionária e obras de rede e de padrão de entrada ficam por conta do cliente, quando necessários"}.
+            </p>
+          </div>
+          <div>
+            <div className="secao">
+              <h3>Pacote Fidelidade: energia mais barata, margem maior.</h3>
+            </div>
+            <p>
+              Exclusivo para quem compra carregadores IBS: quanto mais energia você contrata, maior o desconto na tarifa da concessionária e maior a
+              sua margem em cada kWh vendido. O cenário desta proposta usa {p.descontoPct}% de desconto.
+            </p>
+            <div className="faixas">
+              {p.faixasFidelidade.map((desconto, i) => (
+                <div key={desconto} className={desconto === p.descontoPct ? "ativa" : undefined}>
+                  <small>{FAIXAS_FIDELIDADE[i]}</small>
+                  <b>{desconto}%</b>
+                  <span>
+                    Margem de <strong>{brl2(margemPorKwh(desconto))}</strong>/kWh
+                  </span>
+                </div>
+              ))}
+            </div>
+            <p className="nota" style={{ marginTop: 8 }}>
+              Pacotes de créditos feitos na compra do produto podem levar o desconto a até 50%. A margem por kWh varia conforme a concessionária e a
+              localidade do ponto.
+            </p>
+          </div>
+        </div>
+      </Folha>
+
+      {/* ==================== FOLHA 3: SEU INVESTIMENTO ==================== */}
+      <Folha dados={dados} pagina={3}>
+        <div className="corpo">
+          <div className="titulo-folha">
+            <p className="sobre">INVESTIMENTO E PRÓXIMOS PASSOS</p>
+            <h2>Seu investimento.</h2>
+          </div>
+          <div>
+            {unico ? (
+              <div className="valor">
+                <div>
+                  <small>VALOR À VISTA · {nome(unico).toUpperCase()}, {CATALOGO_ELETROPOSTO[unico].tag.toUpperCase()}</small>
+                  <strong>{brl0(preco(unico))}</strong>
+                </div>
+                <div className="lado">
                   PIX ou transferência
+                  {temFull && (
+                    <>
+                      <br />
+                      Prazo de até 60 dias
+                    </>
+                  )}
                   <br />
-                  <span>{CATALOGO_ELETROPOSTO[unico].tag}</span>
+                  Válida até {dataBr(validade)}
                 </div>
               </div>
             ) : (
-              <div className="comparativo">
-                <table>
-                  <tbody>
-                    {modelos.map((m) => (
-                      <tr key={m}>
-                        <td>
-                          {nome(m)} · {CATALOGO_ELETROPOSTO[m].tag}
-                        </td>
-                        <td>{brl0(preco(m))}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <small>
-                  Valores à vista, por PIX ou transferência. Os valores são alternativas individuais, não um pacote somado. Condições sujeitas a
-                  confirmação comercial e técnica.
-                </small>
+              <div className="valor">
+                <div>
+                  <small>VALORES À VISTA · ESCOLHA UMA OPÇÃO</small>
+                  <table className="comparativo">
+                    <tbody>
+                      {modelos.map((m) => (
+                        <tr key={m}>
+                          <td>
+                            {nome(m)} · {CATALOGO_ELETROPOSTO[m].tag}
+                          </td>
+                          <td>{brl0(preco(m))}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="lado">
+                  PIX ou transferência
+                  <br />
+                  Válida até {dataBr(validade)}
+                </div>
               </div>
             )}
-            {temFull && (
-              <div className="fine" style={{ marginTop: 12 }}>
-                Prazo de até 60 dias para todo o processo nos produtos Full, contados após o pagamento. Quando houver caminho crítico na
-                concessionária, o prazo pode chegar a 90 dias. A IBS protocola logo após a assinatura e acompanha cada etapa.
+            <div className="parcelas">
+              <div>
+                <b>Financiamento IBS</b>
+                <small>BV, Santander e Sol Agora, numa consulta só</small>
+                <strong>Em até 72x</strong>
               </div>
-            )}
-          </div>
-
-          <div className="clean-card">
-            <h2 className="card-heading">Mesa de financiamento IBS</h2>
-            <div className="payment-grid">
-              <div className="pay-option-box">
-                <div className="pay-option-title">🏦 Financiamento IBS</div>
-                <div className="pay-option-sub">
-                  Plataformas parceiras <strong>BV, Santander e Sol Agora</strong>, com uma consulta só para várias instituições.
-                </div>
-                <div className="inst-row">
-                  <span>Em até 72x</span>
-                  <strong>Consulte taxas e condições</strong>
-                </div>
-              </div>
-              <div className="pay-option-box">
-                <div className="pay-option-title">💳 Super Parcelamento IBS no cartão</div>
-                <div className="pay-option-sub">
-                  Cartões <strong>Visa e Mastercard</strong>, pelo limite do cartão e sem contrato de financiamento.
-                </div>
-                <div className="inst-row">
-                  <span>Em até 21x</span>
-                  <strong>Consulte taxas e condições</strong>
-                </div>
+              <div>
+                <b>Super Parcelamento no cartão</b>
+                <small>Visa e Mastercard, sem contrato de financiamento</small>
+                <strong>Em até 21x</strong>
               </div>
             </div>
-            <div className="fine" style={{ marginTop: 12 }}>
+            <p className="nota" style={{ marginTop: 8 }}>
+              {comparativo ? "Os valores são alternativas individuais, não um pacote somado. " : ""}
               Taxas e prazos sujeitos à análise de crédito e às condições de cada instituição na data da contratação.
-            </div>
+              {temFull && " Nos produtos Full, o prazo é contado após o pagamento; com caminho crítico na concessionária, pode chegar a 90 dias."}
+            </p>
           </div>
-
-          <div className="clean-card" style={{ padding: "14px 18px" }}>
-            <div className="steps-row">
-              {[
-                { titulo: "Escolha do produto", desc: "Basic, Full ou Full Screen. A IBS avalia o melhor modelo de negócio para você." },
-                { titulo: "Avaliação técnica do ponto", desc: "A IBS confere a carga disponível e o posicionamento do carregador." },
-                { titulo: "Contrato", desc: "Investimento, Pacote Fidelidade e adesão ao ecossistema IBS." },
-                { titulo: "Instalação e ativação", desc: "Montagem, publicação no aplicativo e início do faturamento." },
-              ].map((s, i) => (
-                <div key={s.titulo} className="step-item">
-                  <span className="step-num">Passo {i + 1}</span>
-                  <div className="step-title">{s.titulo}</div>
-                  <div className="step-desc">{s.desc}</div>
+          <div>
+            <div className="secao">
+              <h3>Seu retorno no cenário realista.</h3>
+              <span>CENÁRIO ILUSTRATIVO</span>
+            </div>
+            <div className="cards">
+              <div>
+                <small>FATURAMENTO</small>
+                <b>{brl0(cenario.faturamento)}</b>
+                <span>por mês</span>
+              </div>
+              <div>
+                <small>RESULTADO</small>
+                <b>{brl0(cenario.resultado)}</b>
+                <span>por mês, já sem energia e rede</span>
+              </div>
+              <div>
+                <small>RETORNO</small>
+                <b>{textoRetorno}</b>
+                <span>{comparativo ? "conforme o modelo, à vista" : `${nome(unico!)}, à vista`}</span>
+              </div>
+            </div>
+            {unico && (
+              <>
+                <div className="grafico" role="img" aria-label={`Resultado acumulado em ${mesesGrafico} meses, comparado ao investimento`}>
+                  {acumulado.map((v, i) => (
+                    <i key={i} className={v >= preco(unico) ? "pago" : undefined} style={{ height: `${(v / topoGrafico) * 100}%` }} />
+                  ))}
+                  <div className="investimento" style={{ bottom: `${(preco(unico) / topoGrafico) * 100}%` }}>
+                    <span>Investimento: {brl0(preco(unico))}</span>
+                  </div>
+                </div>
+                <div className="meses" aria-hidden="true">
+                  {acumulado.map((_, i) => (
+                    <span key={i}>{(i + 1) % 3 === 0 ? i + 1 : ""}</span>
+                  ))}
+                </div>
+                <div className="legenda">
+                  <span>
+                    <i style={{ background: "var(--cinza-barra)" }} />
+                    Ainda pagando o carregador
+                  </span>
+                  <span>
+                    <i style={{ background: "var(--acento)" }} />
+                    Já se pagou
+                  </span>
+                  <span>Meses de operação</span>
+                </div>
+              </>
+            )}
+            <p className="nota" style={{ marginTop: 8 }}>
+              Venda ao motorista a {brl2(p.vendaKwh)} por kWh, tarifa de referência de {brl2(p.tarifaKwh)} por kWh e {p.descontoPct}% de desconto na
+              energia; os resultados já descontam o custo da energia e o uso da rede.
+              {comEcossistema && ` No IBS Full Screen, o retorno soma ${brl0(receitaEcossistemaMensal("screen"))} por mês de receitas estimadas da tela e do ecossistema IBS.`}{" "}
+              O volume de recargas é um cenário de demanda e não constitui garantia de faturamento.
+            </p>
+          </div>
+          <div>
+            <div className="secao">
+              <h3>Do contrato ao primeiro carregamento.</h3>
+            </div>
+            <div className="etapas">
+              {ETAPAS.map((s, i) => (
+                <div key={s.titulo}>
+                  <i>{i + 1}</i>
+                  <b>{s.titulo}</b>
+                  <span>{s.desc}</span>
                 </div>
               ))}
             </div>
           </div>
-
-          <div className="dark-cta-card">
+          <div className="contato">
             <div>
-              <div className="cta-title">A IBS vai além de ofertar um produto, entrega solução</div>
-              <div className="cta-sub">Do projeto à operação, a IBS está ao seu lado para construir o melhor modelo de negócio para o seu ponto.</div>
-              <div className="cta-contact">
-                {dados.consultor.nome && (
-                  <>
-                    <strong>{dados.consultor.nome}</strong> ·{" "}
-                  </>
-                )}
+              <h3>Vamos tirar o seu eletroposto do papel?</h3>
+              <p>Do projeto à operação, a IBS está ao seu lado para construir o melhor modelo de negócio para o seu ponto.</p>
+              <p className="quem">
+                {dados.consultor.nome && <>{dados.consultor.nome} · </>}
                 {whatsappDigitos.length >= 10 ? (
                   <>
                     WhatsApp{" "}
-                    <a className="cta-whats" href={`https://wa.me/${whatsappDigitos.startsWith("55") ? whatsappDigitos : `55${whatsappDigitos}`}`}>
-                      {dados.consultor.whatsapp}
-                    </a>{" "}
-                    ·{" "}
+                    <a href={`https://wa.me/${whatsappDigitos.startsWith("55") ? whatsappDigitos : `55${whatsappDigitos}`}`}>{dados.consultor.whatsapp}</a> ·{" "}
                   </>
                 ) : (
                   !dados.consultor.nome && <>Fale com o seu consultor IBS · </>
                 )}
                 ibs.eco.br
-              </div>
+              </p>
             </div>
-            <div className="cta-validade">
-              Proposta válida até <strong>{dataBr(validade)}</strong>
+            <div className="validade">
+              Proposta válida até
+              <strong>{dataBr(validade)}</strong>
             </div>
           </div>
-
-          <div className="fine" style={{ marginTop: 0 }}>
+          <p className="nota">
             Documento comercial. As projeções de retorno são estimativas baseadas nas informações desta proposta e não constituem garantia de
             rentabilidade. Condições sujeitas à análise técnica do ponto e à aprovação da concessionária.
-          </div>
+          </p>
         </div>
-        <Rodape dados={dados} pagina={4} />
-      </section>
+      </Folha>
     </div>
   );
 }
