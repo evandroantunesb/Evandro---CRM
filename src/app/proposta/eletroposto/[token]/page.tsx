@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { normalizarModelos, numeroPropostaEletroposto, type ModeloEletroposto } from "@/lib/eletroposto";
+import { numeroPropostaEletroposto, opcoesDoRegistro } from "@/lib/eletroposto";
 import { caminhoDaEmpresa } from "@/lib/propostas/imagens-emissao";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
 import { DocumentoEletroposto, type DadosPropostaEletroposto } from "./documento";
@@ -40,13 +40,12 @@ async function carregar(token: string): Promise<DadosPropostaEletroposto | null>
   const caminhoFoto = identidade?.foto_capa_url ?? null;
   const foto = caminhoFoto && caminhoDaEmpresa(caminhoFoto, registro.empresa_id) ? await admin.storage.from("proposta-marca").createSignedUrl(caminhoFoto, 3600) : null;
 
-  const modelos = normalizarModelos(registro.modelos);
-  if (!modelos.length) return null;
+  const opcoes = opcoesDoRegistro(registro.modelos, registro.precos);
+  if (!opcoes.length) return null;
   return {
     numero: numeroPropostaEletroposto(negocio.numero),
     emitidaEm: registro.emitida_em,
-    modelos,
-    precos: registro.precos as Partial<Record<ModeloEletroposto, number>>,
+    opcoes,
     cliente: negocio.contatos,
     // Identidade visual do Raion por enquanto (decisão do Evandro): o nome da empresa vai em texto, sem logo.
     empresa: { nome: identidade?.nome_exibicao?.trim() || empresa?.nome || "" },

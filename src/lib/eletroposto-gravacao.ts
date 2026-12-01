@@ -1,6 +1,15 @@
 import "server-only";
 import { z } from "zod";
-import { CATALOGO_ELETROPOSTO, normalizarModelos, precosDoCatalogo, whatsappValido, type ModeloEletroposto } from "@/lib/eletroposto";
+import {
+  MAX_OPCOES_ELETROPOSTO,
+  PRECO_MAX_ELETROPOSTO,
+  potenciaValida,
+  registroDasOpcoes,
+  valorDoNegocio,
+  whatsappValido,
+  type OpcaoEletroposto,
+} from "@/lib/eletroposto";
+import { lerNumeroBr } from "@/lib/formatacao";
 import { mensagemErro } from "@/lib/erros";
 import { completarContato, type AvisoCriacao } from "@/lib/negocio-dados";
 import type { Atual, ResultadoCriacao } from "@/lib/negocios-gravacao";
@@ -10,8 +19,9 @@ import type { ResultadoAcao } from "@/lib/tipos";
 
 /**
  * Núcleo da gravação do negócio de eletroposto (como `negocios-gravacao.ts` para o solar): o cliente vem por
- * parâmetro, as ações em `@/lib/acoes/eletroposto.ts` cuidam de sessão e revalidação. Os preços nunca vêm do
- * formulário: são sempre os do catálogo, congelados no registro no momento em que os modelos são escolhidos.
+ * parâmetro, as ações em `@/lib/acoes/eletroposto.ts` cuidam de sessão e revalidação. A proposta é por potência
+ * (30/11/2026): de uma a três opções, cada uma com a potência em kW e o preço à vista que o vendedor informa,
+ * congeladas no registro (`modelos` guarda as potências; `precos`, o preço de cada).
  */
 
 const uuidOpcional = z
@@ -37,29 +47,54 @@ const esquemaNovo = z.object({
   usina_fv: simNao("tem usina fotovoltaica para fornecer a energia"),
 });
 
-const MENSAGEM_SEM_MODELO = "Escolha pelo menos um modelo de eletroposto.";
+export const MENSAGEM_SEM_OPCAO = "Informe pelo menos uma potência de carregador, com o preço.";
 
-/** Modelos marcados no formulário (campo `modelos` repetido), na ordem do catálogo. */
-function modelosDoFormulario(formData: FormData): ModeloEletroposto[] {
-  return normalizarModelos(formData.getAll("modelos"));
+/**
+ * Opções do formulário (campos `potencia` e `preco` repetidos, na mesma ordem): linha toda vazia é ignorada; potência
+ * de 1 a 999 kW, sem repetir; preço à vista positivo. Volta as opções por potência crescente, ou a mensagem do erro.
+ */
+export function opcoesDoFormulario(formData: FormData): { ok: true; opcoes: OpcaoEletroposto[] } | { ok: false; mensagem: string } {
+  const potencias = formData.getAll("potencia").map((v) => String(v).trim());
+  const precos = formData.getAll("preco").map((v) => String(v).trim());
+  const opcoes: OpcaoEletroposto[] = [];
+  for (let i = 0; i < Math.max(potencias.length, precos.length); i++) {
+    const textoPotencia = potencias[i] ?? "";
+    const textoPreco = precos[i] ?? "";
+    if (!textoPotencia && !textoPreco) continue;
+    const potenciaKw = /^\d+$/.test(textoPotencia) ? Number(textoPotencia) : NaN;
+    if (!potenciaValida(potenciaKw)) return { ok: false, mensagem: "Informe a potência do carregador em kW (número inteiro de 1 a 999)." };
+    const preco = lerNumeroBr(textoPreco);
+    if (preco == null || !(preco > 0) || preco > PRECO_MAX_ELETROPOSTO) return { ok: false, mensagem: `Informe o preço à vista do carregador de ${potenciaKw} kW.` };
+    if (opcoes.some((o) => o.potenciaKw === potenciaKw)) return { ok: false, mensagem: `A potência de ${potenciaKw} kW está repetida na proposta.` };
+    opcoes.push({ potenciaKw, preco: Math.round(preco * 100) / 100 });
+  }
+  if (!opcoes.length) return { ok: false, mensagem: MENSAGEM_SEM_OPCAO };
+  if (opcoes.length > MAX_OPCOES_ELETROPOSTO) return { ok: false, mensagem: `A proposta leva no máximo ${MAX_OPCOES_ELETROPOSTO} potências.` };
+  return { ok: true, opcoes: opcoes.sort((a, b) => a.potenciaKw - b.potenciaKw) };
 }
 
-/** Com um modelo só, o negócio já tem valor; com vários, fica sem valor até o cliente escolher. */
-export function valorDoNegocio(modelos: readonly ModeloEletroposto[]): number | null {
-  return modelos.length === 1 ? CATALOGO_ELETROPOSTO[modelos[0]].preco : null;
+/** Mesmos preços por potência, sem depender da ordem das chaves (o jsonb reordena). */
+function mesmosPrecos(gravados: unknown, novos: Record<string, number>): boolean {
+  const tabela = gravados && typeof gravados === "object" ? (gravados as Record<string, unknown>) : {};
+  const chaves = Object.keys(novos);
+  return Object.keys(tabela).length === chaves.length && chaves.every((k) => tabela[k] === novos[k]);
 }
 
 /**
- * Cria o contato (ou completa o existente), o negócio de eletroposto e o registro com os modelos e a proposta.
- * O SDR cria sem modelos (sem preço nem proposta, que ele não vê): o vendedor escolhe os modelos depois, na ficha.
+ * Cria o contato (ou completa o existente), o negócio de eletroposto e o registro com as potências e a proposta.
+ * O SDR cria sem potências (sem preço nem proposta, que ele não vê): o vendedor informa depois, na ficha.
  */
 export async function criarNegocioEletropostoComCliente(supabase: SupabaseServidor, atual: Atual, formData: FormData): Promise<ResultadoCriacao> {
   const dados = esquemaNovo.safeParse(Object.fromEntries(formData));
   if (!dados.success) return { ok: false, mensagem: dados.error.issues[0].message };
   const d = dados.data;
   const escolheModelos = pode(atual.papel, PROPOSTA_E_CONTRATO);
-  const modelos = escolheModelos ? modelosDoFormulario(formData) : [];
-  if (escolheModelos && !modelos.length) return { ok: false, mensagem: MENSAGEM_SEM_MODELO };
+  let opcoes: OpcaoEletroposto[] = [];
+  if (escolheModelos) {
+    const lidas = opcoesDoFormulario(formData);
+    if (!lidas.ok) return { ok: false, mensagem: lidas.mensagem };
+    opcoes = lidas.opcoes;
+  }
   const endereco = d.contato_endereco || null;
   if (!d.contato_id && !endereco) return { ok: false, mensagem: "Informe o endereço do cliente." };
 
@@ -122,7 +157,7 @@ export async function criarNegocioEletropostoComCliente(supabase: SupabaseServid
       origem_id: d.origem_id,
       // Só admin e gestor escolhem o responsável; os demais ficam como responsáveis.
       responsavel_id: pode(atual.papel, ESCOLHER_RESPONSAVEL_NEGOCIO) ? d.responsavel_id : null,
-      valor: valorDoNegocio(modelos),
+      valor: valorDoNegocio(opcoes),
       contato_id: contatoId,
     })
     .select("id")
@@ -136,8 +171,7 @@ export async function criarNegocioEletropostoComCliente(supabase: SupabaseServid
     empresa_id: atual.empresaId,
     local_proprio: d.local_proprio,
     usina_fv: d.usina_fv,
-    modelos,
-    precos: precosDoCatalogo(modelos),
+    ...registroDasOpcoes(opcoes),
     criado_por: atual.membroId,
     atualizado_por: atual.membroId,
   });
@@ -153,22 +187,25 @@ const esquemaEdicao = z.object({
 });
 
 /**
- * Salva local próprio, usina FV e os modelos da proposta (cria o registro se a criação não o gravou). Modelos
- * diferentes renovam a data da proposta e congelam os preços do catálogo de agora; os mesmos modelos mantêm
- * a data e os preços já congelados. O link é criado na primeira escolha de modelos e depois não muda.
- * O SDR salva só local próprio e usina FV, e só enquanto o vendedor não escolheu os modelos (RLS).
+ * Salva local próprio, usina FV e as potências da proposta (cria o registro se a criação não o gravou). Potências ou
+ * preços diferentes renovam a data da proposta; os mesmos mantêm a data. O link é criado na primeira gravação de
+ * potências e depois não muda. O SDR salva só local próprio e usina FV, e só enquanto não há proposta (RLS).
  */
 export async function salvarEletropostoComCliente(supabase: SupabaseServidor, atual: Atual, formData: FormData): Promise<NonNullable<ResultadoAcao>> {
   const dados = esquemaEdicao.safeParse(Object.fromEntries(formData));
   if (!dados.success) return { ok: false, mensagem: dados.error.issues[0].message };
   const d = dados.data;
   const escolheModelos = pode(atual.papel, PROPOSTA_E_CONTRATO);
-  const modelos = modelosDoFormulario(formData);
-  if (escolheModelos && !modelos.length) return { ok: false, mensagem: MENSAGEM_SEM_MODELO };
+  let opcoes: OpcaoEletroposto[] = [];
+  if (escolheModelos) {
+    const lidas = opcoesDoFormulario(formData);
+    if (!lidas.ok) return { ok: false, mensagem: lidas.mensagem };
+    opcoes = lidas.opcoes;
+  }
 
   const [{ data: negocio }, { data: registro, error: erroLeitura }] = await Promise.all([
     supabase.from("negocios").select("id, empresa_id, tipo").eq("id", d.negocioId).maybeSingle(),
-    supabase.from("negocios_eletroposto").select("modelos").eq("negocio_id", d.negocioId).maybeSingle(),
+    supabase.from("negocios_eletroposto").select("modelos, precos").eq("negocio_id", d.negocioId).maybeSingle(),
   ]);
   if (!negocio || negocio.tipo !== "eletroposto") return { ok: false, mensagem: "Negócio de eletroposto não encontrado." };
   if (erroLeitura) return { ok: false, mensagem: "Não foi possível ler o eletroposto. Nada foi alterado." };
@@ -186,9 +223,10 @@ export async function salvarEletropostoComCliente(supabase: SupabaseServidor, at
     return { ok: true, mensagem: "Salvo." };
   }
 
-  const mudouModelos = !registro || registro.modelos.join() !== modelos.join();
+  const novas = registroDasOpcoes(opcoes);
+  const mudouModelos = !registro || registro.modelos.join() !== novas.modelos.join() || !mesmosPrecos(registro.precos, novas.precos);
   const base = { local_proprio: d.local_proprio, usina_fv: d.usina_fv, atualizado_por: atual.membroId };
-  const novosModelos = { modelos, precos: precosDoCatalogo(modelos), emitida_em: new Date().toISOString() };
+  const novosModelos = { ...novas, emitida_em: new Date().toISOString() };
 
   const { error } = registro
     ? await supabase
@@ -199,5 +237,5 @@ export async function salvarEletropostoComCliente(supabase: SupabaseServidor, at
         .from("negocios_eletroposto")
         .insert({ negocio_id: d.negocioId, empresa_id: negocio.empresa_id, criado_por: atual.membroId, ...base, ...novosModelos });
   if (error) return { ok: false, mensagem: mensagemErro(error, "Não foi possível salvar o eletroposto.") };
-  return { ok: true, mensagem: mudouModelos ? "Salvo. A proposta foi atualizada com os modelos escolhidos." : "Salvo." };
+  return { ok: true, mensagem: mudouModelos ? "Salvo. A proposta foi atualizada com as potências e os preços." : "Salvo." };
 }

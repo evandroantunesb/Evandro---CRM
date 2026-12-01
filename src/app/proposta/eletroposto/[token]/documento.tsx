@@ -1,22 +1,12 @@
 import type { ReactNode } from "react";
-import {
-  CATALOGO_ELETROPOSTO,
-  MODELOS_ELETROPOSTO,
-  PREMISSAS_ELETROPOSTO,
-  cenarioMensal,
-  margemPorKwh,
-  paybackMeses,
-  receitaEcossistemaMensal,
-  type ModeloEletroposto,
-} from "@/lib/eletroposto";
+import { ESCOPO_ELETROPOSTO, PREMISSAS_ELETROPOSTO, cenarioMensal, paybackMeses, rotuloOpcao, type OpcaoEletroposto } from "@/lib/eletroposto";
 
 export type DadosPropostaEletroposto = {
   numero: string;
   /** ISO da data da proposta (a validade conta daqui). */
   emitidaEm: string;
-  modelos: ModeloEletroposto[];
-  /** Preços congelados no registro (nunca somados). */
-  precos: Partial<Record<ModeloEletroposto, number>>;
+  /** Potências da proposta, cada uma com o preço congelado (alternativas, nunca somadas), por potência crescente. */
+  opcoes: OpcaoEletroposto[];
   cliente: { nome: string; endereco: string | null; telefone: string | null };
   empresa: { nome: string };
   /** Foto de capa da empresa (link temporário); nula = a capa sai com um painel claro. */
@@ -30,30 +20,20 @@ const numero = (v: number) => v.toLocaleString("pt-BR");
 const dataBr = (d: Date) => d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
 
 const NOTA_ILUSTRATIVA =
-  "Consumo, receita, resultado e retorno são cenários ilustrativos da apresentação comercial, não projeções personalizadas nem garantia de resultado. Sujeito à avaliação técnica, contratual e da concessionária.";
-
-const ITENS_INCLUSOS: { item: string; inclui: Record<ModeloEletroposto, boolean> }[] = [
-  { item: "Carregador instalado, software e pagamento", inclui: { basic: true, full: true, screen: true } },
-  { item: "Assistência, peças e Pacote Fidelidade", inclui: { basic: true, full: true, screen: true } },
-  { item: "Projeto, ART e trâmites na concessionária", inclui: { basic: false, full: true, screen: true } },
-  { item: "Padrão de entrada de energia homologado", inclui: { basic: false, full: true, screen: true } },
-  { item: "Comissionamento, ativação e treinamento de operação", inclui: { basic: true, full: true, screen: true } },
-  { item: "Tela de mídia, com apoio de agência", inclui: { basic: false, full: false, screen: true } },
-  { item: "Energia compartilhada e comissão em usinas", inclui: { basic: false, full: false, screen: true } },
-];
-
-const FAIXAS_FIDELIDADE = ["Até 19.999 kWh", "De 20.000 a 49.999 kWh", "De 50.000 a 199.999 kWh", "A partir de 200.000 kWh"];
+  "Consumo, receita, resultado e retorno são cenários ilustrativos, proporcionais à potência, não projeções personalizadas nem garantia de resultado. Sujeito à avaliação técnica, contratual e da concessionária.";
 
 const ETAPAS = [
-  { titulo: "Escolha do produto", desc: "Basic, Full ou Full Screen" },
+  { titulo: "Escolha da potência", desc: "Conforme o ponto e a demanda" },
   { titulo: "Avaliação do ponto", desc: "Carga e posicionamento" },
-  { titulo: "Contrato", desc: "Investimento e Pacote Fidelidade" },
+  { titulo: "Contrato", desc: "Investimento e prazos" },
   { titulo: "Instalação e ativação", desc: "Publicação no aplicativo" },
 ];
 
-/** Lista em português: "a", "a e b", "a, b e c". */
-function lista(itens: string[]) {
-  return itens.length <= 1 ? (itens[0] ?? "") : `${itens.slice(0, -1).join(", ")} e ${itens[itens.length - 1]}`;
+/** "a" ou "a a b" (do menor ao maior), com a unidade. */
+function faixa(valores: number[], formatar: (v: number) => string): string {
+  const min = Math.min(...valores);
+  const max = Math.max(...valores);
+  return min === max ? formatar(min) : `${formatar(min)} a ${formatar(max)}`;
 }
 
 function Folha({ dados, pagina, capa = false, children }: { dados: DadosPropostaEletroposto; pagina: number; capa?: boolean; children: ReactNode }) {
@@ -82,44 +62,34 @@ function Folha({ dados, pagina, capa = false, children }: { dados: DadosProposta
 }
 
 /**
- * As 3 folhas da proposta de eletroposto (prévia em fundo branco aprovada pelo Evandro em 30/11/2026), na mesma
+ * As 3 folhas da proposta de eletroposto, por potência (prévias aprovadas pelo Evandro em 30/11/2026), na mesma
  * estrutura das propostas solares: capa com a foto da empresa, o nome do cliente, os números e o resultado do mês; "O
- * que você recebe" (equipamento, garantia, o que cada modelo inclui, Pacote Fidelidade e etapas); "Seu investimento" por
- * último (valor à vista, financiamento, retorno e contato). Com um modelo, ele é o destaque; com vários, a proposta é
- * comparativa: preços lado a lado (nunca somados), retorno por modelo e só as colunas escolhidas na tabela.
+ * que você recebe" (equipamento, escopo chave na mão, garantia e etapas); "Seu investimento" por último (valor à vista
+ * de cada potência, financiamento, retorno e contato). Com uma potência, ela é o destaque; com várias, a proposta é
+ * comparativa: preços lado a lado (nunca somados) e os números em faixa, da menor à maior potência.
  */
 export function DocumentoEletroposto({ dados }: { dados: DadosPropostaEletroposto }) {
-  const modelos = MODELOS_ELETROPOSTO.filter((m) => dados.modelos.includes(m));
-  const comparativo = modelos.length > 1;
-  const unico = comparativo ? null : modelos[0]!;
-  const preco = (m: ModeloEletroposto) => dados.precos[m] ?? CATALOGO_ELETROPOSTO[m].preco;
-  const nome = (m: ModeloEletroposto) => CATALOGO_ELETROPOSTO[m].nome;
-
+  const opcoes = dados.opcoes;
+  const comparativo = opcoes.length > 1;
+  const unica = comparativo ? null : opcoes[0]!;
   const p = PREMISSAS_ELETROPOSTO;
-  const cenario = cenarioMensal();
-  const retornos = modelos.map((m) => ({ modelo: m, meses: paybackMeses(m, preco(m)) }));
-  const mesesValidos = retornos.map((r) => r.meses).filter((m): m is number => m != null);
-  const textoRetorno = !mesesValidos.length
-    ? "n/d"
-    : Math.min(...mesesValidos) === Math.max(...mesesValidos)
-      ? `~${mesesValidos[0]} meses`
-      : `~${Math.min(...mesesValidos)} a ${Math.max(...mesesValidos)} meses`;
-  const comEcossistema = modelos.includes("screen");
-  const temBasic = modelos.includes("basic");
-  const temFull = modelos.some((m) => m !== "basic");
+  const cenarios = opcoes.map((o) => ({ opcao: o, ...cenarioMensal(o.potenciaKw), retorno: paybackMeses(o) }));
+  const retornos = cenarios.map((c) => c.retorno).filter((m): m is number => m != null);
+  const textoRetorno = retornos.length ? `~${faixa(retornos, numero)} meses` : "n/d";
+  const so80 = opcoes.every((o) => o.potenciaKw === 80);
 
   const emitida = new Date(dados.emitidaEm);
   const validade = new Date(emitida.getTime() + p.validadeDias * 86_400_000);
   const whatsappDigitos = dados.consultor.whatsapp?.replace(/\D/g, "") ?? "";
 
-  // Retorno mês a mês do modelo único (no comparativo, só os cartões por modelo).
-  const resultadoMes = unico ? cenario.resultado + receitaEcossistemaMensal(unico) : 0;
+  // Retorno mês a mês da potência única (no comparativo, só os cartões em faixa).
   const mesesGrafico = 24;
-  const acumulado = unico ? Array.from({ length: mesesGrafico }, (_, i) => resultadoMes * (i + 1)) : [];
-  const topoGrafico = unico ? Math.max(preco(unico), ...acumulado) * 1.12 : 1;
+  const resultadoUnica = unica ? cenarioMensal(unica.potenciaKw).resultado : 0;
+  const acumulado = unica ? Array.from({ length: mesesGrafico }, (_, i) => resultadoUnica * (i + 1)) : [];
+  const topoGrafico = unica ? Math.max(unica.preco, ...acumulado) * 1.12 : 1;
 
   return (
-    <div className="palco">
+    <div className={`palco${comparativo ? " faixas-de-valores" : ""}`}>
       {/* ==================== FOLHA 1: CAPA ==================== */}
       <Folha dados={dados} pagina={1} capa>
         {dados.fotoCapaUrl ? (
@@ -139,18 +109,18 @@ export function DocumentoEletroposto({ dados }: { dados: DadosPropostaEletropost
         </div>
         <div className="numeros">
           <div>
-            <small>POTÊNCIA DO CARREGADOR</small>
-            <strong>{p.potenciaKw}</strong>
+            <small>{comparativo ? "POTÊNCIAS NA PROPOSTA" : "POTÊNCIA DO CARREGADOR"}</small>
+            <strong>{faixa(opcoes.map((o) => o.potenciaKw), numero)}</strong>
             <em>kW · {p.pontosRecarga} pontos</em>
           </div>
           <div>
             <small>RECARGAS POR MÊS</small>
-            <strong>{numero(cenario.recargas)}</strong>
+            <strong>{faixa(cenarios.map((c) => c.recargas), numero)}</strong>
             <em>no cenário realista</em>
           </div>
           <div>
             <small>ENERGIA VENDIDA</small>
-            <strong>{numero(p.kwhMes)}</strong>
+            <strong>{faixa(cenarios.map((c) => c.kwhMes), numero)}</strong>
             <em>kWh/mês</em>
           </div>
         </div>
@@ -163,16 +133,16 @@ export function DocumentoEletroposto({ dados }: { dados: DadosPropostaEletropost
             <div className="resumo">
               <div className="destaque">
                 <small>RESULTADO MENSAL ESTIMADO</small>
-                <strong>{brl0(cenario.resultado)}</strong>
+                <strong>{faixa(cenarios.map((c) => c.resultado), brl0)}</strong>
                 <p>
-                  <b className="dourado">{brl0(cenario.resultado * 12)}</b> em 12 meses
+                  <b className="dourado">{faixa(cenarios.map((c) => c.resultado * 12), brl0)}</b> em 12 meses
                 </p>
               </div>
               <div className="comparacao">
                 <div>
                   <div className="linha">
                     <span>Faturamento</span>
-                    <b>{brl0(cenario.faturamento)}</b>
+                    <b>{faixa(cenarios.map((c) => c.faturamento), brl0)}</b>
                   </div>
                   <div className="trilho">
                     <i style={{ width: "100%", background: "var(--escuro2)" }} />
@@ -181,14 +151,15 @@ export function DocumentoEletroposto({ dados }: { dados: DadosPropostaEletropost
                 <div>
                   <div className="linha">
                     <span>Energia e rede</span>
-                    <b>{brl0(cenario.custo)}</b>
+                    <b>{faixa(cenarios.map((c) => c.custo), brl0)}</b>
                   </div>
                   <div className="trilho">
-                    <i style={{ width: `${Math.round((100 * cenario.custo) / cenario.faturamento)}%`, background: "var(--acento)" }} />
+                    <i style={{ width: `${Math.round((100 * cenarios[0]!.custo) / cenarios[0]!.faturamento)}%`, background: "var(--acento)" }} />
                   </div>
                 </div>
                 <p>
-                  {lista(retornos.map((r) => `${nome(r.modelo)} se paga em cerca de ${r.meses == null ? "n/d" : `${r.meses} meses`}`))}
+                  Se paga em cerca de <b>{textoRetorno.replace("~", "")}</b>
+                  {comparativo ? ", conforme a potência" : ""}
                 </p>
               </div>
             </div>
@@ -201,35 +172,47 @@ export function DocumentoEletroposto({ dados }: { dados: DadosPropostaEletropost
       <Folha dados={dados} pagina={2}>
         <div className="corpo">
           <div className="titulo-folha">
-            <p className="sobre">EQUIPAMENTO, ESCOPO E PACOTE FIDELIDADE</p>
+            <p className="sobre">EQUIPAMENTO, ESCOPO E GARANTIA</p>
             <h2>O que você recebe.</h2>
           </div>
           <div>
             <table className="tabela">
               <tbody>
                 <tr>
-                  <th scope="row">Potência e pontos</th>
+                  <th scope="row">{comparativo ? "Potências e pontos" : "Potência e pontos"}</th>
                   <td>
                     <b>
-                      {p.potenciaKw} kW · {p.pontosRecarga} pontos de recarga
+                      {opcoes.map((o) => `${numero(o.potenciaKw)} kW`).join(" ou ")} · {p.pontosRecarga} pontos de recarga
                     </b>
-                    <small>2 módulos de 40 kW, corrente contínua. Sem tela no Basic e no Full; com tela de mídia no Full Screen.</small>
+                    <small>Carregador de recarga rápida em corrente contínua, para uso interno e externo.</small>
                   </td>
                 </tr>
-                <tr>
-                  <th scope="row">Alimentação</th>
-                  <td>
-                    <b>380/400 Vca trifásico</b> · saída de 200 a 1000 Vcc
-                    <small>129 A por fase; corrente de saída de até 200 A; eficiência de 95% ou mais, fator de potência de 0,99.</small>
-                  </td>
-                </tr>
-                <tr>
-                  <th scope="row">Robustez</th>
-                  <td>
-                    <b>IP54 e IK10</b> · uso interno e externo
-                    <small>Opera de -25 °C a +50 °C, até 2000 m de altitude; 1500×700×430 mm, 166 kg.</small>
-                  </td>
-                </tr>
+                {so80 ? (
+                  <>
+                    <tr>
+                      <th scope="row">Alimentação</th>
+                      <td>
+                        <b>380/400 Vca trifásico</b> · saída de 200 a 1000 Vcc
+                        <small>129 A por fase; corrente de saída de até 200 A; eficiência de 95% ou mais, fator de potência de 0,99.</small>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">Robustez</th>
+                      <td>
+                        <b>IP54 e IK10</b> · uso interno e externo
+                        <small>Opera de -25 °C a +50 °C, até 2000 m de altitude; 1500×700×430 mm, 166 kg.</small>
+                      </td>
+                    </tr>
+                  </>
+                ) : (
+                  <tr>
+                    <th scope="row">Ficha técnica</th>
+                    <td>
+                      <b>Conforme a potência escolhida</b>
+                      <small>Alimentação, dimensões e proteções de cada equipamento são confirmadas na avaliação técnica do ponto.</small>
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
             <div className="blocos" style={{ marginTop: 12 }}>
@@ -248,59 +231,36 @@ export function DocumentoEletroposto({ dados }: { dados: DadosPropostaEletropost
             </div>
           </div>
           <div>
+            <div className="secao">
+              <h3>Chave na mão: o que está incluso.</h3>
+            </div>
             <table className="inclui">
-              <thead>
-                <tr>
-                  <th>O que {comparativo ? "cada modelo inclui" : `o ${nome(unico!)} inclui`}</th>
-                  {modelos.map((m) => (
-                    <th key={m}>
-                      {nome(m)}
-                      <small>{CATALOGO_ELETROPOSTO[m].tag}</small>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
               <tbody>
-                {ITENS_INCLUSOS.map((linha) => (
-                  <tr key={linha.item}>
-                    <td>{linha.item}</td>
-                    {modelos.map((m) => (
-                      <td key={m} className={linha.inclui[m] ? "sim" : "nao"}>
-                        {linha.inclui[m] ? "✓ incluído" : "✕ não incluído"}
-                      </td>
-                    ))}
+                {ESCOPO_ELETROPOSTO.map((item) => (
+                  <tr key={item}>
+                    <td>{item}</td>
+                    <td className="sim">✓ incluído</td>
                   </tr>
                 ))}
               </tbody>
             </table>
             <p className="faixa-clara">
-              <b>Fora do escopo:</b> obras civis de grande porte (as obras ligadas à instalação do produto estão incluídas)
-              {temBasic && ". No Basic, projeto, trâmites com a concessionária e obras de rede e de padrão de entrada ficam por conta do cliente, quando necessários"}.
+              <b>Fora do escopo:</b> obras civis de grande porte (as obras ligadas à instalação do carregador estão incluídas).
             </p>
           </div>
           <div>
             <div className="secao">
-              <h3>Pacote Fidelidade: energia mais barata, margem maior.</h3>
+              <h3>Do contrato ao primeiro carregamento.</h3>
             </div>
-            <p>
-              Exclusivo para quem compra o carregador: quanto mais energia você contrata, maior o desconto na tarifa da concessionária e maior a
-              sua margem em cada kWh vendido. O cenário desta proposta usa {p.descontoPct}% de desconto.
-            </p>
-            <div className="faixas">
-              {p.faixasFidelidade.map((desconto, i) => (
-                <div key={desconto} className={desconto === p.descontoPct ? "ativa" : undefined}>
-                  <small>{FAIXAS_FIDELIDADE[i]}</small>
-                  <b>{desconto}%</b>
-                  <span>
-                    Margem de <strong>{brl2(margemPorKwh(desconto))}</strong>/kWh
-                  </span>
+            <div className="etapas">
+              {ETAPAS.map((s, i) => (
+                <div key={s.titulo}>
+                  <i>{i + 1}</i>
+                  <b>{s.titulo}</b>
+                  <span>{s.desc}</span>
                 </div>
               ))}
             </div>
-            <p className="nota" style={{ marginTop: 8 }}>
-              Pacotes de créditos feitos na compra do produto podem levar o desconto a até 50%. A margem por kWh varia conforme a concessionária e a
-              localidade do ponto.
-            </p>
           </div>
         </div>
       </Folha>
@@ -313,96 +273,85 @@ export function DocumentoEletroposto({ dados }: { dados: DadosPropostaEletropost
             <h2>Seu investimento.</h2>
           </div>
           <div>
-            {unico ? (
-              <div className="valor">
+            <div className="valor">
+              {unica ? (
                 <div>
-                  <small>VALOR À VISTA · {nome(unico).toUpperCase()}, {CATALOGO_ELETROPOSTO[unico].tag.toUpperCase()}</small>
-                  <strong>{brl0(preco(unico))}</strong>
+                  <small>VALOR À VISTA · {rotuloOpcao(unica).toUpperCase()}, CHAVE NA MÃO</small>
+                  <strong>{brl0(unica.preco)}</strong>
                 </div>
-                <div className="lado">
-                  PIX ou transferência
-                  {temFull && (
-                    <>
-                      <br />
-                      Prazo de até 60 dias
-                    </>
-                  )}
-                  <br />
-                  Válida até {dataBr(validade)}
-                </div>
-              </div>
-            ) : (
-              <div className="valor">
+              ) : (
                 <div>
-                  <small>VALORES À VISTA · ESCOLHA UMA OPÇÃO</small>
+                  <small>VALORES À VISTA · CHAVE NA MÃO · ESCOLHA UMA OPÇÃO</small>
                   <table className="comparativo">
                     <tbody>
-                      {modelos.map((m) => (
-                        <tr key={m}>
+                      {opcoes.map((o) => (
+                        <tr key={o.potenciaKw}>
                           <td>
-                            {nome(m)} · {CATALOGO_ELETROPOSTO[m].tag}
+                            {rotuloOpcao(o)} · {p.pontosRecarga} pontos
                           </td>
-                          <td>{brl0(preco(m))}</td>
+                          <td>{brl0(o.preco)}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
-                <div className="lado">
-                  PIX ou transferência
-                  <br />
-                  Válida até {dataBr(validade)}
-                </div>
+              )}
+              <div className="lado">
+                PIX ou transferência
+                <br />
+                Prazo de até 60 dias
+                <br />
+                Válida até {dataBr(validade)}
               </div>
-            )}
+            </div>
             <div className="parcelas">
               <div>
                 <b>Financiamento</b>
-                <small>BV, Santander e Sol Agora, numa consulta só</small>
+                <small>Plataformas parceiras, numa consulta só</small>
                 <strong>Em até 72x</strong>
               </div>
               <div>
-                <b>Super Parcelamento no cartão</b>
-                <small>Visa e Mastercard, sem contrato de financiamento</small>
+                <b>Parcelamento no cartão</b>
+                <small>Pelo limite do cartão, sem contrato de financiamento</small>
                 <strong>Em até 21x</strong>
               </div>
             </div>
             <p className="nota" style={{ marginTop: 8 }}>
               {comparativo ? "Os valores são alternativas individuais, não um pacote somado. " : ""}
-              Taxas e prazos sujeitos à análise de crédito e às condições de cada instituição na data da contratação.
-              {temFull && " Nos produtos Full, o prazo é contado após o pagamento; com caminho crítico na concessionária, pode chegar a 90 dias."}
+              Taxas e prazos sujeitos à análise de crédito e às condições de cada instituição na data da contratação. O prazo é contado após o
+              pagamento; com caminho crítico na concessionária, pode chegar a 90 dias.
             </p>
           </div>
           <div>
             <div className="secao">
               <h3>Seu retorno no cenário realista.</h3>
-              <span>CENÁRIO ILUSTRATIVO</span>
+              <span>PROPORCIONAL À POTÊNCIA</span>
             </div>
             <div className="cards">
               <div>
-                <small>FATURAMENTO</small>
-                <b>{brl0(cenario.faturamento)}</b>
+                <small>ENERGIA VENDIDA</small>
+                <b>{faixa(cenarios.map((c) => c.kwhMes), numero)} kWh</b>
                 <span>por mês</span>
               </div>
               <div>
                 <small>RESULTADO</small>
-                <b>{brl0(cenario.resultado)}</b>
+                <b>{faixa(cenarios.map((c) => c.resultado), brl0)}</b>
                 <span>por mês, já sem energia e rede</span>
               </div>
               <div>
                 <small>RETORNO</small>
                 <b>{textoRetorno}</b>
-                <span>{comparativo ? "conforme o modelo, à vista" : `${nome(unico!)}, à vista`}</span>
+                <span>{comparativo ? "conforme a potência, à vista" : "à vista"}</span>
               </div>
             </div>
-            {unico && (
+            {unica && (
               <>
                 <div className="grafico" role="img" aria-label={`Resultado acumulado em ${mesesGrafico} meses, comparado ao investimento`}>
                   {acumulado.map((v, i) => (
-                    <i key={i} className={v >= preco(unico) ? "pago" : undefined} style={{ height: `${(v / topoGrafico) * 100}%` }} />
+                    <i key={i} className={v >= unica.preco ? "pago" : undefined} style={{ height: `${(v / topoGrafico) * 100}%` }} />
                   ))}
-                  <div className="investimento" style={{ bottom: `${(preco(unico) / topoGrafico) * 100}%` }}>
-                    <span>Investimento: {brl0(preco(unico))}</span>
+                  <div className="investimento" style={{ bottom: `${(unica.preco / topoGrafico) * 100}%` }}>
+                    <span>Investimento: {brl0(unica.preco)}</span>
                   </div>
                 </div>
                 <div className="meses" aria-hidden="true">
@@ -424,45 +373,39 @@ export function DocumentoEletroposto({ dados }: { dados: DadosPropostaEletropost
               </>
             )}
             <p className="nota" style={{ marginTop: 8 }}>
-              Venda ao motorista a {brl2(p.vendaKwh)} por kWh, tarifa de referência de {brl2(p.tarifaKwh)} por kWh e {p.descontoPct}% de desconto na
-              energia; os resultados já descontam o custo da energia e o uso da rede.
-              {comEcossistema && ` No Full Screen, o retorno soma ${brl0(receitaEcossistemaMensal("screen"))} por mês de receitas estimadas da tela e do ecossistema.`}{" "}
-              O volume de recargas é um cenário de demanda e não constitui garantia de faturamento.
+              Cenário de {numero(p.kwhMesReferencia)} kWh por mês no carregador de {p.potenciaReferenciaKw} kW, proporcional à potência, com venda ao
+              motorista a {brl2(p.vendaKwh)} por kWh e tarifa de referência de {brl2(p.tarifaKwh)} por kWh, sem desconto na energia; os resultados já
+              descontam o custo da energia e o uso da rede. O volume de recargas é um cenário de demanda e não constitui garantia de faturamento.
             </p>
           </div>
           <div>
             <div className="secao">
-              <h3>Do contrato ao primeiro carregamento.</h3>
-            </div>
-            <div className="etapas">
-              {ETAPAS.map((s, i) => (
-                <div key={s.titulo}>
-                  <i>{i + 1}</i>
-                  <b>{s.titulo}</b>
-                  <span>{s.desc}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="contato">
-            <div>
               <h3>Vamos tirar o seu eletroposto do papel?</h3>
-              <p>Do projeto à operação, estamos ao seu lado para construir o melhor modelo de negócio para o seu ponto.</p>
-              <p className="quem">
-                {dados.consultor.nome && <>{dados.consultor.nome}{whatsappDigitos.length >= 10 ? " · " : ""}</>}
-                {whatsappDigitos.length >= 10 ? (
-                  <>
-                    WhatsApp{" "}
-                    <a href={`https://wa.me/${whatsappDigitos.startsWith("55") ? whatsappDigitos : `55${whatsappDigitos}`}`}>{dados.consultor.whatsapp}</a>
-                  </>
-                ) : (
-                  !dados.consultor.nome && <>Fale com o seu consultor</>
-                )}
-              </p>
             </div>
-            <div className="validade">
-              Proposta válida até
-              <strong>{dataBr(validade)}</strong>
+            <div className="contato">
+              <div>
+                <p>Do projeto à operação, estamos ao seu lado para construir o melhor modelo de negócio para o seu ponto.</p>
+                <p className="quem">
+                  {dados.consultor.nome && (
+                    <>
+                      {dados.consultor.nome}
+                      {whatsappDigitos.length >= 10 ? " · " : ""}
+                    </>
+                  )}
+                  {whatsappDigitos.length >= 10 ? (
+                    <>
+                      WhatsApp{" "}
+                      <a href={`https://wa.me/${whatsappDigitos.startsWith("55") ? whatsappDigitos : `55${whatsappDigitos}`}`}>{dados.consultor.whatsapp}</a>
+                    </>
+                  ) : (
+                    !dados.consultor.nome && <>Fale com o seu consultor</>
+                  )}
+                </p>
+              </div>
+              <div className="validade">
+                Proposta válida até
+                <strong>{dataBr(validade)}</strong>
+              </div>
             </div>
           </div>
           <p className="nota">

@@ -702,6 +702,17 @@
   color: var(--acento-claro);
 }
 
+/* Proposta com várias potências: números em faixa ("5.250 a 7.000") numa linha só */
+.pev .faixas-de-valores .numeros strong {
+  font-size: 22px;
+}
+.pev .faixas-de-valores .destaque strong {
+  font-size: 26px;
+}
+.pev .faixas-de-valores .cards b {
+  font-size: 17px;
+}
+
 /* Celular: grades viram colunas únicas */
 @media (max-width: 720px) {
   .pev .folha {

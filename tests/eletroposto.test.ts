@@ -1,57 +1,65 @@
 import { describe, expect, it } from "vitest";
 import {
-  CATALOGO_ELETROPOSTO,
   cenarioMensal,
   margemPorKwh,
   mascararWhatsapp,
-  normalizarModelos,
   numeroPropostaEletroposto,
+  opcoesDoRegistro,
   paybackMeses,
-  precosDoCatalogo,
-  receitaEcossistemaMensal,
+  registroDasOpcoes,
+  rotuloOpcao,
+  valorDoNegocio,
   whatsappValido,
 } from "@/lib/eletroposto";
 
-// Números de referência da proposta-modelo da IBS (proposta_carregador_veicular_ibs_branco.html).
+// Eletroposto por potência (30/11/2026): 7.000 kWh/mês no de 80 kW, proporcional à potência, sem desconto na energia.
 describe("simulação do eletroposto", () => {
-  it("reproduz o cenário realista do modelo", () => {
-    const c = cenarioMensal();
+  it("cenário do carregador de 80 kW", () => {
+    const c = cenarioMensal(80);
+    expect(c.kwhMes).toBe(7000);
     expect(Math.round(c.faturamento)).toBe(12600);
-    expect(Math.round(c.custo)).toBe(6188);
-    expect(Math.round(c.resultado)).toBe(6412);
+    expect(Math.round(c.custo)).toBe(7350);
+    expect(Math.round(c.resultado)).toBe(5250);
     expect(c.recargas).toBe(140);
+    expect(margemPorKwh().toFixed(2)).toBe("0.75");
   });
 
-  it("margens do Pacote Fidelidade por faixa", () => {
-    expect(margemPorKwh(20).toFixed(2)).toBe("0.92");
-    expect(margemPorKwh(22).toFixed(2)).toBe("0.93");
-    expect(margemPorKwh(25).toFixed(2)).toBe("0.96");
-    expect(margemPorKwh(30).toFixed(2)).toBe("1.00");
+  it("proporcional à potência", () => {
+    expect(cenarioMensal(60).kwhMes).toBe(5250);
+    expect(cenarioMensal(40).kwhMes).toBe(3500);
+    expect(Math.round(cenarioMensal(40).resultado)).toBe(2625);
   });
 
-  it("payback por modelo (Full Screen soma a receita do ecossistema)", () => {
-    expect(paybackMeses("basic")).toBe(16);
-    expect(paybackMeses("full")).toBe(19);
-    expect(paybackMeses("screen")).toBe(17);
-    expect(Math.round(receitaEcossistemaMensal("screen"))).toBe(2853);
-    expect(receitaEcossistemaMensal("full")).toBe(0);
+  it("payback pelo preço de cada potência", () => {
+    expect(paybackMeses({ potenciaKw: 80, preco: 119900 })).toBe(23);
+    expect(paybackMeses({ potenciaKw: 60, preco: 98500 })).toBe(26);
   });
 });
 
-describe("catálogo e seleção", () => {
-  it("preços fixos por modelo", () => {
-    expect(CATALOGO_ELETROPOSTO.basic.preco).toBe(99900);
-    expect(CATALOGO_ELETROPOSTO.full.preco).toBe(119900);
-    expect(CATALOGO_ELETROPOSTO.screen.preco).toBe(149900);
+describe("opções da proposta", () => {
+  it("grava a potência como chave e o preço de cada; lê de volta por potência crescente", () => {
+    const opcoes = [
+      { potenciaKw: 60, preco: 98500 },
+      { potenciaKw: 80, preco: 119900 },
+    ];
+    expect(registroDasOpcoes(opcoes)).toEqual({ modelos: ["60", "80"], precos: { "60": 98500, "80": 119900 } });
+    expect(opcoesDoRegistro(["80", "60"], { "60": 98500, "80": 119900 })).toEqual(opcoes);
   });
 
-  it("normaliza a seleção: sem repetição, ordem do catálogo, ignora o desconhecido", () => {
-    expect(normalizarModelos(["screen", "basic", "screen", "outro"])).toEqual(["basic", "screen"]);
-    expect(normalizarModelos([])).toEqual([]);
+  it("propostas antigas (modelos) viram 80 kW com o preço congelado; chave sem preço é ignorada", () => {
+    expect(opcoesDoRegistro(["full"], { full: 119900 })).toEqual([{ potenciaKw: 80, preco: 119900 }]);
+    expect(opcoesDoRegistro(["basic", "screen"], { basic: 99900, screen: 149900 })).toEqual([
+      { potenciaKw: 80, preco: 99900 },
+      { potenciaKw: 80, preco: 149900 },
+    ]);
+    expect(opcoesDoRegistro(["80", "outro"], { "80": 0 })).toEqual([]);
+    expect(opcoesDoRegistro([], {})).toEqual([]);
   });
 
-  it("congela um preço por modelo escolhido, sem somar", () => {
-    expect(precosDoCatalogo(["basic", "full"])).toEqual({ basic: 99900, full: 119900 });
+  it("uma opção dá valor ao negócio; várias, não", () => {
+    expect(valorDoNegocio([{ potenciaKw: 80, preco: 119900 }])).toBe(119900);
+    expect(valorDoNegocio([{ potenciaKw: 60, preco: 1 }, { potenciaKw: 80, preco: 2 }])).toBeNull();
+    expect(rotuloOpcao({ potenciaKw: 80 })).toBe("Carregador de 80 kW");
   });
 
   it("número da proposta a partir do número do negócio", () => {

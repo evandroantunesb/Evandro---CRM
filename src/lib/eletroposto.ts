@@ -1,116 +1,113 @@
 /**
- * Eletroposto (carregador veicular DC de 80 kW, duas saídas): catálogo fixo de três modelos e a simulação
- * comercial ilustrativa da proposta. Tudo aqui reproduz o modelo de proposta da IBS
- * (`proposta_carregador_veicular_ibs_branco.html`, objeto `CFG`) e o gerador independente
- * (`IBS_Eletropostos_Standalone.html`, objeto `PRODUCTS`): preços, premissas e fórmulas são dados de produto
- * aprovados pelo Evandro — não altere sem pedido dele.
+ * Eletroposto (carregador veicular DC, duas saídas) vendido por POTÊNCIA (decisão do Evandro de 30/11/2026): sem
+ * modelos nem marca de terceiros. A proposta traz de uma a três potências, cada uma com o seu preço à vista (o de
+ * 80 kW vem sugerido), e o escopo é sempre chave na mão. Cada potência é uma alternativa: os preços nunca se somam.
  *
- * Os números da simulação são um cenário de referência, iguais para todo cliente: não são calculados a
- * partir do perfil do cliente e não são promessa de resultado (a proposta diz isso em cada página).
+ * A simulação comercial é um cenário de referência, igual para todo cliente e proporcional à potência (7.000 kWh por
+ * mês no carregador de 80 kW), sem desconto na energia; não é calculada pelo perfil do cliente e não é promessa de
+ * resultado (a proposta diz isso). O Evandro revisa esses parâmetros depois.
+ *
+ * No banco (`negocios_eletroposto.modelos`/`precos`), cada opção é a potência em kW como texto ("80") com o preço. As
+ * propostas anteriores guardam os modelos antigos (`basic`, `full`, `screen`), todos de 80 kW: são lidas como
+ * carregador de 80 kW com o preço que congelaram.
  */
 
-export const MODELOS_ELETROPOSTO = ["basic", "full", "screen"] as const;
-export type ModeloEletroposto = (typeof MODELOS_ELETROPOSTO)[number];
+export const POTENCIA_PADRAO_KW = 80;
+/** Preço sugerido para o carregador de 80 kW, chave na mão (o vendedor pode mudar). */
+export const PRECO_SUGERIDO_80KW = 119900;
+export const MAX_OPCOES_ELETROPOSTO = 3;
+export const POTENCIA_MIN_KW = 1;
+export const POTENCIA_MAX_KW = 999;
+export const PRECO_MAX_ELETROPOSTO = 10_000_000;
 
-type ItemCatalogo = {
-  nome: string;
-  /** Subtítulo do modelo na proposta (tabela "O que cada produto inclui" e investimento). */
-  tag: string;
-  /** Preço à vista em reais. Cada modelo é uma alternativa: preços nunca se somam. */
-  preco: number;
-  /** Soma as receitas estimadas da tela e do ecossistema ao resultado (só o Full Screen). */
-  receitaEcossistema: boolean;
-  /** O que o modelo inclui, nos cartões de escolha do cadastro. */
-  itens: readonly string[];
-};
+/** O que o preço inclui (chave na mão). */
+export const ESCOPO_ELETROPOSTO = [
+  "Carregador instalado, com software de gestão e cobrança",
+  "Projeto, ART e trâmites na concessionária",
+  "Padrão de entrada de energia homologado",
+  "Comissionamento, ativação e treinamento de operação",
+  "Assistência técnica e peças de reposição",
+] as const;
 
-export const CATALOGO_ELETROPOSTO: Record<ModeloEletroposto, ItemCatalogo> = {
-  basic: {
-    nome: "Basic",
-    tag: "Porta de entrada",
-    preco: 99900,
-    receitaEcossistema: false,
-    itens: ["Carregador de 80 kW homologado e instalado", "Software para cobrança e pagamento", "Assistência técnica e peças de reposição", "Acesso ao Pacote Fidelidade"],
-  },
-  full: {
-    nome: "Full",
-    tag: "Chave na mão",
-    preco: 119900,
-    receitaEcossistema: false,
-    itens: ["Tudo do Basic", "Projeto, ART e trâmites da concessionária", "Padrão de entrada de energia homologado", "Instalação, ativação e operação", "Repasse financeiro conciliado"],
-  },
-  screen: {
-    nome: "Full Screen",
-    tag: "Chave na mão com tela",
-    preco: 149900,
-    receitaEcossistema: true,
-    itens: ["Tudo do Full", "Tela de mídia integrada", "Potencial de receitas da tela e do ecossistema", "Energia compartilhada e comissão em usinas"],
-  },
-};
+/** Modelos das propostas anteriores a 30/11/2026: todos eram o carregador de 80 kW. */
+const MODELOS_ANTIGOS = ["basic", "full", "screen"] as const;
 
-/** Premissas fixas do cenário de referência (as mesmas da apresentação comercial da IBS). */
+/** Premissas fixas do cenário de referência. */
 export const PREMISSAS_ELETROPOSTO = {
-  potenciaKw: 80,
   pontosRecarga: 2,
-  /** Energia vendida por mês no cenário realista. */
-  kwhMes: 7000,
+  /** Energia vendida por mês no carregador de 80 kW; as outras potências, na proporção. */
+  kwhMesReferencia: 7000,
+  potenciaReferenciaKw: 80,
   kwhPorRecarga: 50,
   /** Preço de venda ao motorista (R$/kWh). */
   vendaKwh: 1.8,
-  /** Tarifa de referência da concessionária (R$/kWh). */
+  /** Tarifa de referência da concessionária, com o uso da rede (R$/kWh). */
   tarifaKwh: 1.05,
-  /** Parcela da tarifa referente ao uso da rede (R$/kWh), sem desconto. */
-  redeKwh: 0.22,
-  /** Desconto do Pacote Fidelidade usado no cenário (%). */
-  descontoPct: 20,
-  /** Receitas estimadas da tela e do ecossistema IBS por kWh vendido (só Full Screen). */
-  ecossistemaKwh: 0.4075,
-  /** Faixas de desconto do Pacote Fidelidade (%). */
-  faixasFidelidade: [20, 22, 25, 30] as const,
   validadeDias: 7,
 } as const;
 
-/** Margem por kWh vendido, depois do custo da energia (com o desconto) e do uso da rede. */
-export function margemPorKwh(descontoPct: number = PREMISSAS_ELETROPOSTO.descontoPct): number {
-  const { vendaKwh, tarifaKwh, redeKwh } = PREMISSAS_ELETROPOSTO;
-  return vendaKwh - (tarifaKwh - redeKwh) * (1 - descontoPct / 100) - redeKwh;
+export type OpcaoEletroposto = { potenciaKw: number; preco: number };
+
+/** Margem por kWh vendido, depois da energia e do uso da rede (sem desconto na energia). */
+export function margemPorKwh(): number {
+  return PREMISSAS_ELETROPOSTO.vendaKwh - PREMISSAS_ELETROPOSTO.tarifaKwh;
 }
 
-/** Cenário mensal comum aos três modelos: faturamento, custo de energia e rede, resultado e recargas. */
-export function cenarioMensal() {
-  const { kwhMes, vendaKwh, kwhPorRecarga } = PREMISSAS_ELETROPOSTO;
-  const faturamento = kwhMes * vendaKwh;
+/** Cenário mensal da potência: energia vendida, faturamento, custo de energia e rede, resultado e recargas. */
+export function cenarioMensal(potenciaKw: number) {
+  const p = PREMISSAS_ELETROPOSTO;
+  const kwhMes = Math.round((p.kwhMesReferencia * potenciaKw) / p.potenciaReferenciaKw);
+  const faturamento = kwhMes * p.vendaKwh;
   const resultado = kwhMes * margemPorKwh();
-  return { faturamento, custo: faturamento - resultado, resultado, recargas: Math.round(kwhMes / kwhPorRecarga) };
+  return { kwhMes, faturamento, custo: faturamento - resultado, resultado, recargas: Math.round(kwhMes / p.kwhPorRecarga) };
 }
 
-/** Receitas estimadas da tela e do ecossistema por mês (zero fora do Full Screen). */
-export function receitaEcossistemaMensal(modelo: ModeloEletroposto): number {
-  return CATALOGO_ELETROPOSTO[modelo].receitaEcossistema ? PREMISSAS_ELETROPOSTO.kwhMes * PREMISSAS_ELETROPOSTO.ecossistemaKwh : 0;
-}
-
-/** Meses para o modelo se pagar no cenário (arredondado para cima); nulo se o resultado não for positivo. */
-export function paybackMeses(modelo: ModeloEletroposto, preco: number = CATALOGO_ELETROPOSTO[modelo].preco): number | null {
-  const resultado = cenarioMensal().resultado + receitaEcossistemaMensal(modelo);
+/** Meses para a opção se pagar no cenário (arredondado para cima); nulo se o resultado não for positivo. */
+export function paybackMeses(opcao: OpcaoEletroposto): number | null {
+  const resultado = cenarioMensal(opcao.potenciaKw).resultado;
   if (!(resultado > 0)) return null;
-  return Math.ceil(preco / resultado);
+  return Math.ceil(opcao.preco / resultado);
 }
 
-export function ehModeloEletroposto(v: unknown): v is ModeloEletroposto {
-  return typeof v === "string" && (MODELOS_ELETROPOSTO as readonly string[]).includes(v);
+/** Chave da opção no banco: a potência em kW, como texto. */
+export const chaveDaPotencia = (potenciaKw: number) => String(potenciaKw);
+
+/** Potência válida: inteiro de 1 a 999 kW. */
+export function potenciaValida(v: unknown): v is number {
+  return typeof v === "number" && Number.isInteger(v) && v >= POTENCIA_MIN_KW && v <= POTENCIA_MAX_KW;
 }
 
-/** Modelos sem repetição, na ordem do catálogo (Basic, Full, Full Screen). */
-export function normalizarModelos(modelos: readonly unknown[]): ModeloEletroposto[] {
-  return MODELOS_ELETROPOSTO.filter((m) => modelos.includes(m));
+/**
+ * Opções gravadas no registro, por potência crescente. Modelo antigo vira 80 kW com o preço que congelou; chave sem
+ * preço positivo, ou desconhecida, é ignorada (a leitura nunca inventa preço).
+ */
+export function opcoesDoRegistro(modelos: readonly string[] | null | undefined, precos: unknown): OpcaoEletroposto[] {
+  const tabela = precos && typeof precos === "object" ? (precos as Record<string, unknown>) : {};
+  const opcoes: OpcaoEletroposto[] = [];
+  for (const chave of modelos ?? []) {
+    const preco = tabela[chave];
+    if (typeof preco !== "number" || !(preco > 0)) continue;
+    const potenciaKw = (MODELOS_ANTIGOS as readonly string[]).includes(chave) ? POTENCIA_PADRAO_KW : Number(chave);
+    if (!potenciaValida(potenciaKw)) continue;
+    opcoes.push({ potenciaKw, preco });
+  }
+  return opcoes.sort((a, b) => a.potenciaKw - b.potenciaKw || a.preco - b.preco);
 }
 
-/** Preços congelados no momento da proposta: um por modelo escolhido, sempre do catálogo. */
-export function precosDoCatalogo(modelos: readonly ModeloEletroposto[]): Partial<Record<ModeloEletroposto, number>> {
-  return Object.fromEntries(modelos.map((m) => [m, CATALOGO_ELETROPOSTO[m].preco]));
+/** Opções → colunas do registro (`modelos` com as potências, `precos` com o preço de cada). */
+export function registroDasOpcoes(opcoes: readonly OpcaoEletroposto[]): { modelos: string[]; precos: Record<string, number> } {
+  return { modelos: opcoes.map((o) => chaveDaPotencia(o.potenciaKw)), precos: Object.fromEntries(opcoes.map((o) => [chaveDaPotencia(o.potenciaKw), o.preco])) };
 }
 
-/** Celular brasileiro com DDD (11 dígitos, nono dígito 9), como no gerador da IBS. */
+/** Com uma opção só, o negócio já tem valor; com várias, fica sem valor até o cliente escolher. */
+export function valorDoNegocio(opcoes: readonly OpcaoEletroposto[]): number | null {
+  return opcoes.length === 1 ? opcoes[0]!.preco : null;
+}
+
+/** "Carregador de 80 kW". */
+export const rotuloOpcao = (o: Pick<OpcaoEletroposto, "potenciaKw">) => `Carregador de ${o.potenciaKw.toLocaleString("pt-BR")} kW`;
+
+/** Celular brasileiro com DDD (11 dígitos, nono dígito 9). */
 export function whatsappValido(valor: string): boolean {
   return /^\d{2}9\d{8}$/.test(valor.replace(/\D/g, ""));
 }
