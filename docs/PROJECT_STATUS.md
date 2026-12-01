@@ -1,11 +1,23 @@
 # Estado do projeto — Raion CRM
 
-## Ponto de retomada (01/12/2026)
+## Ponto de retomada (01/12/2026, tarde)
+
+- **Produção:** `main` em `44262ab` (#463). Pendências dos testes do Evandro de 01/12, em cinco frentes (A a E); A, B e C mescladas:
+  - #461 (A, sem migration): o vendedor gera o contrato de negócio ganho quando a condição escolhida não muda o valor; a trava e o aviso valem só quando muda (aí é correção de valor, só admin ou gestor, como o banco já exigia).
+  - #462 (B, sem migration; prévia aprovada no canvas "Prévia: ficha do negócio (PR B)"): a aba "Proposta e contrato" virou **Proposta** e **Contrato** (dados do cliente, documentos, contrato, procuração e pagamento); links antigos com âncora do contrato (avisos gravados) levam à aba nova (`ancora-contrato.tsx`). Dados do cliente salvam sozinhos ao sair do campo ("Salvo"), com * nos obrigatórios do contrato (`camposObrigatoriosContrato`) e borda de erro nos que faltam. Consumo mês a mês recolhido. Novo negócio solar abre em "Conta e sistema". `Campo` ganhou `obrigatorio`, `pendente` e `situacao`.
+  - #463 (C): emitir a proposta leva o negócio aberto à primeira etapa ativa "proposta" do funil, à frente da atual (não volta, não pula, não trava a emissão se faltar campo obrigatório; `deal.stage_changed` não pontua). Sem data prevista, o Forecast estima: primeiro envio da proposta + mediana da empresa da proposta ao ganho (`ciclo_proposta_ganho_dias`, 12 meses, a partir de 5 ganhos; senão 30 dias), marcada "estimada"; a data do vendedor vale mais. Migration `20270101100000_forecast_proposta_etapa_ciclo.sql` aplicada em 01/12 antes do merge (tag `migracao-pr463-071ebb6`; dry-run 46628287933, aplicação 46628562011), autorizada e aprovada pelo Evandro no `producao-banco`.
+  - #457 (sem migration): PDF solar em fundo branco, com o investimento no fim.
+- **Testes:** em cada PR, typecheck, lint e os testes das áreas tocadas. Na #463, suíte inteira com a migration no banco local: 3.421 passaram; as falhas são das suítes instáveis de sempre (passam sozinhas), menos `rls › auditoria`, que falha também na `main`. Os e2e das #462 foram atualizados mas não rodaram (job `navegador` pulado no CI).
+- **Pendências do Evandro:** conferir no app a ficha nova (abas, "Salvo", Conta e sistema ao criar) e o negócio da Sara Boffe no Forecast (sem nova emissão, mover à mão para "Proposta enviada" se ainda estiver antes); testar o eletroposto com uma e duas potências e revisar os parâmetros do retorno; testar o PDF solar novo.
+- **Próximo:** D, concessionária sugerida pela cidade/CEP (falta a fonte de dados município → distribuidora) e E, isenção de ICMS rural por concessionária (pesquisar e levar ao Evandro decidir). Aguardando comando.
+
+## Ponto de retomada anterior (01/12/2026, manhã)
+
 
 - **Produção:** `main` em `bd61063` (#459). Eletroposto refeito em 30/11 e 01/12 a pedido do Evandro: sem a IBS (não é mais parceira) e vendido por potência.
   - #458 (sem migration): proposta do eletroposto em fundo branco, imprimível, em 3 folhas; sem a marca, o site e os textos da IBS.
   - #459: proposta por potência, sem os modelos Basic, Full e Full Screen. O cadastro e a ficha têm de uma a três potências (kW), cada uma com o preço à vista digitado pelo vendedor (80 kW e R$ 119.900 sugeridos); cada potência é uma alternativa. Escopo sempre chave na mão; sem o Pacote Fidelidade. Retorno proporcional à potência (7.000 kWh/mês no de 80 kW, venda a R$ 1,80, tarifa de R$ 1,05, sem desconto na energia), números que o Evandro vai revisar. Migration `20261231100000_eletroposto_potencias.sql` (só troca a regra de `negocios_eletroposto.modelos`: potência em kW como texto, e os modelos antigos continuam aceitos e são lidos como 80 kW) aplicada em 01/12 antes do merge (tag `migracao-pr459-d5de7c0`; dry-run 46615803839, aplicação 46616034150), autorizada e aprovada pelo Evandro no `producao-banco`.
-- **Pendências:** o Evandro testar no navegador o cadastro do eletroposto com uma e com duas potências (não há e2e de eletroposto) e revisar os parâmetros do retorno. A #457 (PDF solar em fundo branco, sem migration) segue aberta, aguardando o merge dele.
+- **Pendências:** o Evandro testar no navegador o cadastro do eletroposto com uma e com duas potências (não há e2e de eletroposto) e revisar os parâmetros do retorno. A #457 foi mesclada depois.
 - **Próximo:** aguardando comando.
 
 ## Ponto de retomada anterior (30/11/2026, fim do dia)
