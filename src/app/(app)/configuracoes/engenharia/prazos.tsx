@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { SituacaoSalvamento, useSalvarAoSair } from "@/components/salvar-ao-sair";
 import { Botao, CLASSE_ENTRADA, Mensagem } from "@/components/ui";
 import { CONTAGENS_PRAZO, MARCO_PRAZO, ROTULO_CONTAGEM, ROTULO_PRAZO, type ChavePrazo, type ContagemPrazo } from "@/lib/engenharia-prazos-regras";
 import { salvarPrazosConcessionaria } from "./acoes-concessionarias";
@@ -15,15 +16,13 @@ const entrada = `min-w-0 text-sm ${CLASSE_ENTRADA}`;
 export function FormPrazos({
   grupos,
   concessionariaId,
-  rotuloSalvar = "Salvar prazos",
 }: {
   grupos: { titulo: string; ajuda: string; prazos: { chave: ChavePrazo; dias: number | null; contagem: ContagemPrazo }[] }[];
   concessionariaId?: string;
-  rotuloSalvar?: string;
 }) {
-  const [resultado, acao, pendente] = useActionState(concessionariaId ? salvarPrazosConcessionaria : salvarPrazos, null);
+  const { props, salvando, resultado } = useSalvarAoSair((dados) => (concessionariaId ? salvarPrazosConcessionaria : salvarPrazos)(null, dados));
   return (
-    <form action={acao} className="flex flex-col gap-4">
+    <form {...props} className="flex flex-col gap-4">
       {concessionariaId && <input type="hidden" name="concessionariaId" value={concessionariaId} />}
       {grupos.map((g) => (
         <fieldset key={g.titulo} className="flex flex-col gap-2">
@@ -63,12 +62,7 @@ export function FormPrazos({
           ))}
         </fieldset>
       ))}
-      <div className="flex flex-wrap items-center gap-2">
-        <Botao type="submit" disabled={pendente}>
-          {rotuloSalvar}
-        </Botao>
-        <Mensagem resultado={resultado} />
-      </div>
+      <SituacaoSalvamento salvando={salvando} resultado={resultado} />
     </form>
   );
 }

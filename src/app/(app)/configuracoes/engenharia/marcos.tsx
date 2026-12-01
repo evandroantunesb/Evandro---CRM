@@ -1,7 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
-import { Botao, CLASSE_ENTRADA, Mensagem } from "@/components/ui";
+import { SituacaoSalvamento, useSalvarAoSair } from "@/components/salvar-ao-sair";
+import { CLASSE_ENTRADA } from "@/components/ui";
 import type { MarcosTrajetoria } from "@/lib/engenharia-trajetoria";
 import { salvarMarcos } from "./actions";
 
@@ -9,9 +9,9 @@ const entrada = `min-w-0 text-sm ${CLASSE_ENTRADA}`;
 
 /** A cada quantas obras e kWp concluídos vem um marco na trajetória do engenheiro e da equipe. */
 export function FormMarcos({ marcos }: { marcos: MarcosTrajetoria }) {
-  const [resultado, acao, pendente] = useActionState(salvarMarcos, null);
+  const { props, salvando, resultado } = useSalvarAoSair((dados) => salvarMarcos(null, dados));
   return (
-    <form action={acao} className="flex flex-col gap-4">
+    <form {...props} className="flex flex-col gap-4">
       {(
         [
           ["obras", "Obras", "A cada quantas obras concluídas", "obras", 10000],
@@ -39,12 +39,7 @@ export function FormMarcos({ marcos }: { marcos: MarcosTrajetoria }) {
           </span>
         </label>
       ))}
-      <div className="flex flex-wrap items-center gap-2">
-        <Botao type="submit" disabled={pendente}>
-          Salvar marcos
-        </Botao>
-        <Mensagem resultado={resultado} />
-      </div>
+      <SituacaoSalvamento salvando={salvando} resultado={resultado} />
     </form>
   );
 }

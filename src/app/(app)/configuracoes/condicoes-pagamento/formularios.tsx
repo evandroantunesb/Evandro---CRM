@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { Botao, CLASSE_ENTRADA, Campo, Mensagem, Selecao } from "@/components/ui";
+import { useState } from "react";
+import { SituacaoSalvamento, useSalvarAoSair } from "@/components/salvar-ao-sair";
+import { Botao, CLASSE_ENTRADA, Campo, Selecao } from "@/components/ui";
 import {
   MAX_PARCELAS,
   MODALIDADES,
@@ -18,9 +19,9 @@ import { salvarPreferenciasCondicoes, salvarTaxasParcelamento, salvarValorNegoci
 const formatar = (n: number) => String(n).replace(".", ",");
 
 export function FormularioPreferencias({ preferencias }: { preferencias: PreferenciasCondicoes }) {
-  const [resultado, acao, salvando] = useActionState(salvarPreferenciasCondicoes, null);
+  const { props, salvando, resultado } = useSalvarAoSair((dados) => salvarPreferenciasCondicoes(null, dados));
   return (
-    <form action={acao} className="flex flex-col gap-4">
+    <form {...props} className="flex flex-col gap-4">
       <div className="grid gap-3 sm:grid-cols-2">
         <Campo
           rotulo="Desconto máximo do vendedor (%)"
@@ -42,18 +43,14 @@ export function FormularioPreferencias({ preferencias }: { preferencias: Prefere
           </span>
         </span>
       </label>
-      <div className="flex items-center gap-3">
-        <Botao type="submit" disabled={salvando}>
-          {salvando ? "Salvando..." : "Salvar"}
-        </Botao>
-        <Mensagem resultado={resultado} />
-      </div>
+      <SituacaoSalvamento salvando={salvando} resultado={resultado} />
     </form>
   );
 }
 
 export function FormularioTaxas({ meio, taxas, taxaMensal = null }: { meio: MeioParcelamento; taxas: TaxaParcela[]; taxaMensal?: number | null }) {
-  const [resultado, acao, salvando] = useActionState(salvarTaxasParcelamento, null);
+  // Salva sozinho: taxa ao sair do campo; escolha, caixa e botão ao mudar (depois que a tela reflete a mudança).
+  const { props, salvarDepois, salvando, resultado } = useSalvarAoSair((dados) => salvarTaxasParcelamento(null, dados));
   const [marcadas, setMarcadas] = useState(() => new Set(taxas.map((t) => t.parcelas)));
   const [valores, setValores] = useState<Record<number, string>>(() => Object.fromEntries(taxas.map((t) => [t.parcelas, formatar(t.taxa)])));
   const [preencher, setPreencher] = useState("");
@@ -67,7 +64,7 @@ export function FormularioTaxas({ meio, taxas, taxaMensal = null }: { meio: Meio
   const porMes = ehCartao && modoEmpresa === "mensal";
 
   return (
-    <form action={acao} className="flex flex-col gap-4">
+    <form {...props} className="flex flex-col gap-4">
       <input type="hidden" name="meio" value={meio} />
       {ehCartao && (
         <fieldset className="flex flex-col gap-2">
@@ -104,7 +101,10 @@ export function FormularioTaxas({ meio, taxas, taxaMensal = null }: { meio: Meio
                 key={valor}
                 type="button"
                 aria-pressed={modoEmpresa === valor}
-                onClick={() => setModoEmpresa(valor)}
+                onClick={() => {
+                  setModoEmpresa(valor);
+                  salvarDepois("modoEmpresa");
+                }}
                 className={`min-h-11 rounded-full px-3 text-sm font-medium md:min-h-8 ${modoEmpresa === valor ? "bg-texto text-fundo" : "text-texto-2"}`}
               >
                 {nome}
@@ -138,7 +138,10 @@ export function FormularioTaxas({ meio, taxas, taxaMensal = null }: { meio: Meio
                 type="button"
                 variante="secundario"
                 disabled={!preencher.trim() || marcadas.size === 0}
-                onClick={() => setValores((v) => ({ ...v, ...Object.fromEntries([...marcadas].map((n) => [n, preencher.trim()])) }))}
+                onClick={() => {
+                  setValores((v) => ({ ...v, ...Object.fromEntries([...marcadas].map((n) => [n, preencher.trim()])) }));
+                  salvarDepois("taxas");
+                }}
               >
                 Aplicar a todas
               </Botao>
@@ -186,21 +189,16 @@ export function FormularioTaxas({ meio, taxas, taxaMensal = null }: { meio: Meio
           </div>
         </>
       )}
-      <div className="flex items-center gap-3">
-        <Botao type="submit" disabled={salvando}>
-          {salvando ? "Salvando..." : `Salvar ${rotulo.toLowerCase()}`}
-        </Botao>
-        <Mensagem resultado={resultado} />
-      </div>
+      <SituacaoSalvamento salvando={salvando} resultado={resultado} />
     </form>
   );
 }
 
 /** O que o valor do negócio passa a ser quando o vendedor registra a condição escolhida pelo cliente no contrato. */
 export function FormularioValorNegocio({ valores }: { valores: ValorNegocioPorModalidade }) {
-  const [resultado, acao, salvando] = useActionState(salvarValorNegocioCondicoes, null);
+  const { props, salvando, resultado } = useSalvarAoSair((dados) => salvarValorNegocioCondicoes(null, dados));
   return (
-    <form action={acao} className="flex flex-col gap-4">
+    <form {...props} className="flex flex-col gap-4">
       <p className="text-xs text-texto-2">
         Quando o vendedor registra no contrato a condição que o cliente escolheu, o valor do negócio (usado em metas e comissões) passa a ser:
       </p>
@@ -218,12 +216,7 @@ export function FormularioValorNegocio({ valores }: { valores: ValorNegocioPorMo
         ))}
       </div>
       <p className="text-xs text-texto-2">Vale para as próximas escolhas; o que já foi registrado não muda.</p>
-      <div className="flex items-center gap-3">
-        <Botao type="submit" disabled={salvando}>
-          {salvando ? "Salvando..." : "Salvar"}
-        </Botao>
-        <Mensagem resultado={resultado} />
-      </div>
+      <SituacaoSalvamento salvando={salvando} resultado={resultado} />
     </form>
   );
 }

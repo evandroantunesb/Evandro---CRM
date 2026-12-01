@@ -1,12 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
-import { Botao, CLASSE_ENTRADA, Mensagem } from "@/components/ui";
+import { SituacaoSalvamento, useSalvarAoSair } from "@/components/salvar-ao-sair";
+import { CLASSE_ENTRADA } from "@/components/ui";
 import { salvarMargensCompra } from "@/lib/acoes/compras-precos";
 import { CATEGORIAS_MATERIAL, ROTULO_CATEGORIA_MATERIAL } from "@/lib/compras/precos";
 import { MARGENS_ZERADAS, lerMargemPercentual, margemEmTexto, type MargensCategoria } from "@/lib/compras/margens";
-import type { ResultadoAcao } from "@/lib/tipos";
 
 /**
  * "Margem por categoria" da tabela de preços (prévia aprovada "Compras P4 · Margens"): venda sugerida = melhor custo ×
@@ -14,28 +13,18 @@ import type { ResultadoAcao } from "@/lib/tipos";
  */
 export function MargensCategoriaCartao({ margens, podeEditar }: { margens: MargensCategoria; podeEditar: boolean }) {
   const router = useRouter();
-  const [enviando, setEnviando] = useState(false);
-  const [resultado, setResultado] = useState<ResultadoAcao>(null);
-
-  const enviar = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget);
+  // Salva sozinho ao sair de cada margem.
+  const { props, salvando, resultado } = useSalvarAoSair(async (f) => {
     const novas: MargensCategoria = { ...MARGENS_ZERADAS };
     for (const c of CATEGORIAS_MATERIAL) {
       const m = lerMargemPercentual(String(f.get(c) ?? ""));
-      if (m == null) {
-        setResultado({ ok: false, mensagem: `Confira a margem de ${ROTULO_CATEGORIA_MATERIAL[c]} (de 0 a 500%).` });
-        return;
-      }
+      if (m == null) return { ok: false, mensagem: `Confira a margem de ${ROTULO_CATEGORIA_MATERIAL[c]} (de 0 a 500%).` };
       novas[c] = m;
     }
-    setEnviando(true);
-    setResultado(null);
     const r = await salvarMargensCompra(novas);
-    setEnviando(false);
-    setResultado(r);
     if (r?.ok) router.refresh();
-  };
+    return r;
+  });
 
   return (
     <section className="painel p-4 md:p-5">
@@ -45,7 +34,7 @@ export function MargensCategoriaCartao({ margens, podeEditar }: { margens: Marge
         Venda sugerida = melhor custo + margem da categoria. {podeEditar ? "Muda só os próximos cálculos." : "Editam o admin e o gestor."}
       </p>
       {podeEditar ? (
-        <form onSubmit={enviar} className="mt-3 flex flex-col gap-3">
+        <form {...props} className="mt-3 flex flex-col gap-3">
           <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] items-center gap-x-3 gap-y-2">
             {CATEGORIAS_MATERIAL.map((c) => (
               <label key={c} className="contents text-sm">
@@ -65,10 +54,7 @@ export function MargensCategoriaCartao({ margens, podeEditar }: { margens: Marge
               </label>
             ))}
           </div>
-          <Botao type="submit" disabled={enviando}>
-            {enviando ? "Salvando..." : "Salvar margens"}
-          </Botao>
-          <Mensagem resultado={resultado} />
+          <SituacaoSalvamento salvando={salvando} resultado={resultado} />
         </form>
       ) : (
         <dl className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 text-sm">
