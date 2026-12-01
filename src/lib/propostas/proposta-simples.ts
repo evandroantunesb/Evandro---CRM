@@ -795,6 +795,15 @@ export function textoPremissaGeracao(dados: DadosEmissaoSimples): string {
   );
 }
 
+/**
+ * Valor mostrado como investimento (decisão do Evandro de 30/11/2026): o à vista da proposta, já com o desconto,
+ * quando a empresa ofereceu à vista; senão, o preço. Esquema 4 (texto livre) não tem à vista estruturado.
+ */
+export function valorAVistaDaEmissao(dados: DadosEmissaoSimples): { valor: number; aVista: boolean } {
+  const aVista = dados.esquema !== 4 ? dados.comercial.condicoesPagamento.aVista : null;
+  return aVista ? { valor: aVista.valor, aVista: true } : { valor: dados.preco.valor, aVista: false };
+}
+
 /** As condições de pagamento da versão emitida, uma opção por linha (texto livre no esquema 4, por modalidade no 5). */
 export function linhasCondicoesPagamento(dados: DadosEmissaoSimples): string[] {
   return dados.esquema === 4 ? opcoesDePagamento(dados.comercial.condicoesPagamento) : linhasCondicoesEmitidas(dados.comercial.condicoesPagamento);

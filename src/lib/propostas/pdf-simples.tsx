@@ -1,25 +1,26 @@
-import { Document, Font, Image, Page, Rect, StyleSheet, Svg, Text, View } from "@react-pdf/renderer";
+import { Defs, Document, Font, Image, LinearGradient, Page, Rect, Stop, Svg, Text, View } from "@react-pdf/renderer";
 import QRCode from "qrcode";
+import type { ReactNode } from "react";
+import { secoesCondicoesEmitidas } from "@/lib/condicoes-pagamento-exibicao";
 import { formatarMoeda } from "@/lib/formatacao";
-import { FRASE_SISTEMA_PROPOSTA, ROTULO_SISTEMA_PROPOSTA, ROTULO_TIPO_COMPONENTE_KIT } from "@/lib/tipos";
+import { FRASE_SISTEMA_PROPOSTA, ROTULO_SISTEMA_PROPOSTA, type TipoComponenteKit } from "@/lib/tipos";
 import { FONTES_PDF } from "./fontes-pdf";
 import { CondicoesPagamentoPdf } from "./pdf-condicoes";
-import { SecoesEconomia } from "./pdf-economia";
-import { SecaoFioB } from "./pdf-fio-b";
+import { RetornoPdf } from "./pdf-economia";
 import { SecaoGeracaoMensal } from "./pdf-geracao-mensal";
 import {
   coberturaDoConsumo,
   consumoDaEmissao,
   dataBr,
+  dataBrSaoPaulo,
   economiaDaEmissao,
-  tipoSistemaDaEmissao,
-  fioBDaEmissao,
   linhasCondicoesPagamento,
   linkWhatsappDaProposta,
   mensalDaEmissao,
   parcelaEconomiaDaEmissao,
   temConteudoV6,
-  textoPremissaGeracao,
+  tipoSistemaDaEmissao,
+  valorAVistaDaEmissao,
   type DadosEmissaoSimples,
   type Institucional,
 } from "./proposta-simples";
@@ -27,19 +28,19 @@ import {
 // Manrope nos títulos e Inter nos textos (identidade do Raion), embutidas: nada é buscado na rede na hora de gerar.
 for (const fonte of FONTES_PDF) Font.register({ family: fonte.family, src: fonte.src, fontWeight: fonte.fontWeight });
 
-const TITULO = { fontFamily: "Manrope", fontWeight: 700 } as const;
+const TITULO = { fontFamily: "Manrope", fontWeight: 800 } as const;
 const NEGRITO = { fontFamily: "Inter", fontWeight: 600 } as const;
 
 /**
- * PDF da proposta simples, seguindo a estrutura aprovada em `docs/referencias/proposta-solar-ibs.html` (spec
- * PROPOSTA_PDF_LAYOUT_IBS.md) e o "depois" aprovado pelo Evandro em 24/11/2026: capa fotográfica com três
- * indicadores, "Sobre a empresa" (só quando a empresa escreveu conteúdo institucional), página do sistema e página de
- * oferta e fechamento (investimento, linha do tempo, pós-venda e QR do WhatsApp). Esquema 7: com a economia do cálculo
- * v2 vigente, a capa mostra a economia por mês e a seção "Sua economia" (pdf-economia.tsx) entra depois do sistema;
- * sem ela, os mesmos espaços mostram potência, geração e cobertura do consumo (só se a produtividade estiver
- * confirmada) e a descrição verificável da solução. Depois da capa, as seções correm em fluxo contínuo: a
- * folha vira quando enche, com o mesmo cabeçalho e a numeração total no rodapé, e seção ausente não deixa espaço.
- * Identidade (cores, logo, foto de capa) vem da empresa emissora; nada da marca de exemplo é reproduzido.
+ * PDF da proposta solar em fundo branco, para imprimir (prévia aprovada pelo Evandro em 30/11/2026, com a estrutura da
+ * proposta de referência que ele trouxe e a identidade do Raion):
+ *   - capa: foto da empresa dissolvendo no branco, título, "Preparado para", faixa escura com três números e o resumo
+ *     (economia mensal e conta atual × prevista quando há economia; senão, cobertura do consumo ou o sistema);
+ *   - "O que você recebe": tabela do projeto, garantias, incluso, geração mês a mês, etapas e pós-venda;
+ *   - "Seu investimento", por último: valor à vista (já com o desconto), parcelamento, retorno e o contato.
+ * Saíram, por pedido dele: a premissa da geração, a explicação do Fio B, o cartão "À vista" e o "% de desconto". As
+ * seções correm em fluxo contínuo (seção ausente não deixa espaço); o investimento abre folha própria quando a proposta
+ * tem economia ou o gráfico mês a mês. Cores: as da empresa emissora (padrão: carvão e dourado do Raion).
  */
 
 export type ImagensDoPdf = { logoUrl: string | null; fotoCapaUrl: string | null };
@@ -63,372 +64,518 @@ function luminancia(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/** Paleta escura derivada da identidade da empresa (a referência é escura; a marca vem de quem emite). */
+/** Paleta clara derivada da identidade da empresa: papel branco, a cor principal escurecida e a de destaque. */
 export function paletaDaEmpresa(primaria: string, destaque: string) {
   const base = HEX.test(primaria) ? primaria : "#0F0F10";
-  const fundo = luminancia(base) > 0.12 ? mix(base, "#000000", 0.78) : base;
+  const escuro = luminancia(base) > 0.06 ? mix(base, "#000000", 0.7) : base;
   const acento = HEX.test(destaque) ? destaque : "#D4AF37";
   return {
-    fundo,
-    cartao: mix(fundo, "#FFFFFF", 0.07),
-    borda: mix(fundo, "#FFFFFF", 0.16),
-    texto: "#FFFFFF",
-    suave: mix("#FFFFFF", fundo, 0.32),
+    escuro,
+    escuro2: mix(escuro, "#FFFFFF", 0.1),
     acento,
-    acentoSuave: mix(fundo, acento, 0.22),
-    verde: "#34D399",
+    /** Destaque legível sobre o branco (texto). */
+    acentoTexto: luminancia(acento) > 0.18 ? mix(acento, "#000000", 0.45) : acento,
+    /** Destaque legível sobre o escuro (texto claro). */
+    acentoClaro: mix("#FFFFFF", acento, 0.22),
+    fundoClaro: mix("#F3F4F6", acento, 0.1),
+    suave: "#4B5563",
+    linha: "#E5E7EB",
+    cinzaBarra: "#C9CCD2",
+    sobreEscuro: "#D1D5DB",
+    whatsapp: "#15803D",
   };
 }
+export type PaletaPdf = ReturnType<typeof paletaDaEmpresa>;
 
+const numero = (n: number, casas = 0) => n.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
+const reais = (v: number) => formatarMoeda(Math.round(v * 100) / 100);
+const MARGEM = 42;
 
-function criarEstilos(p: ReturnType<typeof paletaDaEmpresa>) {
-  return StyleSheet.create({
-    pagina: { backgroundColor: p.fundo, color: p.texto, fontFamily: "Inter", fontSize: 10, paddingTop: 0, paddingBottom: 40, paddingHorizontal: 0 },
-    barraTopo: { height: 4, backgroundColor: p.acento },
-    miolo: { paddingHorizontal: 40, paddingTop: 8 },
-    cabecalho: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingBottom: 6, borderBottomWidth: 1, borderBottomColor: p.borda, marginBottom: 6 },
-    marca: { flexDirection: "row", alignItems: "center", gap: 8, flex: 1, marginRight: 10 },
-    marcaNome: { fontSize: 11, ...TITULO },
-    etiqueta: { flexShrink: 0, borderWidth: 1, borderColor: p.borda, backgroundColor: p.acentoSuave, color: p.acento, fontSize: 7.5, ...NEGRITO, letterSpacing: 1, paddingVertical: 4, paddingHorizontal: 9, borderRadius: 10 },
-    cartao: { backgroundColor: p.cartao, borderWidth: 1, borderColor: p.borda, borderRadius: 10, padding: 10, marginBottom: 6 },
-    tituloCartao: { fontSize: 12, ...TITULO, marginBottom: 8, borderLeftWidth: 3, borderLeftColor: p.acento, paddingLeft: 8 },
-    mini: { flex: 1, backgroundColor: p.fundo, borderWidth: 1, borderColor: p.borda, borderRadius: 8, padding: 10 },
-    miniRotulo: { fontSize: 7, ...NEGRITO, letterSpacing: 0.8, color: p.acento, marginBottom: 4 },
-    miniValor: { fontSize: 13, ...TITULO },
-    miniSub: { fontSize: 8, color: p.suave, marginTop: 3 },
-    linhaItem: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: p.fundo, borderWidth: 1, borderColor: p.borda, borderRadius: 8, padding: 6, marginBottom: 5 },
-    qtd: { width: 34, height: 26, borderRadius: 6, backgroundColor: p.acentoSuave, borderWidth: 1, borderColor: p.borda, alignItems: "center", justifyContent: "center" },
-    qtdTexto: { fontSize: 9, ...NEGRITO, color: p.acento },
-    itemTitulo: { fontSize: 9.5, ...NEGRITO },
-    itemSub: { fontSize: 8, color: p.suave, marginTop: 2 },
-    pilula: { fontSize: 8, ...NEGRITO, color: p.fundo, backgroundColor: p.verde, borderRadius: 8, paddingVertical: 3, paddingHorizontal: 8 },
-    lista: { gap: 4 },
-    itemLista: { flexDirection: "row", gap: 6 },
-    ponto: { width: 4, height: 4, borderRadius: 2, marginTop: 4 },
-    rodape: { position: "absolute", bottom: 18, left: 40, right: 40, flexDirection: "row", justifyContent: "space-between", fontSize: 7.5, color: p.suave, borderTopWidth: 1, borderTopColor: p.borda, paddingTop: 7 },
-  });
+// ---------------------------------------------------------------------------
+// Moldura
+// ---------------------------------------------------------------------------
+
+function Faixa({ p }: { p: PaletaPdf }) {
+  return (
+    <View style={{ position: "absolute", top: 0, left: 0, right: 0, height: 4, flexDirection: "row" }} fixed>
+      <View style={{ width: "24%", backgroundColor: p.acento }} />
+      <View style={{ flex: 1, backgroundColor: p.escuro }} />
+    </View>
+  );
 }
 
-const numero = (n: number) => n.toLocaleString("pt-BR");
-
-function Cabecalho({ dados, imagens, e }: { dados: DadosEmissaoSimples; imagens: ImagensDoPdf; e: ReturnType<typeof criarEstilos> }) {
-  const nome = dados.identidade.nomeExibicao;
+function Topo({ dados, imagens, p }: { dados: DadosEmissaoSimples; imagens: ImagensDoPdf; p: PaletaPdf }) {
+  const emitida = dataBrSaoPaulo(dados.emissao.emitidaEm);
   return (
-    <View fixed>
-      <View style={e.barraTopo} />
-      <View style={[e.miolo, { paddingTop: 10 }]}>
-        <View style={e.cabecalho}>
-          <View style={e.marca}>
-            {imagens.logoUrl ? (
-              // eslint-disable-next-line jsx-a11y/alt-text
-              <Image src={imagens.logoUrl} style={{ height: 22, width: 90, objectFit: "contain" }} />
-            ) : null}
-            {nome && !imagens.logoUrl ? <Text style={e.marcaNome}>{nome}</Text> : null}
-          </View>
-          <Text style={e.etiqueta}>{`ENERGIA SOLAR · ${dados.cliente.nome.toUpperCase()}`.slice(0, 38)}</Text>
-        </View>
+    <View style={{ position: "absolute", top: 30, left: MARGEM, right: MARGEM, flexDirection: "row", justifyContent: "space-between", alignItems: "center" }} fixed>
+      {imagens.logoUrl ? (
+        // eslint-disable-next-line jsx-a11y/alt-text
+        <Image src={imagens.logoUrl} style={{ height: 32, width: 120, objectFit: "contain", objectPosition: "left" }} />
+      ) : (
+        <Text style={{ ...TITULO, fontSize: 15, color: p.escuro }}>{dados.identidade.nomeExibicao || "Proposta comercial"}</Text>
+      )}
+      <View style={{ alignItems: "flex-end" }}>
+        <Text style={{ ...NEGRITO, fontSize: 8, letterSpacing: 1, color: p.escuro }}>PROPOSTA COMERCIAL</Text>
+        <Text style={{ fontSize: 8, color: p.suave, marginTop: 3 }}>{`Nº ${dados.emissao.versao} · ${emitida}`}</Text>
       </View>
     </View>
   );
 }
 
-/** Rodapé de toda página do miolo: o nome da empresa; na última, o aviso aprovado (sem economia nem retorno). */
-function Rodape({ dados, e }: { dados: DadosEmissaoSimples; e: ReturnType<typeof criarEstilos> }) {
+/** Rodapé de toda folha: a empresa e o WhatsApp; na última, o aviso aprovado da proposta. */
+function Rodape({ dados, p }: { dados: DadosEmissaoSimples; p: PaletaPdf }) {
   const nome = dados.identidade.nomeExibicao || "Proposta de energia solar";
   return (
-    <View style={e.rodape} fixed>
-      <Text style={{ flex: 1 }} render={({ pageNumber, totalPages }) => (pageNumber === totalPages ? dados.rodape : nome)} />
-      <Text render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`} />
+    <View style={{ position: "absolute", bottom: 22, left: MARGEM, right: MARGEM, flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", gap: 16, borderTopWidth: 1, borderTopColor: p.linha, paddingTop: 8 }} fixed>
+      <Text style={{ flex: 1, fontSize: 7.5, color: p.suave }} render={({ pageNumber, totalPages }) => (pageNumber === totalPages ? dados.rodape : nome)} />
+      {dados.identidade.whatsapp ? <Text style={{ ...NEGRITO, fontSize: 7.5, color: p.escuro }}>{`WhatsApp ${dados.identidade.whatsapp}`}</Text> : null}
+      <Text style={{ fontSize: 7.5, color: p.suave }} render={({ pageNumber, totalPages }) => `${String(pageNumber).padStart(2, "0")} / ${String(totalPages).padStart(2, "0")}`} />
     </View>
   );
 }
 
-function Capa({ dados, imagens, p }: { dados: DadosEmissaoSimples; imagens: ImagensDoPdf; p: ReturnType<typeof paletaDaEmpresa> }) {
-  const s = dados.sistema;
-  const cobertura = coberturaDoConsumo(dados);
-  const consumo = consumoDaEmissao(dados);
-  const emitida = new Date(dados.emissao.emitidaEm).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
-  const inversor = s.componentes.find((c) => c.tipo === "inversor");
-  const economia = economiaDaEmissao(dados);
-  const tipoSistema = tipoSistemaDaEmissao(dados);
-  const cartaoBase = { flex: 1, backgroundColor: mix(p.fundo, "#FFFFFF", 0.09), borderWidth: 1, borderColor: p.borda, borderRadius: 10, padding: 12 } as const;
+function Sobretitulo({ texto, p }: { texto: string; p: PaletaPdf }) {
+  return <Text style={{ ...NEGRITO, fontSize: 7.5, letterSpacing: 1.3, color: p.acentoTexto }}>{texto}</Text>;
+}
+
+function TituloSecao({ sobre, titulo, p, espacoMinimo = 120 }: { sobre: string; titulo: string; p: PaletaPdf; espacoMinimo?: number }) {
   return (
-    <Page size="A4" style={{ backgroundColor: p.fundo, padding: 0, color: p.texto, fontFamily: "Inter" }}>
-      <View style={{ position: "relative", width: "100%", height: "100%" }}>
-      {imagens.fotoCapaUrl ? (
+    <View style={{ marginBottom: 8 }} minPresenceAhead={espacoMinimo}>
+      <Sobretitulo texto={sobre} p={p} />
+      <Text style={{ ...TITULO, fontSize: 24, color: p.escuro, marginTop: 4 }}>{titulo}</Text>
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Capa
+// ---------------------------------------------------------------------------
+
+/** Foto da empresa dissolvendo no branco em cima e embaixo (sem foto: um painel em tom claro, sem esmaecer). */
+function FotoCapa({ url, p }: { url: string | null; p: PaletaPdf }) {
+  const ALTURA = 315;
+  const LARGURA = 595.28;
+  const TOPO = ALTURA * 0.16;
+  const BASE = ALTURA * 0.45;
+  return (
+    <View style={{ position: "absolute", top: 88, left: 0, right: 0, height: ALTURA }}>
+      {url ? (
         <>
           {/* eslint-disable-next-line jsx-a11y/alt-text */}
-          <Image src={imagens.fotoCapaUrl} style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", objectFit: "cover" }} />
-          <View style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", backgroundColor: p.fundo, opacity: 0.62 }} />
+          <Image src={url} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          <Svg width={LARGURA} height={ALTURA} style={{ position: "absolute", top: 0, left: 0 }}>
+            <Defs>
+              <LinearGradient id="esmaecerTopo" x1={0} y1={0} x2={0} y2={TOPO} gradientUnits="userSpaceOnUse">
+                <Stop offset={0} stopColor="#FFFFFF" stopOpacity={1} />
+                <Stop offset={1} stopColor="#FFFFFF" stopOpacity={0} />
+              </LinearGradient>
+              <LinearGradient id="esmaecerBase" x1={0} y1={ALTURA - BASE} x2={0} y2={ALTURA} gradientUnits="userSpaceOnUse">
+                <Stop offset={0} stopColor="#FFFFFF" stopOpacity={0} />
+                <Stop offset={1} stopColor="#FFFFFF" stopOpacity={1} />
+              </LinearGradient>
+            </Defs>
+            <Rect x={0} y={0} width={LARGURA} height={TOPO} fill="url(#esmaecerTopo)" />
+            <Rect x={0} y={ALTURA - BASE} width={LARGURA} height={BASE} fill="url(#esmaecerBase)" />
+          </Svg>
         </>
-      ) : null}
-      <View style={{ position: "absolute", top: 0, left: 0, width: 10, height: "100%", backgroundColor: p.acento }} />
-      <View style={{ paddingHorizontal: 52, paddingTop: 52 }}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
-          {imagens.logoUrl ? (
-            // eslint-disable-next-line jsx-a11y/alt-text
-            <Image src={imagens.logoUrl} style={{ height: 40, width: 150, objectFit: "contain" }} />
-          ) : (
-            <Text style={{ fontSize: 16, ...TITULO }}>{dados.identidade.nomeExibicao || "Proposta comercial"}</Text>
-          )}
-          <View style={{ borderWidth: 1, borderColor: p.borda, backgroundColor: mix(p.fundo, "#FFFFFF", 0.08), borderRadius: 8, padding: 9 }}>
-            <Text style={{ fontSize: 8.5, color: p.suave, textAlign: "right" }}>
-              {"Proposta nº "}
-              <Text style={{ ...NEGRITO, color: p.acento }}>{dados.emissao.versao}</Text>
-            </Text>
-            <Text style={{ fontSize: 8.5, color: p.suave, textAlign: "right", marginTop: 2 }}>{`Emissão: ${emitida}`}</Text>
-            <Text style={{ fontSize: 8.5, color: p.suave, textAlign: "right", marginTop: 2 }}>
-              {"Válida até "}
-              <Text style={{ ...NEGRITO, color: p.acento }}>{dataBr(dados.comercial.validadeAte)}</Text>
-            </Text>
+      ) : (
+        <View style={{ position: "absolute", left: MARGEM, right: MARGEM, top: 12, height: ALTURA - 100, backgroundColor: p.fundoClaro, borderRadius: 10 }} />
+      )}
+    </View>
+  );
+}
+
+function FaixaNumeros({ itens, p }: { itens: { rotulo: string; valor: string; unidade: string }[]; p: PaletaPdf }) {
+  return (
+    <View style={{ position: "absolute", top: 478, left: MARGEM, right: MARGEM, flexDirection: "row", backgroundColor: p.escuro, borderTopWidth: 3, borderTopColor: p.acento, borderRadius: 7, paddingVertical: 12 }}>
+      {itens.map((it, i) => (
+        <View key={it.rotulo} style={{ flex: 1, paddingHorizontal: 14, borderLeftWidth: i ? 1 : 0, borderLeftColor: mix(p.escuro, "#FFFFFF", 0.22) }}>
+          <Text style={{ ...NEGRITO, fontSize: 7.5, letterSpacing: 0.8, color: p.sobreEscuro }}>{it.rotulo}</Text>
+          <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 4, marginTop: 4 }}>
+            <Text style={{ ...TITULO, fontSize: 22, color: "#FFFFFF" }}>{it.valor}</Text>
+            <Text style={{ fontSize: 8.5, color: "#FFFFFF", marginBottom: 3 }}>{it.unidade}</Text>
           </View>
         </View>
-      </View>
-      <View style={{ position: "absolute", left: 52, right: 52, bottom: 60 }}>
-        <View style={{ width: 40, height: 3, backgroundColor: p.acento, marginBottom: 14 }} />
-        <Text style={{ alignSelf: "flex-start", fontSize: 8, ...NEGRITO, letterSpacing: 1.4, color: p.acento, borderWidth: 1, borderColor: p.borda, borderRadius: 10, paddingVertical: 4, paddingHorizontal: 10, marginBottom: 12 }}>
-          PROPOSTA COMERCIAL · ENERGIA SOLAR
-        </Text>
-        <Text style={{ fontSize: 28, ...TITULO, lineHeight: 1.15 }}>{dados.cliente.nome}</Text>
-        {dados.cliente.endereco ? <Text style={{ fontSize: 11, color: p.suave, marginTop: 6 }}>{dados.cliente.endereco}</Text> : null}
-        <View style={{ height: 1, backgroundColor: p.borda, marginVertical: 18 }} />
-        <View style={{ flexDirection: "row", gap: 12 }}>
-          <View style={cartaoBase}>
-            <Text style={{ fontSize: 7.5, ...NEGRITO, letterSpacing: 0.8, color: p.suave }}>POTÊNCIA DO SISTEMA</Text>
-            <Text style={{ fontSize: 19, ...TITULO, color: p.acento, marginTop: 6 }}>{`${numero(s.potenciaKwp)} kWp`}</Text>
-            <Text style={{ fontSize: 8.5, color: p.suave, marginTop: 4 }}>
-              {tipoSistema ? `${ROTULO_SISTEMA_PROPOSTA[tipoSistema]} · soma dos módulos` : "Soma dos módulos do kit"}
-            </Text>
+      ))}
+    </View>
+  );
+}
+
+/** Duas linhas comparadas, cada uma com o rótulo, o valor e uma barra proporcional. */
+function Comparacao({ linhas, nota, p }: { linhas: { rotulo: string; valor: string; fracao: number; cor: string }[]; nota: ReactNode; p: PaletaPdf }) {
+  return (
+    <View style={{ flex: 1, backgroundColor: p.fundoClaro, borderRadius: 8, paddingVertical: 12, paddingHorizontal: 14, justifyContent: "center", gap: 9 }}>
+      {linhas.map((l) => (
+        <View key={l.rotulo}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+            <Text style={{ fontSize: 8.5, color: p.suave }}>{l.rotulo}</Text>
+            <Text style={{ ...TITULO, fontSize: 11, color: p.escuro }}>{l.valor}</Text>
           </View>
-          {s.geracao || consumo ? (
-            <View style={cartaoBase}>
-              {s.geracao ? (
-                <>
-                  <Text style={{ fontSize: 7.5, ...NEGRITO, letterSpacing: 0.8, color: p.suave }}>GERAÇÃO ESTIMADA</Text>
-                  <Text style={{ fontSize: 19, ...TITULO, marginTop: 6 }}>{`${numero(Math.round(s.geracao.kwhMes))} kWh/mês`}</Text>
-                  <Text style={{ fontSize: 8.5, color: p.suave, marginTop: 4 }}>{cobertura != null ? `cobre ${numero(cobertura)}% do seu consumo` : "Estimativa comercial"}</Text>
-                </>
-              ) : consumo ? (
-                <>
-                  <Text style={{ fontSize: 7.5, ...NEGRITO, letterSpacing: 0.8, color: p.suave }}>
-                    {consumo.origem === "estimado" ? "CONSUMO ESTIMADO" : "CONSUMO INFORMADO"}
-                  </Text>
-                  <Text style={{ fontSize: 19, ...TITULO, marginTop: 6 }}>{`${numero(consumo.kwh)} kWh/mês`}</Text>
-                  <Text style={{ fontSize: 8.5, color: p.suave, marginTop: 4 }}>
-                    {consumo.origem === "estimado" ? "Estimado pelo valor da conta" : "Média informada pelo cliente"}
-                  </Text>
-                </>
-              ) : null}
-            </View>
-          ) : null}
-          {economia ? (
-            <View style={cartaoBase}>
-              <Text style={{ fontSize: 7.5, ...NEGRITO, letterSpacing: 0.8, color: p.suave }}>ECONOMIA ESTIMADA</Text>
-              <Text style={{ fontSize: 19, ...TITULO, color: p.acento, marginTop: 6 }}>{`${formatarMoeda(Math.round(economia.economiaMensal)).replace(/,00$/, "")}/mês`}</Text>
-              <Text style={{ fontSize: 8.5, color: p.suave, marginTop: 4 }}>na conta de energia</Text>
-            </View>
-          ) : (
-          <View style={cartaoBase}>
-            <Text style={{ fontSize: 7.5, ...NEGRITO, letterSpacing: 0.8, color: p.suave }}>SOLUÇÃO</Text>
-            <Text style={{ fontSize: 19, ...TITULO, marginTop: 6 }}>
-              {s.modulos ? `${numero(s.modulos.quantidade)} ${s.modulos.quantidade === 1 ? "módulo" : "módulos"}` : "Kit completo"}
-            </Text>
-            <Text style={{ fontSize: 8.5, color: p.suave, marginTop: 4 }}>
-              {s.modulos?.potenciaW ? `de ${numero(s.modulos.potenciaW)} W cada` : inversor ? inversor.descricao.slice(0, 40) : "Equipamentos listados"}
-            </Text>
+          <View style={{ height: 4, borderRadius: 2, backgroundColor: p.linha, marginTop: 4 }}>
+            <View style={{ width: `${Math.max(2, Math.min(100, l.fracao * 100))}%`, height: 4, borderRadius: 2, backgroundColor: l.cor }} />
           </View>
-          )}
         </View>
+      ))}
+      <Text style={{ fontSize: 8.5, color: p.escuro }}>{nota}</Text>
+    </View>
+  );
+}
+
+function Destaque({ rotulo, valor, sub, p }: { rotulo: string; valor: string; sub: ReactNode; p: PaletaPdf }) {
+  return (
+    <View style={{ flex: 1, backgroundColor: p.acentoClaro, borderLeftWidth: 3, borderLeftColor: p.acento, borderRadius: 8, paddingVertical: 13, paddingHorizontal: 15 }}>
+      <Text style={{ ...NEGRITO, fontSize: 7.5, letterSpacing: 0.8, color: p.acentoTexto }}>{rotulo}</Text>
+      <Text style={{ ...TITULO, fontSize: 26, color: p.escuro, marginTop: 6 }}>{valor}</Text>
+      <Text style={{ fontSize: 8.5, color: p.escuro, marginTop: 4 }}>{sub}</Text>
+    </View>
+  );
+}
+
+function ResumoCapa({ dados, p }: { dados: DadosEmissaoSimples; p: PaletaPdf }) {
+  const s = dados.sistema;
+  const economia = economiaDaEmissao(dados);
+  const consumo = consumoDaEmissao(dados);
+  const cobertura = coberturaDoConsumo(dados);
+  const tipo = tipoSistemaDaEmissao(dados);
+  const fraseTipo = tipo ? FRASE_SISTEMA_PROPOSTA[tipo] : null;
+  const cabecalho = (titulo: string, direita: string) => (
+    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 9 }}>
+      <Text style={{ ...TITULO, fontSize: 14, color: p.escuro }}>{titulo}</Text>
+      <Text style={{ ...NEGRITO, fontSize: 7, letterSpacing: 0.8, color: p.suave }}>{direita}</Text>
+    </View>
+  );
+
+  let corpo: ReactNode;
+  let nota: string | null = fraseTipo;
+  if (economia) {
+    const reducao = Math.max(0, 1 - economia.contaComSolar / economia.contaSemSolar);
+    corpo = (
+      <>
+        {cabecalho("A economia aparece todo mês.", "SIMULAÇÃO DO PROJETO")}
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          <Destaque
+            rotulo="ECONOMIA MENSAL ESTIMADA"
+            valor={reais(economia.economiaMensal)}
+            sub={
+              <>
+                <Text style={{ ...NEGRITO, color: p.acentoTexto }}>{reais(economia.economiaPrimeiroAno)}</Text> de economia no 1º ano
+              </>
+            }
+            p={p}
+          />
+          <Comparacao
+            linhas={[
+              { rotulo: "Conta atual", valor: reais(economia.contaSemSolar), fracao: 1, cor: p.escuro2 },
+              { rotulo: "Conta prevista", valor: reais(economia.contaComSolar), fracao: economia.contaComSolar / economia.contaSemSolar, cor: p.acento },
+            ]}
+            nota={
+              <>
+                <Text style={{ ...NEGRITO, color: p.acentoTexto }}>{`${numero(reducao * 100, 1)}%`}</Text> de redução estimada
+              </>
+            }
+            p={p}
+          />
+        </View>
+      </>
+    );
+    nota = [
+      fraseTipo,
+      "A conta prevista mantém a taxa mínima da distribuidora e a iluminação pública; as premissas estão junto do investimento. Parcelas do financiamento ou do cartão não estão incluídas na economia.",
+    ]
+      .filter(Boolean)
+      .join(" ");
+  } else if (cobertura != null && consumo && s.geracao) {
+    const maior = Math.max(consumo.kwh, s.geracao.kwhMes);
+    corpo = (
+      <>
+        {cabecalho("O seu sistema, em resumo.", "ESTIMATIVA DO PROJETO")}
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          <Destaque
+            rotulo="COBERTURA DO CONSUMO"
+            valor={`${numero(cobertura)}%`}
+            sub={`da média de ${numero(consumo.kwh)} kWh/mês ${consumo.origem === "estimado" ? "estimada pela conta" : "informada"}`}
+            p={p}
+          />
+          <Comparacao
+            linhas={[
+              { rotulo: "Consumo médio", valor: `${numero(consumo.kwh)} kWh/mês`, fracao: consumo.kwh / maior, cor: p.escuro2 },
+              { rotulo: "Geração estimada", valor: `${numero(Math.round(s.geracao.kwhMes))} kWh/mês`, fracao: s.geracao.kwhMes / maior, cor: p.acento },
+            ]}
+            nota={
+              <>
+                <Text style={{ ...NEGRITO, color: p.acentoTexto }}>{`${numero(Math.round(s.geracao.kwhMes * 12))} kWh`}</Text> gerados por ano
+              </>
+            }
+            p={p}
+          />
+        </View>
+      </>
+    );
+    nota = [fraseTipo, "Estimativa comercial; a geração real varia com local, sombreamento, orientação e clima."].filter(Boolean).join(" ");
+  } else {
+    const equipamentos = s.componentes.slice(0, 4);
+    corpo = (
+      <>
+        {cabecalho("O seu sistema, em resumo.", "EQUIPAMENTOS DO KIT")}
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          {s.geracao ? (
+            <Destaque rotulo="GERAÇÃO ESTIMADA" valor={`${numero(Math.round(s.geracao.kwhMes))} kWh/mês`} sub={`cerca de ${numero(Math.round(s.geracao.kwhMes * 12))} kWh por ano`} p={p} />
+          ) : (
+            <Destaque rotulo="POTÊNCIA DO SISTEMA" valor={`${numero(s.potenciaKwp, 2)} kWp`} sub="soma dos módulos do kit" p={p} />
+          )}
+          <View style={{ flex: 1, backgroundColor: p.fundoClaro, borderRadius: 8, paddingVertical: 12, paddingHorizontal: 14, gap: 5, justifyContent: "center" }}>
+            {equipamentos.map((c, i) => (
+              <Text key={i} style={{ fontSize: 8.5, color: p.escuro }}>
+                <Text style={NEGRITO}>{`${c.quantidade}x `}</Text>
+                {c.descricao}
+              </Text>
+            ))}
+          </View>
+        </View>
+      </>
+    );
+    if (s.geracao) nota = [fraseTipo, "Estimativa comercial; a geração real varia com local, sombreamento, orientação e clima."].filter(Boolean).join(" ");
+  }
+  return (
+    <View style={{ position: "absolute", top: 572, left: MARGEM, right: MARGEM }}>
+      {corpo}
+      {nota ? <Text style={{ fontSize: 7.5, color: p.suave, marginTop: 7, lineHeight: 1.4 }}>{nota}</Text> : null}
+    </View>
+  );
+}
+
+function Capa({ dados, imagens, p }: { dados: DadosEmissaoSimples; imagens: ImagensDoPdf; p: PaletaPdf }) {
+  const s = dados.sistema;
+  const consumo = consumoDaEmissao(dados);
+  const inversores = s.componentes.filter((c) => c.tipo === "inversor").reduce((a, c) => a + c.quantidade, 0);
+  const segundo = s.geracao
+    ? { rotulo: "GERAÇÃO ESTIMADA", valor: numero(Math.round(s.geracao.kwhMes)), unidade: "kWh/mês" }
+    : consumo
+      ? { rotulo: "CONSUMO MÉDIO", valor: numero(consumo.kwh), unidade: "kWh/mês" }
+      : { rotulo: "INVERSORES", valor: numero(inversores), unidade: inversores === 1 ? "unidade" : "unidades" };
+  const terceiro = s.modulos
+    ? { rotulo: "MÓDULOS SOLARES", valor: numero(s.modulos.quantidade), unidade: s.modulos.potenciaW ? `× ${numero(s.modulos.potenciaW)} W` : "módulos" }
+    : { rotulo: "EQUIPAMENTOS", valor: numero(s.componentes.length), unidade: "itens no kit" };
+  return (
+    <Page size="A4" style={{ backgroundColor: "#FFFFFF", fontFamily: "Inter", color: p.escuro }}>
+      <Faixa p={p} />
+      <Topo dados={dados} imagens={imagens} p={p} />
+      <FotoCapa url={imagens.fotoCapaUrl} p={p} />
+      {/* Sem título de efeito (pedido do Evandro, 30/11/2026): a capa abre com o nome do cliente. */}
+      <View style={{ position: "absolute", top: 392, left: MARGEM, right: MARGEM, borderLeftWidth: 3, borderLeftColor: p.acento, paddingLeft: 11 }}>
+        <Text style={{ ...NEGRITO, fontSize: 8, letterSpacing: 1.3, color: p.suave }}>PREPARADO PARA</Text>
+        <Text style={{ ...TITULO, fontSize: 26, lineHeight: 1.15, color: p.escuro, marginTop: 3 }}>{dados.cliente.nome}</Text>
+        {dados.cliente.endereco ? <Text style={{ fontSize: 9.5, color: p.suave, marginTop: 3 }}>{dados.cliente.endereco}</Text> : null}
       </View>
-      </View>
+      <FaixaNumeros itens={[{ rotulo: "POTÊNCIA DO KIT", valor: numero(s.potenciaKwp, 2), unidade: "kWp" }, segundo, terceiro]} p={p} />
+      <ResumoCapa dados={dados} p={p} />
+      <Rodape dados={dados} p={p} />
     </Page>
   );
 }
 
-/** Números do sistema, equipamentos e garantias. */
-function SecoesSistema({ dados, e, p }: { dados: DadosEmissaoSimples; e: ReturnType<typeof criarEstilos>; p: ReturnType<typeof paletaDaEmpresa> }) {
+// ---------------------------------------------------------------------------
+// O que você recebe
+// ---------------------------------------------------------------------------
+
+const ROTULO_LINHA: Record<TipoComponenteKit, string> = { modulo: "Módulos solares", inversor: "Inversor", bateria: "Bateria", outro: "Estrutura e outros itens" };
+
+function TabelaProjeto({ dados, p }: { dados: DadosEmissaoSimples; p: PaletaPdf }) {
   const s = dados.sistema;
-  const cobertura = coberturaDoConsumo(dados);
-  const consumo = consumoDaEmissao(dados);
-  const mensal = mensalDaEmissao(dados);
-  const tipoSistema = tipoSistemaDaEmissao(dados);
-  const fraseTipo = tipoSistema ? FRASE_SISTEMA_PROPOSTA[tipoSistema] : null;
+  const tipo = tipoSistemaDaEmissao(dados);
+  const linhas: { rotulo: string; itens: string[]; sub: string | null }[] = [];
+  if (tipo) linhas.push({ rotulo: "Tipo de sistema", itens: [ROTULO_SISTEMA_PROPOSTA[tipo]], sub: FRASE_SISTEMA_PROPOSTA[tipo] });
+  for (const t of ["modulo", "inversor", "bateria", "outro"] as const) {
+    const cs = s.componentes.filter((c) => c.tipo === t);
+    if (!cs.length) continue;
+    const sub =
+      t === "modulo"
+        ? [`${numero(s.potenciaKwp, 2)} kWp no total`, s.geracao ? `geração média de ${numero(Math.round(s.geracao.kwhMes))} kWh/mês (${numero(Math.round(s.geracao.kwhMes * 12))} kWh/ano)` : null]
+            .filter(Boolean)
+            .join(" · ")
+        : null;
+    linhas.push({ rotulo: ROTULO_LINHA[t], itens: cs.map((c) => `${c.quantidade}x ${c.descricao}`), sub });
+  }
   return (
-    <>
-        <View style={e.cartao} wrap={false}>
-          <Text style={e.tituloCartao}>{tipoSistema ? `${ROTULO_SISTEMA_PROPOSTA[tipoSistema]} em números simples` : "Seu sistema solar em números simples"}</Text>
-          <View style={{ flexDirection: "row", gap: 9 }}>
-            <View style={e.mini}>
-              <Text style={e.miniRotulo}>MÓDULOS</Text>
-              <Text style={e.miniValor}>{s.modulos ? numero(s.modulos.quantidade) : "—"}</Text>
-              <Text style={e.miniSub}>{s.modulos?.potenciaW ? `de ${numero(s.modulos.potenciaW)} W` : "conforme a lista"}</Text>
-            </View>
-            <View style={e.mini}>
-              <Text style={e.miniRotulo}>POTÊNCIA</Text>
-              <Text style={e.miniValor}>{`${numero(s.potenciaKwp)} kWp`}</Text>
-              <Text style={e.miniSub}>soma dos módulos</Text>
-            </View>
-            {s.geracao ? (
-              <View style={e.mini}>
-                <Text style={e.miniRotulo}>ENERGIA GERADA</Text>
-                <Text style={e.miniValor}>{`${numero(Math.round(s.geracao.kwhMes))} kWh/mês`}</Text>
-                <Text style={e.miniSub}>{`cerca de ${numero(Math.round(s.geracao.kwhMes * 12))} kWh/ano`}</Text>
-              </View>
-            ) : null}
-            {cobertura != null && consumo ? (
-              <View style={e.mini}>
-                <Text style={e.miniRotulo}>COBERTURA</Text>
-                <Text style={e.miniValor}>{`${numero(cobertura)}%`}</Text>
-                <Text style={e.miniSub}>{`do consumo ${consumo.origem === "estimado" ? "estimado " : ""}de ${numero(consumo.kwh)} kWh`}</Text>
-              </View>
-            ) : consumo ? (
-              <View style={e.mini}>
-                <Text style={e.miniRotulo}>CONSUMO</Text>
-                <Text style={e.miniValor}>{`${numero(consumo.kwh)} kWh`}</Text>
-                <Text style={e.miniSub}>{consumo.origem === "estimado" ? "por mês, estimado pela conta" : "por mês, informado"}</Text>
-              </View>
-            ) : null}
+    <View>
+      {linhas.map((l, i) => (
+        <View key={l.rotulo} style={{ flexDirection: "row", borderBottomWidth: 1, borderBottomColor: p.linha }} wrap={false}>
+          <View style={{ width: 150, backgroundColor: p.fundoClaro, paddingVertical: 6, paddingHorizontal: 11, borderBottomWidth: i < linhas.length - 1 ? 1.5 : 0, borderBottomColor: "#FFFFFF" }}>
+            <Text style={{ ...NEGRITO, fontSize: 9, color: p.escuro }}>{l.rotulo}</Text>
           </View>
-          {fraseTipo ? <Text style={{ fontSize: 8, marginTop: 9, lineHeight: 1.4 }}>{fraseTipo}</Text> : null}
-          {s.geracao ? <Text style={{ fontSize: 7.5, color: p.suave, marginTop: 9, lineHeight: 1.4 }}>{textoPremissaGeracao(dados)}</Text> : null}
-        </View>
-
-        {mensal ? <SecaoGeracaoMensal mensal={mensal} p={p} /> : null}
-
-        <View style={e.cartao} wrap={false}>
-          <Text style={e.tituloCartao}>Equipamentos que serão instalados</Text>
-          {s.componentes.map((c, i) => (
-            <View key={i} style={e.linhaItem}>
-              <View style={e.qtd}>
-                <Text style={e.qtdTexto}>{`${c.quantidade}x`}</Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={e.itemTitulo}>{c.descricao}</Text>
-                <Text style={e.itemSub}>{ROTULO_TIPO_COMPONENTE_KIT[c.tipo]}</Text>
-              </View>
-              {c.potenciaW != null ? <Text style={[e.pilula, { backgroundColor: p.acentoSuave, color: p.acento }]}>{`${numero(c.potenciaW)} W`}</Text> : null}
-            </View>
-          ))}
-        </View>
-
-        {/* Garantias junto dos equipamentos: a página de oferta fica livre para as condições de pagamento. */}
-        {dados.comercial.garantias ? (
-          <View style={e.cartao} wrap={false}>
-            <Text style={e.tituloCartao}>Garantias</Text>
-            <View style={e.lista}>
-              {dados.comercial.garantias.map((g, i) => (
-                <View key={i} style={e.itemLista}>
-                  <View style={[e.ponto, { backgroundColor: p.acento }]} />
-                  <Text style={{ flex: 1, fontSize: 9, lineHeight: 1.3 }}>{g}</Text>
-                </View>
-              ))}
-            </View>
+          <View style={{ flex: 1, paddingVertical: 6, paddingHorizontal: 11 }}>
+            {l.itens.map((it, k) => (
+              <Text key={k} style={{ ...NEGRITO, fontSize: 9, color: p.escuro, marginTop: k ? 2 : 0 }}>
+                {it}
+              </Text>
+            ))}
+            {l.sub ? <Text style={{ fontSize: 7.5, color: p.suave, marginTop: 3, lineHeight: 1.35 }}>{l.sub}</Text> : null}
           </View>
-        ) : null}
-    </>
+        </View>
+      ))}
+    </View>
   );
 }
 
-function Colunas({ dados, e, p }: { dados: DadosEmissaoSimples; e: ReturnType<typeof criarEstilos>; p: ReturnType<typeof paletaDaEmpresa> }) {
-  const { incluso, exclusos } = dados.comercial;
-  if (!incluso && !exclusos) return null;
-  const coluna = (titulo: string, itens: string[], cor: string, fundo: string) => (
-    <View style={{ flex: 1, backgroundColor: fundo, borderWidth: 1, borderColor: p.borda, borderRadius: 8, padding: 8 }}>
-      <Text style={{ fontSize: 8.5, ...NEGRITO, letterSpacing: 0.7, color: cor, marginBottom: 5 }}>{titulo}</Text>
-      <View style={e.lista}>
-        {itens.map((item, i) => (
-          <View key={i} style={e.itemLista}>
-            <View style={[e.ponto, { backgroundColor: cor }]} />
-            <Text style={{ flex: 1, fontSize: 9, lineHeight: 1.3 }}>{item}</Text>
+function Garantias({ itens, p }: { itens: string[]; p: PaletaPdf }) {
+  return (
+    <View style={{ marginTop: 10 }} wrap={false}>
+      <Text style={{ ...TITULO, fontSize: 12, color: p.escuro, marginBottom: 6 }}>Garantias</Text>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        {itens.map((g, i) => (
+          <View key={i} style={{ flex: 1, backgroundColor: p.escuro2, borderTopWidth: 2.5, borderTopColor: p.acento, borderRadius: 6, paddingVertical: 9, paddingHorizontal: 11 }}>
+            <Text style={{ ...NEGRITO, fontSize: 8.5, color: "#FFFFFF", lineHeight: 1.35 }}>{g}</Text>
           </View>
         ))}
       </View>
     </View>
   );
+}
+
+function Lista({ titulo, itens, cor, p }: { titulo: string; itens: string[]; cor: string; p: PaletaPdf }) {
   return (
-    <View style={e.cartao} wrap={false}>
-      <Text style={e.tituloCartao}>O que está incluso na sua proposta</Text>
-      <View style={{ flexDirection: "row", gap: 9 }}>
-        {incluso ? coluna("INCLUSO", incluso, p.verde, mix(p.fundo, p.verde, 0.1)) : null}
-        {exclusos ? coluna("NÃO INCLUSO", exclusos, "#F87171", mix(p.fundo, "#F87171", 0.08)) : null}
+    <View style={{ flex: 1, backgroundColor: p.fundoClaro, borderRadius: 7, paddingVertical: 9, paddingHorizontal: 11 }}>
+      <Text style={{ ...NEGRITO, fontSize: 7.5, letterSpacing: 0.8, color: cor, marginBottom: 5 }}>{titulo}</Text>
+      {itens.map((it, i) => (
+        <View key={i} style={{ flexDirection: "row", gap: 6, marginTop: i ? 3 : 0 }}>
+          <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: cor, marginTop: 3.5 }} />
+          <Text style={{ flex: 1, fontSize: 8.5, color: p.escuro, lineHeight: 1.35 }}>{it}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function Incluso({ dados, p }: { dados: DadosEmissaoSimples; p: PaletaPdf }) {
+  const { incluso, exclusos } = dados.comercial;
+  if (!incluso && !exclusos) return null;
+  return (
+    <View style={{ marginTop: 10 }} wrap={false}>
+      <Text style={{ ...TITULO, fontSize: 12, color: p.escuro, marginBottom: 6 }}>O que está incluso</Text>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        {incluso ? <Lista titulo="INCLUSO" itens={incluso} cor={p.acentoTexto} p={p} /> : null}
+        {exclusos ? <Lista titulo="NÃO INCLUSO" itens={exclusos} cor={p.suave} p={p} /> : null}
       </View>
     </View>
   );
 }
 
-/** Incluso, investimento, linha do tempo, pós-venda e fechamento. */
-function SecoesOferta({ dados, e, p }: { dados: DadosEmissaoSimples; e: ReturnType<typeof criarEstilos>; p: ReturnType<typeof paletaDaEmpresa> }) {
-  const c = dados.comercial;
-  return (
-    <>
-        <Colunas dados={dados} e={e} p={p} />
-
-        <View style={e.cartao} wrap={false}>
-          {/* Valor na faixa do título e condições em largura total: as condições por modalidade cabem nas 3 páginas. */}
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderWidth: 1, borderColor: p.acento, backgroundColor: p.acentoSuave, borderRadius: 9, paddingVertical: 5, paddingHorizontal: 10 }}>
-            <View>
-              <Text style={{ fontSize: 12, ...TITULO }}>Investimento</Text>
-              <Text style={{ fontSize: 7, ...NEGRITO, letterSpacing: 1, color: p.suave, marginTop: 2 }}>VALOR DA PROPOSTA</Text>
-            </View>
-            <Text style={{ fontSize: 22, ...TITULO }}>{formatarMoeda(dados.preco.valor)}</Text>
-          </View>
-          {dados.esquema !== 4 ? (
-            <CondicoesPagamentoPdf condicoes={dados.comercial.condicoesPagamento} p={p} parcelaEconomia={parcelaEconomiaDaEmissao(dados)} />
-          ) : linhasCondicoesPagamento(dados).length > 0 ? (
-            // Esquema 4 (texto livre): uma opção por linha.
-            <View style={{ marginTop: 7 }}>
-              <Text style={{ fontSize: 7.5, ...NEGRITO, letterSpacing: 0.8, color: p.acento, marginBottom: 4 }}>CONDIÇÕES DE PAGAMENTO</Text>
-              <View style={{ gap: 2.5 }}>
-                {linhasCondicoesPagamento(dados).map((opcao, i) => (
-                  <View key={i} style={e.itemLista}>
-                    <View style={[e.ponto, { backgroundColor: p.acento, marginTop: 3.5 }]} />
-                    <Text style={{ flex: 1, fontSize: 8.5, lineHeight: 1.3 }}>{opcao}</Text>
-                  </View>
-                ))}
-              </View>
-            </View>
-          ) : null}
-        </View>
-
-        {c.etapas ? <LinhaDoTempo etapas={c.etapas} e={e} p={p} /> : null}
-
-        {temConteudoV6(dados) && dados.comercial.posVenda ? (
-          <View style={e.cartao} wrap={false}>
-            <Text style={e.tituloCartao}>Depois da instalação</Text>
-            <View style={{ flexDirection: "row", gap: 9 }}>
-              {dados.comercial.posVenda.map((item, i) => (
-                <View key={i} style={[e.mini, e.itemLista, { padding: 8 }]}>
-                  <View style={[e.ponto, { backgroundColor: p.acento }]} />
-                  <Text style={{ flex: 1, fontSize: 9, lineHeight: 1.35 }}>{item}</Text>
-                </View>
-              ))}
-            </View>
-          </View>
-        ) : null}
-
-        <Fechamento dados={dados} p={p} />
-    </>
-  );
-}
-
-/** Etapas da empresa em linha do tempo: círculos numerados ligados por uma linha, com prazo e descrição embaixo. */
-function LinhaDoTempo({ etapas, e, p }: { etapas: NonNullable<DadosEmissaoSimples["comercial"]["etapas"]>; e: ReturnType<typeof criarEstilos>; p: ReturnType<typeof paletaDaEmpresa> }) {
+function Etapas({ etapas, p }: { etapas: NonNullable<DadosEmissaoSimples["comercial"]["etapas"]>; p: PaletaPdf }) {
   const meia = 50 / etapas.length;
   return (
-    <View style={e.cartao} wrap={false}>
-      <Text style={e.tituloCartao}>Do contrato à energia ligada</Text>
+    <View style={{ marginTop: 12 }} wrap={false}>
+      <Text style={{ ...TITULO, fontSize: 14, color: p.escuro, marginBottom: 8 }}>Do contrato à energia ligada</Text>
       <View style={{ position: "relative", flexDirection: "row" }}>
-        {etapas.length > 1 ? <View style={{ position: "absolute", top: 9, left: `${meia}%`, right: `${meia}%`, height: 1.5, backgroundColor: p.borda }} /> : null}
+        {etapas.length > 1 ? <View style={{ position: "absolute", top: 11, left: `${meia}%`, right: `${meia}%`, borderTopWidth: 1.2, borderTopColor: p.cinzaBarra, borderStyle: "dashed" }} /> : null}
         {etapas.map((et, i) => (
           <View key={i} style={{ flex: 1, alignItems: "center", paddingHorizontal: 4 }}>
-            <View style={{ width: 19, height: 19, borderRadius: 10, borderWidth: 1.5, borderColor: p.acento, backgroundColor: p.acentoSuave, alignItems: "center", justifyContent: "center" }}>
-              <Text style={{ fontSize: 8, ...TITULO, color: p.acento }}>{i + 1}</Text>
+            <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: p.escuro, alignItems: "center", justifyContent: "center" }}>
+              <Text style={{ ...TITULO, fontSize: 9, color: "#FFFFFF" }}>{i + 1}</Text>
             </View>
-            <Text style={{ fontSize: 9, ...NEGRITO, marginTop: 5, textAlign: "center" }}>{et.titulo}</Text>
-            {et.prazo ? <Text style={{ fontSize: 7.5, ...NEGRITO, color: p.acento, marginTop: 2, textAlign: "center" }}>{et.prazo}</Text> : null}
+            <Text style={{ ...NEGRITO, fontSize: 9, color: p.escuro, marginTop: 6, textAlign: "center" }}>{et.titulo}</Text>
+            {et.prazo ? <Text style={{ ...NEGRITO, fontSize: 7.5, color: p.acentoTexto, marginTop: 2, textAlign: "center" }}>{et.prazo}</Text> : null}
             {et.descricao ? <Text style={{ fontSize: 7.5, color: p.suave, marginTop: 2, lineHeight: 1.35, textAlign: "center" }}>{et.descricao}</Text> : null}
           </View>
         ))}
+      </View>
+    </View>
+  );
+}
+
+function PosVenda({ itens, p }: { itens: string[]; p: PaletaPdf }) {
+  return (
+    <View style={{ marginTop: 10 }} wrap={false}>
+      <Text style={{ ...TITULO, fontSize: 12, color: p.escuro, marginBottom: 6 }}>Depois da instalação</Text>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        {itens.map((it, i) => (
+          <View key={i} style={{ flex: 1, flexDirection: "row", gap: 6, backgroundColor: p.fundoClaro, borderRadius: 7, padding: 9 }}>
+            <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: p.acento, marginTop: 3.5 }} />
+            <Text style={{ flex: 1, fontSize: 8.5, color: p.escuro, lineHeight: 1.35 }}>{it}</Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/** "Sobre a empresa": só o que a empresa escreveu nos blocos institucionais do modelo; seção vazia não aparece. */
+function SecoesSobre({ inst, p }: { inst: Institucional; p: PaletaPdf }) {
+  const caixa = { flex: 1, backgroundColor: p.fundoClaro, borderRadius: 7, padding: 9 } as const;
+  const titulo = (t: string) => <Text style={{ ...TITULO, fontSize: 12, color: p.escuro, marginBottom: 7 }}>{t}</Text>;
+  return (
+    <View style={{ marginBottom: 14 }}>
+      {inst.sobre ? (
+        <View wrap={false}>
+          {titulo("Quem somos")}
+          <Text style={{ fontSize: 9, lineHeight: 1.5, color: p.escuro }}>{inst.sobre}</Text>
+        </View>
+      ) : null}
+      {inst.numeros ? (
+        <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }} wrap={false}>
+          {inst.numeros.map((n, i) => (
+            <View key={i} style={caixa}>
+              <Text style={{ ...TITULO, fontSize: 14, color: p.acentoTexto }}>{n.valor}</Text>
+              <Text style={{ fontSize: 7.5, color: p.suave, marginTop: 2 }}>{n.rotulo}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+      {inst.projetos ? (
+        <View style={{ marginTop: 12 }} wrap={false}>
+          {titulo("Projetos que já entregamos")}
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {inst.projetos.map((pr, i) => (
+              <View key={i} style={caixa}>
+                <Text style={{ ...NEGRITO, fontSize: 9, color: p.escuro }}>{pr.titulo}</Text>
+                {pr.descricao ? <Text style={{ fontSize: 7.5, color: p.suave, marginTop: 2 }}>{pr.descricao}</Text> : null}
+              </View>
+            ))}
+          </View>
+        </View>
+      ) : null}
+      {inst.depoimentos ? (
+        <View style={{ marginTop: 12 }} wrap={false}>
+          {titulo("O que nossos clientes dizem")}
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {inst.depoimentos.map((d, i) => (
+              <View key={i} style={caixa}>
+                <Text style={{ fontSize: 8.5, lineHeight: 1.45, color: p.escuro }}>{`“${d.texto}”`}</Text>
+                <Text style={{ ...NEGRITO, fontSize: 7.5, color: p.acentoTexto, marginTop: 5 }}>{d.nome}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      ) : null}
+      {inst.equipe ? (
+        <View style={{ marginTop: 12 }} wrap={false}>
+          {titulo("Nossa equipe")}
+          {inst.equipe.map((m, i) => (
+            <Text key={i} style={{ fontSize: 8.5, color: p.escuro, marginTop: i ? 3 : 0 }}>
+              <Text style={NEGRITO}>{m.registro ? `${m.nome} · ${m.registro}` : m.nome}</Text>
+              {m.texto ? ` — ${m.texto}` : ""}
+            </Text>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Seu investimento
+// ---------------------------------------------------------------------------
+
+function FaixaValor({ dados, p }: { dados: DadosEmissaoSimples; p: PaletaPdf }) {
+  const { valor, aVista } = valorAVistaDaEmissao(dados);
+  return (
+    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", backgroundColor: p.escuro, borderLeftWidth: 4, borderLeftColor: p.acento, borderRadius: 7, paddingVertical: 12, paddingHorizontal: 16 }} wrap={false}>
+      <View>
+        <Text style={{ ...NEGRITO, fontSize: 7.5, letterSpacing: 1.2, color: "#FFFFFF" }}>{aVista ? "VALOR À VISTA · SISTEMA INSTALADO" : "INVESTIMENTO · SISTEMA INSTALADO"}</Text>
+        <Text style={{ ...TITULO, fontSize: 26, color: "#FFFFFF", marginTop: 4 }}>{formatarMoeda(valor)}</Text>
+      </View>
+      <View style={{ alignItems: "flex-end" }}>
+        <Text style={{ ...NEGRITO, fontSize: 8.5, color: p.acentoClaro }}>{`Proposta nº ${dados.emissao.versao}`}</Text>
+        <Text style={{ ...NEGRITO, fontSize: 8.5, color: p.acentoClaro, marginTop: 3 }}>{`Válida até ${dataBr(dados.comercial.validadeAte)}`}</Text>
       </View>
     </View>
   );
@@ -461,129 +608,118 @@ function QrCodePdf({ texto, tamanho }: { texto: string; tamanho: number }) {
   );
 }
 
-/** Faixa final: próximos passos, WhatsApp e validade; com QR do WhatsApp quando o número é um telefone válido. */
-function Fechamento({ dados, p }: { dados: DadosEmissaoSimples; p: ReturnType<typeof paletaDaEmpresa> }) {
+/** Fechamento: próximos passos, WhatsApp e validade; com QR do WhatsApp quando o número é um telefone válido. */
+function Fechamento({ dados, p }: { dados: DadosEmissaoSimples; p: PaletaPdf }) {
   const link = temConteudoV6(dados) ? linkWhatsappDaProposta(dados) : null;
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, borderLeftWidth: 3, borderLeftColor: p.acento, backgroundColor: p.cartao, borderRadius: 9, padding: 9 }} wrap={false}>
-      {link ? <QrCodePdf texto={link} tamanho={62} /> : null}
+    <View style={{ marginTop: 16, flexDirection: "row", alignItems: "center", gap: 14, backgroundColor: p.escuro, borderLeftWidth: 4, borderLeftColor: p.acento, borderRadius: 7, paddingVertical: 13, paddingHorizontal: 16 }} wrap={false}>
+      {link ? (
+        <View style={{ backgroundColor: "#FFFFFF", borderRadius: 5, padding: 4 }}>
+          <QrCodePdf texto={link} tamanho={62} />
+        </View>
+      ) : null}
       <View style={{ flex: 1 }}>
-        {/* Duas linhas: título e WhatsApp; convite e validade. */}
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-          <Text style={{ fontSize: 11.5, ...TITULO, flexShrink: 1 }}>{dados.identidade.nomeExibicao ? `${dados.identidade.nomeExibicao}: próximos passos` : "Próximos passos"}</Text>
-          {dados.identidade.whatsapp ? <Text style={{ fontSize: 11, ...NEGRITO, color: p.verde }}>{`WhatsApp: ${dados.identidade.whatsapp}`}</Text> : null}
-        </View>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8, marginTop: 4 }}>
-          <Text style={{ fontSize: 9, color: p.suave, flexShrink: 1 }}>
-            {link ? "Aponte a câmera para o QR code e fale com o seu consultor pelo WhatsApp." : "Fale com seu consultor para tirar dúvidas e avançar com a sua proposta."}
+        <Text style={{ ...TITULO, fontSize: 14, color: "#FFFFFF" }}>Vamos tirar o seu projeto do papel?</Text>
+        <Text style={{ fontSize: 8.5, color: p.sobreEscuro, marginTop: 4, lineHeight: 1.35 }}>
+          {link ? "Aponte a câmera para o QR code e fale com o seu consultor pelo WhatsApp." : "Fale com o seu consultor para tirar dúvidas e avançar com a sua proposta."}
+        </Text>
+        {dados.identidade.whatsapp || dados.identidade.nomeExibicao ? (
+          <Text style={{ ...NEGRITO, fontSize: 9, color: "#FFFFFF", marginTop: 5 }}>
+            {[dados.identidade.nomeExibicao, dados.identidade.whatsapp ? `WhatsApp ${dados.identidade.whatsapp}` : ""].filter(Boolean).join(" · ")}
           </Text>
-          <Text style={{ fontSize: 9, color: p.suave }}>
-            {"Válida até "}
-            <Text style={{ ...NEGRITO, color: p.texto }}>{dataBr(dados.comercial.validadeAte)}</Text>
-          </Text>
-        </View>
+        ) : null}
+      </View>
+      <View style={{ alignItems: "flex-end" }}>
+        <Text style={{ fontSize: 8.5, color: p.sobreEscuro }}>Proposta válida até</Text>
+        <Text style={{ ...TITULO, fontSize: 12, color: p.acentoClaro, marginTop: 2 }}>{dataBr(dados.comercial.validadeAte)}</Text>
       </View>
     </View>
   );
 }
 
-/** "Sobre a empresa": só o que a empresa escreveu nos blocos institucionais do modelo; seção vazia não aparece. */
-function SecoesSobre({ inst, e, p }: { inst: Institucional; e: ReturnType<typeof criarEstilos>; p: ReturnType<typeof paletaDaEmpresa> }) {
-  const iniciais = (nome: string) =>
-    nome
-      .split(/\s+/)
-      .filter((parte) => /^[A-Za-zÀ-ÿ]/.test(parte))
-      .slice(0, 2)
-      .map((parte) => parte[0]!.toUpperCase())
-      .join("");
+function SecaoInvestimento({ dados, p }: { dados: DadosEmissaoSimples; p: PaletaPdf }) {
+  const economia = economiaDaEmissao(dados);
+  const linhasTexto = dados.esquema === 4 ? linhasCondicoesPagamento(dados) : [];
+  // Condições curtas (sem o Personalizado e com poucas opções) ficam no mesmo bloco do título e do valor, que nunca se
+  // separam; as longas podem abrir a folha seguinte sozinhas, sem que um bloco passe da folha.
+  const secoes = dados.esquema !== 4 ? secoesCondicoesEmitidas(dados.comercial.condicoesPagamento).filter((x) => x.modalidade !== "aVista") : [];
+  const curtas = !secoes.some((x) => x.modalidade === "personalizado") && secoes.reduce((a, x) => a + x.itens.length, 0) <= 14 && linhasTexto.length <= 6;
+  const condicoes =
+    dados.esquema !== 4 ? (
+        <CondicoesPagamentoPdf condicoes={dados.comercial.condicoesPagamento} p={p} parcelaEconomia={parcelaEconomiaDaEmissao(dados)} />
+      ) : linhasTexto.length ? (
+        // Esquema 4 (texto livre): uma opção por linha.
+        <View style={{ marginTop: 12 }} wrap={false}>
+          <Text style={{ ...TITULO, fontSize: 13, color: p.escuro, marginBottom: 6 }}>Condições de pagamento</Text>
+          {linhasTexto.map((l, i) => (
+            <Text key={i} style={{ fontSize: 9, color: p.escuro, marginTop: i ? 3 : 0 }}>{`• ${l}`}</Text>
+          ))}
+        </View>
+      ) : null;
+  const cabeca = (
+    <>
+      <TituloSecao sobre="INVESTIMENTO E PRÓXIMOS PASSOS" titulo="Seu investimento." p={p} />
+      <FaixaValor dados={dados} p={p} />
+    </>
+  );
   return (
     <>
-        {inst.sobre ? (
-          <View style={e.cartao} wrap={false}>
-            <Text style={e.tituloCartao}>Quem somos</Text>
-            <Text style={{ fontSize: 9.5, lineHeight: 1.5 }}>{inst.sobre}</Text>
-          </View>
-        ) : null}
-        {inst.numeros ? (
-          <View style={e.cartao} wrap={false}>
-            <Text style={e.tituloCartao}>Nossos números</Text>
-            <View style={{ flexDirection: "row", gap: 9 }}>
-              {inst.numeros.map((n, i) => (
-                <View key={i} style={e.mini}>
-                  <Text style={[e.miniValor, { color: p.acento }]}>{n.valor}</Text>
-                  <Text style={e.miniSub}>{n.rotulo}</Text>
-                </View>
-              ))}
-            </View>
-          </View>
-        ) : null}
-        {inst.projetos ? (
-          <View style={e.cartao} wrap={false}>
-            <Text style={e.tituloCartao}>Projetos que já entregamos</Text>
-            <View style={{ flexDirection: "row", gap: 9 }}>
-              {inst.projetos.map((pr, i) => (
-                <View key={i} style={e.mini}>
-                  <Text style={e.itemTitulo}>{pr.titulo}</Text>
-                  {pr.descricao ? <Text style={e.miniSub}>{pr.descricao}</Text> : null}
-                </View>
-              ))}
-            </View>
-          </View>
-        ) : null}
-        {inst.depoimentos ? (
-          <View style={e.cartao} wrap={false}>
-            <Text style={e.tituloCartao}>O que nossos clientes dizem</Text>
-            <View style={{ flexDirection: "row", gap: 9 }}>
-              {inst.depoimentos.map((d, i) => (
-                <View key={i} style={e.mini}>
-                  <Text style={{ fontSize: 9, lineHeight: 1.45 }}>{`“${d.texto}”`}</Text>
-                  <Text style={[e.miniSub, { ...NEGRITO, color: p.acento, marginTop: 6 }]}>{d.nome}</Text>
-                </View>
-              ))}
-            </View>
-          </View>
-        ) : null}
-        {inst.equipe ? (
-          <View style={e.cartao} wrap={false}>
-            <Text style={e.tituloCartao}>Nossa equipe</Text>
-            {inst.equipe.map((m, i) => (
-              <View key={i} style={e.linhaItem}>
-                <View style={[e.qtd, { width: 26, borderRadius: 13 }]}>
-                  <Text style={e.qtdTexto}>{iniciais(m.nome) || "•"}</Text>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={e.itemTitulo}>{m.registro ? `${m.nome} · ${m.registro}` : m.nome}</Text>
-                  {m.texto ? <Text style={e.itemSub}>{m.texto}</Text> : null}
-                </View>
-              </View>
-            ))}
-          </View>
-        ) : null}
+      {curtas ? (
+        <View wrap={false}>
+          {cabeca}
+          {condicoes}
+        </View>
+      ) : (
+        <>
+          <View wrap={false}>{cabeca}</View>
+          {condicoes}
+        </>
+      )}
+      {economia ? (
+        <View style={{ marginTop: 16 }}>
+          <RetornoPdf economia={economia} p={p} />
+        </View>
+      ) : null}
+      <Fechamento dados={dados} p={p} />
     </>
   );
 }
 
+// ---------------------------------------------------------------------------
+// Documento
+// ---------------------------------------------------------------------------
+
 export function PropostaSimplesPdfDocument({ dados, imagens }: { dados: DadosEmissaoSimples; imagens: ImagensDoPdf }) {
   const p = paletaDaEmpresa(dados.identidade.corPrimaria, dados.identidade.corDestaque);
-  const e = criarEstilos(p);
   const institucional = temConteudoV6(dados) ? dados.institucional : null;
-  const economia = economiaDaEmissao(dados);
-  const fioB = fioBDaEmissao(dados);
+  const posVenda = temConteudoV6(dados) ? dados.comercial.posVenda : null;
+  const mensal = mensalDaEmissao(dados);
+  const comEconomia = economiaDaEmissao(dados) != null;
   return (
     <Document title={`Proposta - ${dados.cliente.nome}`}>
       <Capa dados={dados} imagens={imagens} p={p} />
-      {/* Miolo em fluxo contínuo (pedido do Evandro, 24/11/2026): as seções seguem uma atrás da outra e a folha vira
-          quando enche, sem cartão cortado ao meio; seção desligada no modelo só encurta a proposta, sem deixar vazio. */}
-      <Page size="A4" style={e.pagina}>
-        <Cabecalho dados={dados} imagens={imagens} e={e} />
-        <View style={e.miolo}>
-          {institucional ? <SecoesSobre inst={institucional} e={e} p={p} /> : null}
-          <SecoesSistema dados={dados} e={e} p={p} />
-          {economia ? <SecoesEconomia economia={economia} p={p} /> : null}
-          {fioB ? <SecaoFioB fioB={fioB} p={p} /> : null}
-          <SecoesOferta dados={dados} e={e} p={p} />
+      <Page size="A4" style={{ backgroundColor: "#FFFFFF", fontFamily: "Inter", color: p.escuro, paddingTop: 84, paddingBottom: 62, paddingHorizontal: MARGEM }}>
+        <Faixa p={p} />
+        <Topo dados={dados} imagens={imagens} p={p} />
+        {institucional ? <SecoesSobre inst={institucional} p={p} /> : null}
+        <TituloSecao sobre="EQUIPAMENTOS, GARANTIAS E GERAÇÃO" titulo="O que você recebe." p={p} />
+        <TabelaProjeto dados={dados} p={p} />
+        {dados.comercial.garantias ? <Garantias itens={dados.comercial.garantias} p={p} /> : null}
+        <Incluso dados={dados} p={p} />
+        {mensal ? (
+          <View style={{ marginTop: 12 }}>
+            <SecaoGeracaoMensal mensal={mensal} p={p} />
+          </View>
+        ) : null}
+        {dados.comercial.etapas ? <Etapas etapas={dados.comercial.etapas} p={p} /> : null}
+        {posVenda ? <PosVenda itens={posVenda} p={p} /> : null}
+        {/* O investimento vem depois de tudo o que o cliente recebe. Com economia, abre folha própria; na rápida, segue
+            na mesma folha quando cabe. Título e valor nunca se separam (nem das condições curtas); nunca o bloco inteiro,
+            que no pior caso passa de uma folha. */}
+        <View break={comEconomia} style={{ marginTop: comEconomia ? 0 : 16 }}>
+          <SecaoInvestimento dados={dados} p={p} />
         </View>
-        <Rodape dados={dados} e={e} />
+        <Rodape dados={dados} p={p} />
       </Page>
     </Document>
   );
