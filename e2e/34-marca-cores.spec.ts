@@ -12,7 +12,9 @@ async function salvarCores(page: Page, primaria: string, destaque: string) {
   await page.goto(IDENTIDADE);
   await page.locator('input[name="cor_primaria"]').fill(primaria);
   await page.locator('input[name="cor_destaque"]').fill(destaque);
-  await page.getByRole("button", { name: "Salvar identidade" }).click();
+  // Salva sozinha ao sair do campo (01/12/2026); espera o último envio terminar.
+  await page.locator('input[name="cor_destaque"]').blur();
+  await expect(page.getByText("Salvando...")).toHaveCount(0);
 }
 
 test.describe("marca e cores", () => {
@@ -20,7 +22,7 @@ test.describe("marca e cores", () => {
 
   test.afterEach(async ({ page }) => {
     await salvarCores(page, "", "");
-    await expect(page.getByText("Identidade visual salva.")).toBeVisible();
+    await expect(page.getByText("Salvo.")).toBeVisible();
   });
 
   test("as cores da empresa pintam a barra e os botões; a barra clara não salva", async ({ page }) => {
@@ -28,7 +30,7 @@ test.describe("marca e cores", () => {
     await entrarComo(page, usuarios.admin, senha);
 
     await salvarCores(page, "#123C45", "#0E9F8A");
-    await expect(page.getByText("Identidade visual salva.")).toBeVisible();
+    await expect(page.getByText("Salvo.")).toBeVisible();
     await expect(page.getByText("✓ Contraste bom")).toBeVisible();
 
     await page.goto("/inicio");
@@ -43,7 +45,8 @@ test.describe("marca e cores", () => {
     await page.goto(IDENTIDADE);
     await page.locator('input[name="cor_primaria"]').fill("#EDDB9F");
     await expect(page.getByText("A cor da barra é clara demais")).toBeVisible();
-    await page.getByRole("button", { name: "Salvar identidade" }).click();
+    await page.locator('input[name="cor_primaria"]').blur();
+    await expect(page.getByText("Salvando...")).toHaveCount(0);
     await expect(page.getByText("A cor da barra é clara demais").last()).toBeVisible();
     await page.goto("/inicio");
     await expect.poll(() => fundo(barra(page))).toBe("rgb(18, 60, 69)");

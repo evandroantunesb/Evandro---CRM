@@ -168,6 +168,7 @@ describe("regressões de tela", () => {
     for (const partes of [
       ["src", "app", "(app)", "negocios", "[id]", "edicao.tsx"],
       ["src", "app", "(app)", "negocios", "[id]", "qualificacao.tsx"],
+      ["src", "app", "(app)", "contatos", "[id]", "edicao.tsx"],
     ]) {
       const tela = fonte(...partes);
       expect(tela, partes.join("/")).toContain("useSalvarAoSair(");
@@ -175,7 +176,6 @@ describe("regressões de tela", () => {
     }
     for (const partes of [
       ["src", "app", "(app)", "negocios", "[id]", "kit-personalizado.tsx"],
-      ["src", "app", "(app)", "contatos", "[id]", "edicao.tsx"],
     ]) {
       const tela = fonte(...partes);
       expect(tela, partes.join("/")).toContain("useEnvioSemReset(acao)");

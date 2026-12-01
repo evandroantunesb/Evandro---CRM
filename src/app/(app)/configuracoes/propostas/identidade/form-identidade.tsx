@@ -1,8 +1,9 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { CamposMarcaCores } from "@/components/marca-cores";
-import { Botao, Campo, Cartao, Mensagem } from "@/components/ui";
+import { SituacaoSalvamento, useSalvarAoSair } from "@/components/salvar-ao-sair";
+import { Campo, Cartao } from "@/components/ui";
 import { salvarIdentidadeProposta } from "@/lib/acoes/proposta-identidade";
 import { criarClienteNavegador } from "@/lib/supabase/navegador";
 
@@ -104,7 +105,8 @@ export function FormIdentidade({
   identidade: Identidade;
   preview: { logoUrl: string | null; logoEscuroUrl: string | null; fotoCapaUrl: string | null };
 }) {
-  const [resultado, acao, salvando] = useActionState(salvarIdentidadeProposta, null);
+  // Salva sozinha (01/12/2026): texto e cor ao sair do campo, imagem quando termina de enviar.
+  const { props, salvarDepois, salvando, resultado } = useSalvarAoSair((dados) => salvarIdentidadeProposta(null, dados));
   const [logoCaminho, setLogoCaminho] = useState(identidade.logoCaminho);
   const [logoEscuroCaminho, setLogoEscuroCaminho] = useState(identidade.logoEscuroCaminho);
   const [fotoCapaCaminho, setFotoCapaCaminho] = useState(identidade.fotoCapaCaminho);
@@ -113,7 +115,7 @@ export function FormIdentidade({
 
   return (
     <Cartao titulo="Identidade visual da proposta">
-      <form action={acao} className="flex flex-col gap-4">
+      <form {...props} className="flex flex-col gap-4">
         <p className="text-sm text-zinc-600">
           Usada nas propostas emitidas para os clientes. Sem essas informações, a proposta usa o nome da empresa em texto simples e as cores padrão — nunca a
           marca Raion.
@@ -126,7 +128,10 @@ export function FormIdentidade({
             descricao="Aparece sobre fundos claros."
             campo="logo_url"
             caminho={logoCaminho}
-            setCaminho={setLogoCaminho}
+            setCaminho={(v) => {
+              setLogoCaminho(v);
+              salvarDepois("logo_url");
+            }}
             previewUrl={preview.logoUrl}
           />
           <CampoImagem
@@ -135,7 +140,10 @@ export function FormIdentidade({
             descricao="Usada na faixa de fechamento."
             campo="logo_escuro_url"
             caminho={logoEscuroCaminho}
-            setCaminho={setLogoEscuroCaminho}
+            setCaminho={(v) => {
+              setLogoEscuroCaminho(v);
+              salvarDepois("logo_escuro_url");
+            }}
             previewUrl={preview.logoEscuroUrl}
           />
           <CampoImagem
@@ -144,23 +152,27 @@ export function FormIdentidade({
             descricao="Usada na capa modelo &quot;foto&quot; quando o modelo não tem uma própria."
             campo="foto_capa_url"
             caminho={fotoCapaCaminho}
-            setCaminho={setFotoCapaCaminho}
+            setCaminho={(v) => {
+              setFotoCapaCaminho(v);
+              salvarDepois("foto_capa_url");
+            }}
             previewUrl={preview.fotoCapaUrl}
           />
         </div>
         <CamposMarcaCores
           corPrimaria={cores.corPrimaria}
           corDestaque={cores.corDestaque}
-          onChange={setCores}
+          onChange={(c) => {
+            setCores(c);
+            // "Voltar às cores padrão" é um botão: salva já. Escolher a cor salva ao sair do campo.
+            if (!c.corPrimaria && !c.corDestaque) salvarDepois("cores");
+          }}
           logoUrl={preview.logoEscuroUrl}
           nomeEmpresa={identidade.nomeExibicao || "Sua empresa"}
         />
         <Campo rotulo="WhatsApp de contato (com DDI/DDD, só números)" name="whatsapp" defaultValue={identidade.whatsapp} placeholder="5545999999999" maxLength={30} />
         <Campo rotulo="Texto de rodapé (opcional)" name="rodape_texto" defaultValue={identidade.rodapeTexto} maxLength={200} />
-        <Mensagem resultado={resultado} />
-        <Botao type="submit" disabled={salvando} className="self-start">
-          {salvando ? "Salvando..." : "Salvar identidade"}
-        </Botao>
+        <SituacaoSalvamento salvando={salvando} resultado={resultado} />
       </form>
     </Cartao>
   );
