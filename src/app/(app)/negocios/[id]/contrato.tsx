@@ -6,7 +6,7 @@ import { EnvioContrato, type ClienteContrato } from "./envio-contrato";
 import { Botao, Mensagem, Selecao } from "@/components/ui";
 import { atualizarStatusContrato, editarTextoContrato, gerarContrato } from "@/lib/acoes/contratos";
 import { MENSAGEM_PRECO_DESATUALIZADO } from "@/lib/calculo-preco";
-import type { CondicaoRegistrada, OpcaoEscolha } from "@/lib/condicao-escolhida";
+import { opcaoMudaValor, type CondicaoRegistrada, type OpcaoEscolha } from "@/lib/condicao-escolhida";
 import { formatarDataIso, formatarMoeda } from "@/lib/formatacao";
 import { ROTULO_STATUS_CONTRATO, STATUS_CONTRATO, type ResultadoAcao, type StatusContrato } from "@/lib/tipos";
 
@@ -50,7 +50,7 @@ export function Contrato({
   escolha?: { versao: number; validadeAte: string; opcoes: OpcaoEscolha[] } | null;
   condicaoRegistrada?: CondicaoRegistrada | null;
   valorNegocio?: number | null;
-  /** Negócio ganho e quem vê não é admin nem gestor: só eles registram a condição (correção de valor). */
+  /** Negócio ganho e quem vê não é admin nem gestor: só eles registram condição que muda o valor (correção). */
   ganhoSemPermissao?: boolean;
 }) {
   const [resultadoGerar, acaoGerar, gerando] = useActionState(gerarContrato, null);
@@ -59,6 +59,12 @@ export function Contrato({
   // Campo controlado: o React limpa o formulário depois da ação, e um texto recusado pelo banco não pode se perder.
   const [textoEmEdicao, setTextoEmEdicao] = useState("");
   const [confirmarGerar, setConfirmarGerar] = useState(false);
+  // A condição marcada fica aqui: com o negócio ganho, só a que muda o valor exige admin ou gestor.
+  const [marcada, setMarcada] = useState<string | null>(() =>
+    condicaoRegistrada && escolha?.opcoes.some((o) => o.id === condicaoRegistrada.opcao) ? condicaoRegistrada.opcao : null,
+  );
+  const escolhida = escolha?.opcoes.find((o) => o.id === marcada) ?? null;
+  const correcaoSemPermissao = ganhoSemPermissao && opcaoMudaValor(escolhida, valorNegocio);
   const [resultadoTexto, acaoTexto, salvandoTexto] = useActionState(async (anterior: ResultadoAcao, dados: FormData) => {
     const r = await editarTextoContrato(anterior, dados);
     if (r?.ok) setEditando(false);
@@ -67,7 +73,7 @@ export function Contrato({
 
   if (!contrato || contrato.status === "rascunho") {
     const editado = !!contrato?.editadoEm;
-    const gerarDesabilitado = gerando || precoDesatualizado || !!bloqueio || (!!escolha && ganhoSemPermissao);
+    const gerarDesabilitado = gerando || precoDesatualizado || !!bloqueio || correcaoSemPermissao;
     const rotuloGerar = gerando ? "Gerando..." : escolha ? "Registrar e gerar contrato" : contrato ? "Gerar novamente" : "Gerar contrato";
     return (
       <div className="flex flex-col gap-3">
@@ -124,7 +130,13 @@ export function Contrato({
           <form action={acaoGerar} className="flex flex-col gap-2">
             <input type="hidden" name="negocioId" value={negocioId} />
             {escolha && (
-              <EscolhaCondicao escolha={escolha} registrada={condicaoRegistrada} valorNegocio={valorNegocio} ganhoSemPermissao={ganhoSemPermissao} />
+              <EscolhaCondicao
+                escolha={escolha}
+                marcada={marcada}
+                onMarcar={setMarcada}
+                valorNegocio={valorNegocio}
+                correcaoSemPermissao={correcaoSemPermissao}
+              />
             )}
             {bloqueio ? (
               <p role="alert" className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
@@ -255,17 +267,17 @@ function CondicaoDoContrato({ condicao }: { condicao: CondicaoRegistrada }) {
  */
 function EscolhaCondicao({
   escolha,
-  registrada,
+  marcada,
+  onMarcar,
   valorNegocio,
-  ganhoSemPermissao,
+  correcaoSemPermissao,
 }: {
   escolha: { versao: number; validadeAte: string; opcoes: OpcaoEscolha[] };
-  registrada: CondicaoRegistrada | null;
+  marcada: string | null;
+  onMarcar: (id: string) => void;
   valorNegocio: number | null;
-  ganhoSemPermissao: boolean;
+  correcaoSemPermissao: boolean;
 }) {
-  const inicial = registrada && escolha.opcoes.some((o) => o.id === registrada.opcao) ? registrada.opcao : null;
-  const [marcada, setMarcada] = useState<string | null>(inicial);
   const escolhida = escolha.opcoes.find((o) => o.id === marcada) ?? null;
   const grupos = [...new Set(escolha.opcoes.map((o) => o.grupo))];
 
@@ -284,7 +296,7 @@ function EscolhaCondicao({
                 key={o.id}
                 className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-linha px-3 py-2 text-sm has-[:checked]:border-dourado has-[:checked]:bg-dourado/10"
               >
-                <input type="radio" name="condicao" value={o.id} checked={marcada === o.id} onChange={() => setMarcada(o.id)} className="mt-1" />
+                <input type="radio" name="condicao" value={o.id} checked={marcada === o.id} onChange={() => onMarcar(o.id)} className="mt-1" />
                 <span className="min-w-0">
                   <span className="font-medium text-texto tabular-nums">{o.titulo}</span>
                   <span className="block text-xs text-texto-2 tabular-nums">
@@ -301,9 +313,10 @@ function EscolhaCondicao({
           <strong className="text-texto">{formatarMoeda(escolhida.valorNegocio)}</strong>
         </p>
       )}
-      {ganhoSemPermissao && (
+      {correcaoSemPermissao && (
         <p role="status" className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          Negócio já ganho: só gestor ou admin registra a condição (a mudança de valor fica registrada como correção, com o motivo).
+          Negócio já ganho: esta condição muda o valor, e só gestor ou admin registra a mudança (fica como correção, com o
+          motivo). Escolha a condição com o valor atual ou peça ao gestor.
         </p>
       )}
     </fieldset>

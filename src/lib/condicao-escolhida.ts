@@ -29,6 +29,14 @@ const centavos = (v: number) => Math.round(v * 100);
 const reais = (c: number) => c / 100;
 const dataBr = (iso: string) => iso.split("-").reverse().join("/");
 
+/**
+ * Registrar esta opção muda o valor do negócio? Mesma conta do servidor (`valor is distinct from` em
+ * `gerar_contrato_com_condicao`): só quando muda é que o negócio ganho exige admin ou gestor (correção com motivo).
+ */
+export function opcaoMudaValor(opcao: OpcaoEscolha | null, valorNegocio: number | null): boolean {
+  return opcao != null && opcao.valorNegocio !== valorNegocio;
+}
+
 export function opcoesDeEscolha(c: CondicoesEmitidas, preco: number, regra: ValorNegocioPorModalidade): OpcaoEscolha[] {
   const valor = (m: Modalidade, totalCliente: number) => (regra[m] === "preco" ? preco : totalCliente);
   const opcoes: OpcaoEscolha[] = [];

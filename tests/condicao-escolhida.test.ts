@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { opcoesDeEscolha } from "@/lib/condicao-escolhida";
+import { opcaoMudaValor, opcoesDeEscolha } from "@/lib/condicao-escolhida";
 import { VALOR_NEGOCIO_PADRAO, valorNegocioDaEmpresa } from "@/lib/condicoes-pagamento";
 import type { CondicoesEmitidas } from "@/lib/condicoes-pagamento-proposta";
 
@@ -77,5 +77,23 @@ describe("opções da condição escolhida", () => {
     expect(
       valorNegocioDaEmpresa({ valor_negocio_avista: "preco", valor_negocio_parcelado: "x", valor_negocio_financiamento: "total_cliente", valor_negocio_personalizado: "preco" }),
     ).toEqual({ aVista: "preco", parcelado: "preco", financiamento: "total_cliente", personalizado: "preco" });
+  });
+});
+
+describe("condição que muda o valor do negócio (negócio ganho exige admin ou gestor só nesse caso)", () => {
+  const opcoes = opcoesDeEscolha(CONDICOES, PRECO, VALOR_NEGOCIO_PADRAO);
+  const aVista = opcoes.find((o) => o.id === "aVista")!;
+
+  it("com o mesmo valor do negócio, não muda", () => {
+    expect(opcaoMudaValor(aVista, aVista.valorNegocio)).toBe(false);
+  });
+
+  it("com outro valor, ou negócio sem valor, muda", () => {
+    expect(opcaoMudaValor(aVista, aVista.valorNegocio + 1)).toBe(true);
+    expect(opcaoMudaValor(aVista, null)).toBe(true);
+  });
+
+  it("sem condição marcada, não muda", () => {
+    expect(opcaoMudaValor(null, 1000)).toBe(false);
   });
 });
