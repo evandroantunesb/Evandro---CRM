@@ -1,13 +1,13 @@
 "use client";
 
-import { useActionState } from "react";
-import { Botao, Campo, Mensagem } from "@/components/ui";
+import { SituacaoSalvamento, useSalvarAoSair } from "@/components/salvar-ao-sair";
+import { Campo } from "@/components/ui";
 import { salvarValidadeProposta } from "./actions";
 
 export function FormularioValidade({ validadeDias }: { validadeDias: number }) {
-  const [resultado, acao, salvando] = useActionState(salvarValidadeProposta, null);
+  const { props, salvando, resultado } = useSalvarAoSair((dados) => salvarValidadeProposta(null, dados));
   return (
-    <form action={acao} className="flex flex-col gap-3">
+    <form {...props} className="flex flex-col gap-3">
       <Campo
         rotulo="Validade padrão da proposta (dias)"
         name="validadeDias"
@@ -19,12 +19,7 @@ export function FormularioValidade({ validadeDias }: { validadeDias: number }) {
         required
         defaultValue={validadeDias}
       />
-      <div className="flex items-center gap-3">
-        <Botao type="submit" disabled={salvando}>
-          {salvando ? "Salvando..." : "Salvar"}
-        </Botao>
-        <Mensagem resultado={resultado} />
-      </div>
+      <SituacaoSalvamento salvando={salvando} resultado={resultado} />
     </form>
   );
 }

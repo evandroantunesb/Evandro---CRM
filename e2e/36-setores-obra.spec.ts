@@ -11,11 +11,16 @@ const chaveSetor = (page: Page, nome: string) => page.getByRole("switch", { name
 async function salvarSetores(page: Page, ligados: Record<string, boolean>) {
   await page.goto("/configuracoes/telas");
   await expect(page.getByRole("heading", { name: "Setores da obra" })).toBeVisible();
+  // Cada chave salva sozinha (01/12/2026): espera o envio de cada mudança.
+  let mudou = false;
   for (const [nome, ligado] of Object.entries(ligados)) {
-    if ((await chaveSetor(page, nome).getAttribute("aria-checked")) !== String(ligado)) await chaveSetor(page, nome).click();
+    if ((await chaveSetor(page, nome).getAttribute("aria-checked")) === String(ligado)) continue;
+    const envio = page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes("/configuracoes/telas"));
+    await chaveSetor(page, nome).click();
+    await envio;
+    mudou = true;
   }
-  await page.getByRole("button", { name: "Salvar" }).click();
-  await expect(page.getByText("Telas salvas.")).toBeVisible();
+  if (mudou) await expect(page.getByText("Salvo.")).toBeVisible();
 }
 
 test.describe("setores da obra", () => {

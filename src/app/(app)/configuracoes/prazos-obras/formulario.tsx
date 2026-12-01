@@ -1,7 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
-import { Botao, CLASSE_ENTRADA, Mensagem } from "@/components/ui";
+import { SituacaoSalvamento, useSalvarAoSair } from "@/components/salvar-ao-sair";
+import { CLASSE_ENTRADA } from "@/components/ui";
 import { ETAPAS_OBRA, ROTULO_ETAPA_CURTO, type ChavePrazoObra } from "@/lib/obras/cronograma";
 import { salvarPrazosObra } from "./actions";
 
@@ -47,10 +47,10 @@ function Linha({
  * (outro setor) ficam só para consulta.
  */
 export function FormularioPrazosObra({ prazos, editaveis }: { prazos: Partial<Record<ChavePrazoObra, number>>; editaveis: readonly ChavePrazoObra[] }) {
-  const [resultado, acao, pendente] = useActionState(salvarPrazosObra, null);
+  const { props, salvando, resultado } = useSalvarAoSair((dados) => salvarPrazosObra(null, dados));
   const pode = (c: ChavePrazoObra) => editaveis.includes(c);
   return (
-    <form action={acao} className="flex flex-col gap-4">
+    <form {...props} className="flex flex-col gap-4">
       <fieldset className="flex flex-col gap-2">
         <legend className="text-sm font-medium text-texto">Etapas</legend>
         <p className="text-xs text-zinc-500">Cada etapa começa quando a anterior termina. Uma etapa que atrasa empurra as seguintes.</p>
@@ -68,12 +68,7 @@ export function FormularioPrazosObra({ prazos, editaveis }: { prazos: Partial<Re
           editavel={pode("entrega_contratada")}
         />
       </fieldset>
-      <div className="flex flex-wrap items-center gap-2">
-        <Botao type="submit" disabled={pendente}>
-          Salvar prazos
-        </Botao>
-        <Mensagem resultado={resultado} />
-      </div>
+      <SituacaoSalvamento salvando={salvando} resultado={resultado} />
     </form>
   );
 }

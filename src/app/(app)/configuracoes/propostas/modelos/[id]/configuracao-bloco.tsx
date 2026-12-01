@@ -1,8 +1,8 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
-import { useActionState, useState } from "react";
-import { Botao, Mensagem } from "@/components/ui";
+import { useState } from "react";
+import { SituacaoSalvamento, useSalvarAoSair } from "@/components/salvar-ao-sair";
 import { salvarConfigBlocoModelo } from "@/lib/acoes/proposta-modelos";
 import { HORIZONTES_PROPOSTA, horizonteDoBloco } from "@/lib/propostas/economia-emissao";
 
@@ -31,17 +31,15 @@ function CampoFormulario({
   configJson: string;
   children: React.ReactNode;
 }) {
-  const [resultado, acao, salvando] = useActionState(salvarConfigBlocoModelo, null);
+  // Salva sozinho: texto ao sair do campo, anos ao escolher (o config oculto já reflete a tela).
+  const { props, salvando, resultado } = useSalvarAoSair((dados) => salvarConfigBlocoModelo(null, dados));
   return (
-    <form action={acao} className="flex flex-col gap-2 rounded-lg bg-zinc-50 p-3">
+    <form {...props} className="flex flex-col gap-2 rounded-lg bg-zinc-50 p-3">
       <input type="hidden" name="modeloId" value={modeloId} />
       <input type="hidden" name="id" value={blocoId} />
       <input type="hidden" name="config" value={configJson} />
       {children}
-      <Botao type="submit" variante="secundario" disabled={salvando} className="self-start px-3 py-1 text-xs">
-        {salvando ? "Salvando..." : "Salvar conteúdo"}
-      </Botao>
-      <Mensagem resultado={resultado} />
+      <SituacaoSalvamento salvando={salvando} resultado={resultado} />
     </form>
   );
 }

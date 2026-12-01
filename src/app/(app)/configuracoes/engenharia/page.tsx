@@ -257,7 +257,6 @@ function PrazosDistribuidora({ concessionaria, prazos }: { concessionaria: Conce
         <FormPrazos
           key={concessionaria.id}
           concessionariaId={concessionaria.id}
-          rotuloSalvar={`Salvar prazos da ${concessionaria.nome}`}
           grupos={[
             {
               titulo: "Da distribuidora",
