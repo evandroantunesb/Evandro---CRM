@@ -1,6 +1,17 @@
 # Estado do projeto — Raion CRM
 
-## Ponto de retomada (01/12/2026, tarde)
+## Ponto de retomada (01/12/2026, noite)
+
+- **Produção:** `main` em `e6bab09` (#470). Pedido do Evandro de 01/12: "onde tem preenchimento, não precisa ter botão de salvar dados". Três PRs, sem migration:
+  - #468: a ficha do negócio salva sozinha (dados do cliente, edição comercial e técnica, qualificação e exibição da proposta). Peça comum em `src/components/salvar-ao-sair.tsx`: `useSalvarAoSair` (texto salva ao sair do campo, na hora; lista, caixa, chave e arquivo ao mudar, depois que a tela atualiza, com `salvarDepois`; só envia o que mudou; recusa do servidor faz o próximo campo tentar de novo; com envios seguidos, só o último define o resultado) e `SituacaoSalvamento` no lugar do botão ("Salvando...", "Salvo. As mudanças salvam sozinhas." ou o erro).
+  - #469: configurações (Compras, condições de pagamento, deduções e prazos de obras, prazos, marcos e itens do modelo da Engenharia, validade da proposta, telas e setores, margens por categoria, detalhes e conteúdo dos modelos de proposta).
+  - #470: edição do contato e identidade visual da proposta (imagem salva quando termina de enviar).
+  - **Continuam com botão** (ações, não preenchimento): criar registros, status e datas da obra, custos e estornos, justificativas, usuários, comissões e plano, pedidos, orçamentos e materiais de Compras, regras de temperatura, texto dos modelos de contrato e procuração e do contrato, enquadramento da Engenharia (cada salvamento grava no histórico da obra e reorganiza o checklist), troca de concessionária (pode trocar o checklist), tela de entrada e faixa do topo (desenho aprovado: escolher a foto, ver a prévia e publicar).
+- **Testes:** typecheck, lint e os testes que leem o código-fonte em cada PR; CI verde. Testes de navegador rodaram na #468 e na #470 (que contém a #469): passaram depois de ajustar os que clicavam em "Salvar" e dois da proposta rápida quebrados pela #462 e pela #465 (o mês a mês recolhido e a distribuidora sugerida pela cidade). `06-completa` (escalonamento em "Pedem decisão") falhou uma vez sem relação e passou ao relançar.
+- **Pendências do Evandro:** conferir no app o salvar sozinho na ficha, no contato e nas configurações. Continuam as da tarde (abaixo).
+- **Próximo:** aguardando comando.
+
+## Ponto de retomada anterior (01/12/2026, tarde)
 
 - **Produção:** `main` em `39b536f` (#466). Pendências dos testes do Evandro de 01/12, em cinco frentes (A a E), todas mescladas:
   - #461 (A, sem migration): o vendedor gera o contrato de negócio ganho quando a condição escolhida não muda o valor; a trava e o aviso valem só quando muda (aí é correção de valor, só admin ou gestor, como o banco já exigia).
