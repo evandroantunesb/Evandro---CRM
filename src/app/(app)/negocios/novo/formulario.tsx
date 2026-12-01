@@ -2,7 +2,7 @@
 
 import { ChevronLeft, ChevronRight, FileText, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { CampoMoeda } from "@/components/campo-moeda";
 import { CampoSugestoes } from "@/components/campo-sugestoes";
 import { EditorComponentesKit, type LinhaComponente } from "@/components/kit-componentes";
@@ -12,6 +12,7 @@ import { analisarLinhas, resumoProblemasKit } from "@/lib/kit-linhas";
 import { Botao, Campo, GrupoOpcoes, Mensagem, Passador, Selecao } from "@/components/ui";
 import { buscarContatos, criarNegocio, verificarDuplicado, type Duplicado } from "@/lib/acoes/negocios";
 import { registrarAnexo } from "@/lib/acoes/anexos";
+import { sugerirDistribuidora } from "@/lib/acoes/distribuidora";
 import { enviarArquivos } from "@/lib/anexos-navegador";
 import { ANEXOS_CRIACAO, prepararEnvioCriacao } from "@/lib/anexos-regras";
 import {
@@ -229,6 +230,7 @@ export function FormularioNegocio({
         setBairro(dados.bairro ?? "");
         setCidade(dados.localidade ?? "");
         setUf(dados.uf ?? "");
+        sugerirDistribuidoraDoLocal({ ibge: dados.ibge, cidade: dados.localidade, uf: dados.uf });
       }
     } catch {
       // Preenchimento automático é só conveniência — sem CEP, o vendedor preenche à mão.
@@ -246,6 +248,7 @@ export function FormularioNegocio({
     if (c.cidade) setCidade(c.cidade);
     const ufContato = c.uf?.trim().toUpperCase();
     if (ufContato && ESTADOS_BR.includes(ufContato)) setUf(ufContato);
+    if (c.cidade && ufContato) sugerirDistribuidoraDoLocal({ cidade: c.cidade, uf: ufContato });
   }
 
   // ── 02 Conta de luz ──
@@ -263,6 +266,22 @@ export function FormularioNegocio({
   const opcoesDistribuidora = useMemo(() => [...rotulosDistribuidora.values()].sort((a, b) => a.localeCompare(b, "pt-BR")), [rotulosDistribuidora]);
   const rotuloDistribuidora = (sigla: string) => rotulosDistribuidora.get(sigla) ?? sigla;
   const [distribuidoraTexto, setDistribuidoraTexto] = useState("");
+  // Distribuidora sugerida pelo local (01/12/2026): entra sozinha só com o campo vazio ou ainda com a sugestão anterior;
+  // o que o vendedor escolheu ou digitou nunca é trocado.
+  const [distribuidoraSugerida, setDistribuidoraSugerida] = useState<string | null>(null);
+  const distribuidoraAtual = useRef({ texto: "", sugerida: null as string | null });
+  useEffect(() => {
+    distribuidoraAtual.current = { texto: distribuidoraTexto, sugerida: distribuidoraSugerida };
+  }, [distribuidoraTexto, distribuidoraSugerida]);
+  async function sugerirDistribuidoraDoLocal(local: { ibge?: string | null; cidade?: string | null; uf?: string | null }) {
+    const livre = () => !distribuidoraAtual.current.texto.trim() || distribuidoraAtual.current.texto === distribuidoraAtual.current.sugerida;
+    if (!livre()) return;
+    const sigla = await sugerirDistribuidora(local).catch(() => null);
+    if (!sigla || !livre()) return;
+    const texto = rotulosDistribuidora.get(sigla) ?? sigla;
+    setDistribuidoraTexto(texto);
+    setDistribuidoraSugerida(texto);
+  }
   const distribuidora = distribuidoraDoTexto(distribuidoraTexto, rotulosDistribuidora);
   const [faturaSelecionada, setFaturaSelecionada] = useState<File | null>(null);
   const inputFatura = useRef<HTMLInputElement>(null);
@@ -752,8 +771,23 @@ export function FormularioNegocio({
                 {buscandoCep ? "Buscando…" : cepEncontrado === false ? "CEP não encontrado; preencha a cidade." : cepEncontrado ? `${cidade} · ${uf}` : ""}
               </p>
             </div>
-            <Campo rotulo="Cidade" autoComplete="address-level2" value={cidade} onChange={(e) => setCidade(e.target.value)} required />
-            <Selecao rotulo="UF" value={uf} onChange={(e) => setUf(e.target.value)} required>
+            <Campo
+              rotulo="Cidade"
+              autoComplete="address-level2"
+              value={cidade}
+              onChange={(e) => setCidade(e.target.value)}
+              onBlur={() => uf && sugerirDistribuidoraDoLocal({ cidade, uf })}
+              required
+            />
+            <Selecao
+              rotulo="UF"
+              value={uf}
+              onChange={(e) => {
+                setUf(e.target.value);
+                if (cidade.trim() && e.target.value) sugerirDistribuidoraDoLocal({ cidade, uf: e.target.value });
+              }}
+              required
+            >
               <option value="">UF</option>
               {ESTADOS_BR.map((s) => (
                 <option key={s} value={s}>
@@ -892,7 +926,11 @@ export function FormularioNegocio({
               valor={distribuidoraTexto}
               aoMudar={setDistribuidoraTexto}
               placeholder="Digite para buscar"
-              ajuda={`${opcoesDistribuidora.length} distribuidoras com tarifa oficial. Se não estiver na lista, digite o nome.`}
+              ajuda={
+                distribuidoraSugerida && distribuidoraTexto === distribuidoraSugerida
+                  ? `Sugerida pela cidade do cliente (ANEEL). Se for outra, troque.`
+                  : `${opcoesDistribuidora.length} distribuidoras com tarifa oficial. Se não estiver na lista, digite o nome.`
+              }
               maxLength={80}
             />
           </div>
