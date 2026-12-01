@@ -53,5 +53,5 @@ Situação em 17/11/2026:
 3. **Avisos externos:** e-mail primeiro (resumo diário, #410). WhatsApp pela API oficial **adiado** (decisão do Evandro em 01/12/2026): só quando o CRM já estiver rodando em uso real; até lá, WhatsApp só por link pronto.
 4. **Agenda operacional:** avaliar antes o trabalho inacabado da branch de backup.
 5. **Calculadora e catálogo técnico:** CSV real de equipamentos e preços, com o engenheiro.
-6. **Concessionárias além da Copel:** quando houver cliente fora do Paraná.
+6. **Concessionárias além da Copel:** concluído em 26/11/2026 (#414 tarifas ANEEL de todas as distribuidoras, #429 cadastro por empresa e concessionária da obra, #430 checklist, prazos e canais por concessionária).
 7. **Meta Ads → CRM** (a confirmar) e **leitura de documentos por IA** (sem chave de API com visão).
