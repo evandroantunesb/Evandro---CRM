@@ -1,6 +1,14 @@
 # Estado do projeto — Raion CRM
 
-## Ponto de retomada (30/11/2026, fim do dia)
+## Ponto de retomada (01/12/2026)
+
+- **Produção:** `main` em `bd61063` (#459). Eletroposto refeito em 30/11 e 01/12 a pedido do Evandro: sem a IBS (não é mais parceira) e vendido por potência.
+  - #458 (sem migration): proposta do eletroposto em fundo branco, imprimível, em 3 folhas; sem a marca, o site e os textos da IBS.
+  - #459: proposta por potência, sem os modelos Basic, Full e Full Screen. O cadastro e a ficha têm de uma a três potências (kW), cada uma com o preço à vista digitado pelo vendedor (80 kW e R$ 119.900 sugeridos); cada potência é uma alternativa. Escopo sempre chave na mão; sem o Pacote Fidelidade. Retorno proporcional à potência (7.000 kWh/mês no de 80 kW, venda a R$ 1,80, tarifa de R$ 1,05, sem desconto na energia), números que o Evandro vai revisar. Migration `20261231100000_eletroposto_potencias.sql` (só troca a regra de `negocios_eletroposto.modelos`: potência em kW como texto, e os modelos antigos continuam aceitos e são lidos como 80 kW) aplicada em 01/12 antes do merge (tag `migracao-pr459-d5de7c0`; dry-run 46615803839, aplicação 46616034150), autorizada e aprovada pelo Evandro no `producao-banco`.
+- **Pendências:** o Evandro testar no navegador o cadastro do eletroposto com uma e com duas potências (não há e2e de eletroposto) e revisar os parâmetros do retorno. A #457 (PDF solar em fundo branco, sem migration) segue aberta, aguardando o merge dele.
+- **Próximo:** aguardando comando.
+
+## Ponto de retomada anterior (30/11/2026, fim do dia)
 
 - **Produção:** `main` em `c3ceec1` (#454). Testes do Evandro de 30/11 todos concluídos, inclusive o cartão com entrada e o tipo de sistema.
   - #454: tarifas oficiais da CEEE-D e da DMED (reajuste com vigência de 22/11/2026, publicado depois da carga de 23/11), nas classes B1, B2 e B3, pela mesma regra das cargas anteriores; nomes aceitos `ceee-d`, `ceee d`, `ceee` e `dmed`. Gerado por `scripts/aneel/gerar-tarifas-distribuidoras.mjs` (serve para outra distribuidora que ficar de fora). Migration `20261230100000_tarifas_ceee_d_dmed.sql`, só carga de dados, aplicada em 30/11 antes do merge (tag `migracao-pr454-d7d0d62`; dry-run 46494175460, aplicação 46494992587), autorizada e aprovada pelo Evandro no `producao-banco`.
