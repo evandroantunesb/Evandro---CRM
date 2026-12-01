@@ -53,7 +53,7 @@ const AMANHA = () => new Date(Date.now() + 24 * 3600 * 1000).toLocaleDateString(
 
 async function emitirETokens(page: import("@playwright/test").Page, n: { id: string; cliente: Awaited<ReturnType<typeof clienteDe>> }) {
   await entrarComo(page, base.usuarios.vendedor, base.senha);
-  await page.goto(fichaNaAba(n.id, "Proposta e contrato"));
+  await page.goto(fichaNaAba(n.id, "Proposta"));
   await page.getByLabel("Válida até").fill(AMANHA());
   await preencherCondicoes(page, "À vista por Pix ou transferência");
   await page.getByRole("button", { name: /^Emitir/ }).click();
@@ -90,6 +90,8 @@ test.describe("proposta rápida", () => {
     await entrarComo(page, base.usuarios.vendedor, base.senha);
     await page.goto(fichaNaAba(n.id, "Conta e sistema"));
     await abrirCartao(page, "Conta de luz e local");
+    // Recolhido desde 01/12/2026: abre pela linha "Consumo mês a mês".
+    await page.getByTestId("consumo-mes-a-mes").getByText("Consumo mês a mês").click();
     const meses = page.getByTestId("consumo-mes-a-mes").getByRole("textbox");
     const valores = ["400", "410", "420", "430", "440", "450", "460", "470", "480", "490", "500", "510"];
     for (const [i, v] of valores.entries()) await meses.nth(i).fill(v);
@@ -116,8 +118,8 @@ test.describe("proposta rápida", () => {
     await escolher(page, "Ligação", /Bif/);
     await page.getByRole("textbox", { name: "Valor do negócio" }).fill("30000");
     await page.getByRole("button", { name: "Criar negócio" }).click();
-    await page.waitForURL(/\/negocios\/[0-9a-f-]{36}$/);
-    const negocioId = page.url().split("/").pop()!;
+    await page.waitForURL(/\/negocios\/[0-9a-f-]{36}\?aba=sistema$/);
+    const negocioId = new URL(page.url()).pathname.split("/").pop()!;
     const c = await clienteDe(base.usuarios.vendedor, base.senha);
     const { data } = await c.from("negocios").select("consumo_medio_kwh, consumo_estimado_kwh, tarifa_efetiva_kwh, valor_conta_energia").eq("id", negocioId).single();
     expect(data!.consumo_medio_kwh).toBeNull();

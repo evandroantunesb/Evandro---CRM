@@ -12,7 +12,7 @@ export function LinhaPagamento({ pagamento: p, abreNegocio }: { pagamento: Pagam
     <li className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         {abreNegocio ? (
-          <Link href={`/negocios/${p.negocioId}?aba=proposta`} className="text-sm font-semibold text-dourado-texto hover:underline">
+          <Link href={`/negocios/${p.negocioId}?aba=contrato#pagamento`} className="text-sm font-semibold text-dourado-texto hover:underline">
             Negócio #{p.negocioNumero}
           </Link>
         ) : (

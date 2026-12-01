@@ -303,7 +303,7 @@ test.describe("estados do cálculo", () => {
     await expect(porId(page, "estimativa-incompleta")).toBeVisible();
 
     // Proposta: sem link emitido, o cartão do link (modelo completo) fica escondido.
-    await abrirAba(page, "Proposta e contrato");
+    await abrirAba(page, "Proposta");
     await expect(page.getByRole("button", { name: "Gerar link da proposta" })).toHaveCount(0);
     await expect(porId(page, "proposta-bloqueada")).toHaveCount(0);
 
@@ -316,7 +316,7 @@ test.describe("estados do cálculo", () => {
     await expect(page.getByText("Atualizar preço no cálculo")).toHaveCount(0);
 
     // Contrato liberado: nem legado nem preço divergente bloqueiam.
-    await abrirAba(page, "Proposta e contrato");
+    await abrirAba(page, "Contrato");
     await expect(page.getByRole("button", { name: "Gerar contrato" })).toBeEnabled();
     expect(await n.calculo()).toEqual(antes);
   });
@@ -327,7 +327,7 @@ test.describe("estados do cálculo", () => {
     if (error) throw error;
     const antes = await n.calculo();
     await abrir(page, n.id);
-    await abrirAba(page, "Proposta e contrato");
+    await abrirAba(page, "Contrato");
     await expect(page.getByRole("button", { name: "Gerar contrato" })).toBeDisabled();
     await expect(page.getByRole("alert").filter({ hasText: "O kit mudou depois do último cálculo. Recalcule antes de gerar o contrato." })).toBeVisible();
     await expect(page.getByRole("button", { name: "Gerar link da proposta" })).toHaveCount(0);
@@ -358,7 +358,7 @@ test.describe("estados do cálculo", () => {
 
     // Ficha: o link existe, mas sem PDF e com o aviso de que os valores não estão disponíveis.
     await abrir(page, n.id);
-    await abrirAba(page, "Proposta e contrato");
+    await abrirAba(page, "Proposta");
     await expect(page.getByText("Link da proposta")).toBeVisible();
     await expect(page.getByRole("button", { name: "Baixar PDF" })).toHaveCount(0);
     await expect(porId(page, "proposta-bloqueada")).toContainText("O link já enviado ao cliente continua válido");

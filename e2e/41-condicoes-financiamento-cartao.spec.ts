@@ -56,7 +56,7 @@ test.describe("condições de pagamento: financiamento automático e cartão com
   test("prévias na emissão e, na página do cliente, a entrada uma vez e as parcelas calculadas", async ({ page, browser }) => {
     const id = await negocio("Cliente condições (fictício)");
     await entrarComo(page, base.usuarios.vendedor, base.senha);
-    await page.goto(fichaNaAba(id, "Proposta e contrato"));
+    await page.goto(fichaNaAba(id, "Proposta"));
     await page.getByLabel("Válida até").fill(AMANHA());
     await preencherCondicoes(page, "Valores de teste");
     const condicoes = page.getByTestId("condicoes-pagamento");
@@ -94,7 +94,7 @@ test.describe("condições de pagamento: financiamento automático e cartão com
   test("cartão com entrada (30/11/2026): parcelas sobre o saldo e a entrada na página do cliente", async ({ page, browser }) => {
     const id = await negocio("Cliente cartão com entrada (fictício)");
     await entrarComo(page, base.usuarios.vendedor, base.senha);
-    await page.goto(fichaNaAba(id, "Proposta e contrato"));
+    await page.goto(fichaNaAba(id, "Proposta"));
     await page.getByLabel("Válida até").fill(AMANHA());
     await preencherCondicoes(page, "Valores de teste");
     const condicoes = page.getByTestId("condicoes-pagamento");

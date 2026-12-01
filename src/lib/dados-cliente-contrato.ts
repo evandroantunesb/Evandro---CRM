@@ -22,24 +22,35 @@ export type DadosClienteContrato = {
 
 const vazio = (v: string | null | undefined) => !v?.trim();
 
+export type CampoContrato = Exclude<keyof DadosClienteContrato, "tipo">;
+
+/** Campos que o contrato exige, com o rótulo da pendência, na ordem do formulário (a ficha marca cada um com *). */
+export function camposObrigatoriosContrato(pj: boolean): { campo: CampoContrato; rotulo: string }[] {
+  return [
+    { campo: "nome", rotulo: "nome completo" },
+    { campo: "documento", rotulo: pj ? "CNPJ" : "CPF" },
+    ...(pj
+      ? []
+      : [
+          { campo: "rg" as const, rotulo: "RG" },
+          { campo: "data_nascimento" as const, rotulo: "data de nascimento" },
+        ]),
+    { campo: "email", rotulo: "e-mail" },
+    { campo: "telefone", rotulo: "telefone" },
+    { campo: "cep", rotulo: "CEP" },
+    { campo: "logradouro", rotulo: "rua" },
+    { campo: "numero", rotulo: "número" },
+    { campo: "bairro", rotulo: "bairro" },
+    { campo: "cidade", rotulo: "cidade" },
+  ];
+}
+
 /** Rótulos do que falta, na ordem do formulário. Lista vazia = pode gerar o contrato. */
 export function pendenciasDadosContrato(c: DadosClienteContrato | null): string[] {
   if (!c) return ["dados do cliente"];
-  const pj = c.tipo === "pj";
-  const faltas: [boolean, string][] = [
-    [vazio(c.nome), "nome completo"],
-    [vazio(c.documento), pj ? "CNPJ" : "CPF"],
-    [!pj && vazio(c.rg), "RG"],
-    [!pj && vazio(c.data_nascimento), "data de nascimento"],
-    [vazio(c.email), "e-mail"],
-    [vazio(c.telefone), "telefone"],
-    [vazio(c.cep), "CEP"],
-    [vazio(c.logradouro), "rua"],
-    [vazio(c.numero), "número"],
-    [vazio(c.bairro), "bairro"],
-    [vazio(c.cidade), "cidade"],
-  ];
-  return faltas.filter(([falta]) => falta).map(([, rotulo]) => rotulo);
+  return camposObrigatoriosContrato(c.tipo === "pj")
+    .filter(({ campo }) => vazio(c[campo]))
+    .map(({ rotulo }) => rotulo);
 }
 
 /** Mesma frase do banco, para a tela e o servidor falarem igual. */

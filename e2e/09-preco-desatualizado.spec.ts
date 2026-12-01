@@ -88,7 +88,7 @@ test.describe("linha legada e valor do negócio editado", () => {
     await page.goto(fichaNaAba(n.id, "Conta e sistema"));
     await expect(page.getByTestId("calculo-anterior")).toHaveCount(1);
     await expect(page.getByText("Atualizar preço no cálculo")).toHaveCount(0);
-    await abrirAba(page, "Proposta e contrato");
+    await abrirAba(page, "Contrato");
     await expect(page.getByRole("button", { name: "Gerar contrato" })).toBeEnabled();
 
     const { error } = await n.cliente.from("negocios").update({ valor: 28000 }).eq("id", n.id);
@@ -99,9 +99,10 @@ test.describe("linha legada e valor do negócio editado", () => {
     await expect(page.getByText("Atualizar preço no cálculo")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Atualizar preço no cálculo" })).toHaveCount(0);
     await expect(page.getByTestId("preco-bloqueado")).toHaveCount(0);
-    await abrirAba(page, "Proposta e contrato");
+    await abrirAba(page, "Contrato");
     // Contrato NÃO bloqueia por preço divergente com linha legada.
     await expect(page.getByRole("button", { name: "Gerar contrato" })).toBeEnabled();
+    await abrirAba(page, "Proposta");
     // O link da proposta (modelo completo) fica escondido enquanto não há link emitido, e a linha não mudou sozinha.
     await expect(page.getByRole("button", { name: "Gerar link da proposta" })).toHaveCount(0);
     expect(await n.calculo()).toEqual(linha);

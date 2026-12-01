@@ -60,7 +60,7 @@ test.describe("contrato: conferir, editar e enviar", () => {
     const id = await negocioDoVendedor("Marcos Contrato (fictício)");
     await entrarComo(page, base.usuarios.vendedor, base.senha);
     await page.goto(fichaNaAba(id, "Conta e sistema"));
-    await abrirAba(page, "Proposta e contrato");
+    await abrirAba(page, "Contrato");
 
     await page.getByRole("button", { name: "Gerar contrato" }).click();
     const texto = page.getByTestId("texto-contrato");

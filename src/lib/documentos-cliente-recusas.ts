@@ -4,7 +4,7 @@ import type { SupabaseServidor } from "@/lib/supabase/server";
 
 /**
  * Documentos do cliente do negócio que a Engenharia da obra recusou (`documentos_recusados_negocio`, P2c), para a aba
- * Proposta e contrato. O banco só devolve para quem vê o negócio; `nomeMembro` dá o nome de quem recusou.
+ * Contrato. O banco só devolve para quem vê o negócio; `nomeMembro` dá o nome de quem recusou.
  */
 export async function carregarRecusasDocumentos(supabase: SupabaseServidor, negocioId: string, nomeMembro: (id: string) => string): Promise<RecusaDocumento[]> {
   const { data } = await supabase.rpc("documentos_recusados_negocio", { p_negocio_id: negocioId });

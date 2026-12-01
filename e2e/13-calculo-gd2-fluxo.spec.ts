@@ -175,7 +175,7 @@ test.describe("calculadora GD II integrada", () => {
     await expect(page.getByTestId("hipotese-autoconsumo")).toHaveCount(0);
     await expect(page.getByTestId("calculo-historico")).toHaveCount(0);
     // Link antigo (proposta com conta e economia, D1/D2 congelados): sem link emitido, o cartão fica escondido.
-    await abrirAba(page, "Proposta e contrato");
+    await abrirAba(page, "Proposta");
     await expect(page.getByRole("button", { name: "Gerar link da proposta" })).toHaveCount(0);
     await expect(page.getByTestId("proposta-bloqueada")).toHaveCount(0);
 

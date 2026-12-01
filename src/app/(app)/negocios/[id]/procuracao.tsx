@@ -3,7 +3,7 @@ import { classeBotao, FOCO } from "@/components/ui";
 import { MENSAGEM_SEM_MODELO_PROCURACAO } from "@/lib/procuracao";
 
 /**
- * Cartão "Procuração" da aba Proposta e contrato (desenho aprovado em 17/11/2026): sem modelo, o aviso (e o atalho
+ * Cartão "Procuração" da aba Contrato (desenho aprovado em 17/11/2026): sem modelo, o aviso (e o atalho
  * para quem edita o modelo); com modelo, o que falta e o botão que baixa o PDF preenchido. Gera só quando precisar.
  */
 export function Procuracao({

@@ -10,6 +10,7 @@ export const ABAS_FICHA = {
   visao: "aba-visao.tsx",
   sistema: "aba-sistema.tsx",
   proposta: "aba-proposta.tsx",
+  contrato: "aba-contrato.tsx",
   atividades: "aba-atividades.tsx",
   arquivos: "aba-arquivos.tsx",
 } as const;

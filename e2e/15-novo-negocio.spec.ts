@@ -55,9 +55,9 @@ test.describe("Novo negócio — computador", () => {
     await expect(page.getByText("Tarifa oficial aplicada:")).toBeVisible();
     await expect(page.getByRole("region", { name: "Resultado" }).getByText("Economia por mês")).toBeVisible();
     await page.getByRole("button", { name: "Criar negócio" }).click();
-    await page.waitForURL(/\/negocios\/[0-9a-f-]{36}$/);
+    await page.waitForURL(/\/negocios\/[0-9a-f-]{36}\?aba=sistema$/);
 
-    const negocioId = page.url().split("/").pop()!;
+    const negocioId = new URL(page.url()).pathname.split("/").pop()!;
     const servico = clienteServico();
     const { data: negocio } = await servico.from("negocios").select("titulo, qualif_tipo_cliente, qualif_distribuidora").eq("id", negocioId).single();
     expect(negocio).toEqual({ titulo: "Residencial — Cliente Horizonte (fictício)", qualif_tipo_cliente: "residencial", qualif_distribuidora: "COPEL-DIS" });
