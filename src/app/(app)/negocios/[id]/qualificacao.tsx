@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { useEnvioSemReset } from "@/components/envio-sem-reset";
+import { SituacaoSalvamento, useSalvarAoSair } from "@/components/salvar-ao-sair";
 import { Botao, Campo, Mensagem, Selecao, Selo } from "@/components/ui";
 import { atualizarQualificacao, enviarParaVendas } from "@/lib/acoes/negocios";
 import { calcularStatusQualificacao } from "@/lib/qualificacao";
@@ -71,13 +71,13 @@ export function Qualificacao({
   /** Eletroposto: sem conta de energia, distribuidora e imóvel próprio (o local próprio fica no eletroposto). */
   eletroposto?: boolean;
 }) {
-  const [resultado, acao, pendente] = useActionState(atualizarQualificacao, null);
-  const enviar = useEnvioSemReset(acao);
+  // Salva sozinho (01/12/2026): cada campo ao sair dele, lista ao mudar.
+  const { props: propsForm, salvando, resultado } = useSalvarAoSair((dados) => atualizarQualificacao(null, dados));
   const status = calcularStatusQualificacao(!!telefoneContato, negocio.qualifObjetivo, negocio.qualifEDecisor);
 
   return (
     <div className="flex flex-col gap-3">
-      <form onSubmit={enviar} className="flex flex-col gap-3">
+      <form {...propsForm} className="flex flex-col gap-3">
         <input type="hidden" name="negocioId" value={negocio.id} />
       <div className="flex items-center gap-2">
         <Selo tom={status.tom}>{status.rotulo}</Selo>
@@ -139,12 +139,7 @@ export function Qualificacao({
           className="rounded-lg border border-zinc-200 px-3 py-2 text-sm"
         />
       </label>
-        <div className="flex items-center gap-2">
-          <Botao type="submit" variante="secundario" disabled={pendente}>
-            Salvar qualificação
-          </Botao>
-          {resultado && <Mensagem resultado={resultado} />}
-        </div>
+        <SituacaoSalvamento salvando={salvando} resultado={resultado} />
       </form>
       <EnviarParaVendas negocioId={negocio.id} habilitado={status.rotulo === "Qualificado"} vendedores={vendedores} />
     </div>

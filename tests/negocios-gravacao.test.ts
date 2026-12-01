@@ -156,19 +156,25 @@ describe("regressões de tela", () => {
   });
 
   it("formulários não limpam o que foi digitado quando o servidor recusa", () => {
-    // Cadastro e "Dados do negócio" têm envio próprio (arquivos direto ao Storage), também sem reset.
+    // O cadastro tem envio próprio (arquivos direto ao Storage), também sem reset.
+    const cadastro = fonte("src", "app", "(app)", "negocios", "novo", "formulario.tsx");
+    expect(cadastro).toContain("evento.preventDefault()");
+    expect(cadastro).toContain("onSubmit={enviar}");
+    expect(cadastro).not.toContain("action={");
+    // "Dados do negócio" e a qualificação salvam sozinhos (01/12/2026): o envio nunca passa pelo reset do formulário.
+    const salvarAoSair = fonte("src", "components", "salvar-ao-sair.tsx");
+    expect(salvarAoSair).toContain("onSubmit: (e: FormEvent<HTMLFormElement>) => e.preventDefault()");
+    expect(salvarAoSair).not.toContain("action");
     for (const partes of [
-      ["src", "app", "(app)", "negocios", "novo", "formulario.tsx"],
       ["src", "app", "(app)", "negocios", "[id]", "edicao.tsx"],
+      ["src", "app", "(app)", "negocios", "[id]", "qualificacao.tsx"],
     ]) {
       const tela = fonte(...partes);
-      expect(tela, partes.join("/")).toContain("evento.preventDefault()");
-      expect(tela, partes.join("/")).toContain("onSubmit={enviar}");
-      expect(tela, partes.join("/")).not.toContain("action={");
+      expect(tela, partes.join("/")).toContain("useSalvarAoSair(");
+      expect(tela, partes.join("/")).toContain("<form {...propsForm}");
     }
     for (const partes of [
       ["src", "app", "(app)", "negocios", "[id]", "kit-personalizado.tsx"],
-      ["src", "app", "(app)", "negocios", "[id]", "qualificacao.tsx"],
       ["src", "app", "(app)", "contatos", "[id]", "edicao.tsx"],
     ]) {
       const tela = fonte(...partes);

@@ -127,7 +127,7 @@ test.describe("kWh e fatura do kit preservados", () => {
     await expect(page.getByLabel("Valor da conta de energia (R$)")).toHaveValue("300,00");
   });
 
-  test("limpar em Conta de luz e local apaga os dois; no kit os avisos somem e o texto atual volta; salvar mantém vazio", async ({ page }) => {
+  test("limpar em Conta de luz e local apaga os dois (salva sozinho); no kit os avisos somem e o texto atual volta; salvar mantém vazio", async ({ page }) => {
     const n = await novoNegocio("Cliente limpa dados do negócio (fictício)");
     await abrir(page, n.id);
 
@@ -136,7 +136,8 @@ test.describe("kWh e fatura do kit preservados", () => {
     await abrirCartao(page, "Conta de luz e local");
     await page.getByLabel("Consumo médio (12 meses, kWh)").fill("");
     await page.getByLabel("Valor da conta de energia (R$)").fill("");
-    await page.getByRole("button", { name: "Salvar", exact: true }).click();
+    // Salva sozinho ao sair do campo (01/12/2026).
+    await page.getByLabel("Valor da conta de energia (R$)").blur();
     await expect.poll(() => n.negocio()).toEqual({ consumo_medio_kwh: null, valor_conta_energia: null });
 
     await page.goto(fichaNaAba(n.id, "Conta e sistema"));
