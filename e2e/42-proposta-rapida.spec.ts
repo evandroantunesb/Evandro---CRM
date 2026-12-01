@@ -91,7 +91,7 @@ test.describe("proposta rápida", () => {
     await page.goto(fichaNaAba(n.id, "Conta e sistema"));
     await abrirCartao(page, "Conta de luz e local");
     // Recolhido desde 01/12/2026: abre pela linha "Consumo mês a mês".
-    await page.getByTestId("consumo-mes-a-mes").getByText("Consumo mês a mês").click();
+    await page.getByTestId("consumo-mes-a-mes").getByText("Consumo mês a mês", { exact: true }).click();
     const meses = page.getByTestId("consumo-mes-a-mes").getByRole("textbox");
     const valores = ["400", "410", "420", "430", "440", "450", "460", "470", "480", "490", "500", "510"];
     for (const [i, v] of valores.entries()) await meses.nth(i).fill(v);
@@ -108,7 +108,8 @@ test.describe("proposta rápida", () => {
     await preencherNovoNegocio(page, "Cliente rápida pela conta (fictício)", "45900000042", "");
     await page.getByRole("button", { name: "Valor da conta" }).click();
     await page.getByLabel("Valor médio da conta (R$)").fill("600");
-    await expect(page.getByText(/Escolha a distribuidora \(abaixo\) ou informe a tarifa efetiva/)).toBeVisible();
+    // Cascavel/PR já sugere a Copel (#465): a estimativa sai sem escolher a distribuidora.
+    await expect(page.getByText(/kWh\/mês, pela tarifa oficial da distribuidora com tributos/)).toBeVisible();
     await escolher(page, "Tipo de cliente", "Residencial");
     await page.getByRole("combobox", { name: "Distribuidora" }).fill("Copel");
     // (600 − 20 de iluminação) ÷ tarifa oficial da Copel com os tributos da empresa fictícia.
