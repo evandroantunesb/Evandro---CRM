@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { normalizarModelos, numeroPropostaEletroposto, type ModeloEletroposto } from "@/lib/eletroposto";
+import { caminhoDaEmpresa } from "@/lib/propostas/imagens-emissao";
 import { criarClienteAdmin } from "@/lib/supabase/admin";
 import { DocumentoEletroposto, type DadosPropostaEletroposto } from "./documento";
 import { BotaoImprimir } from "./imprimir";
@@ -28,12 +29,16 @@ async function carregar(token: string): Promise<DadosPropostaEletroposto | null>
 
   const [{ data: empresa }, { data: identidade }, { data: responsavel }] = await Promise.all([
     admin.from("empresas").select("nome").eq("id", registro.empresa_id).maybeSingle(),
-    admin.from("proposta_identidades").select("nome_exibicao").eq("empresa_id", registro.empresa_id).maybeSingle(),
+    admin.from("proposta_identidades").select("nome_exibicao, foto_capa_url").eq("empresa_id", registro.empresa_id).maybeSingle(),
     negocio.responsavel_id
       ? admin.from("empresa_membros").select("perfis(nome, telefone)").eq("id", negocio.responsavel_id).eq("empresa_id", registro.empresa_id).maybeSingle()
       : Promise.resolve({ data: null }),
   ]);
   const perfil = (responsavel as { perfis: { nome: string; telefone: string | null } | null } | null)?.perfis ?? null;
+
+  // Foto de capa da empresa (a mesma da proposta solar), por link temporário; só da pasta da própria empresa.
+  const caminhoFoto = identidade?.foto_capa_url ?? null;
+  const foto = caminhoFoto && caminhoDaEmpresa(caminhoFoto, registro.empresa_id) ? await admin.storage.from("proposta-marca").createSignedUrl(caminhoFoto, 3600) : null;
 
   const modelos = normalizarModelos(registro.modelos);
   if (!modelos.length) return null;
@@ -45,6 +50,7 @@ async function carregar(token: string): Promise<DadosPropostaEletroposto | null>
     cliente: negocio.contatos,
     // Identidade visual do Raion por enquanto (decisão do Evandro): o nome da empresa vai em texto, sem logo.
     empresa: { nome: identidade?.nome_exibicao?.trim() || empresa?.nome || "" },
+    fotoCapaUrl: foto?.data?.signedUrl ?? null,
     consultor: { nome: perfil?.nome?.trim() || null, whatsapp: perfil?.telefone?.trim() || null },
   };
 }
