@@ -46,13 +46,14 @@ test("equipe de instalação: cadastra e a linha salva sozinha, sem botão Salva
   await page.getByLabel("Nome da equipe").fill("Equipe Fictícia E2E");
   await page.getByRole("button", { name: "Cadastrar" }).click();
 
-  const linha = page.locator("form").filter({ has: page.locator('input[name="id"]') }).first();
-  await expect(linha.getByLabel("Nome da equipe")).toHaveValue("Equipe Fictícia E2E");
-  await expect(linha.getByRole("button", { name: "Salvar" })).toHaveCount(0);
+  // O primeiro par de campos é o "Nova equipe"; o segundo, a equipe cadastrada.
+  await expect(page.getByLabel("Nome da equipe").nth(1)).toHaveValue("Equipe Fictícia E2E");
+  await expect(page.getByRole("button", { name: "Salvar" })).toHaveCount(0);
 
-  await linha.getByLabel("Telefone").fill("(45) 99999-0000");
-  await linha.getByLabel("Telefone").blur();
-  await expect(linha.getByText("Salvo.")).toBeVisible();
+  const telefone = page.getByLabel("Telefone").nth(1);
+  await telefone.fill("(45) 99999-0000");
+  await telefone.blur();
+  await expect(page.getByText("Salvo.")).toBeVisible();
   await page.reload();
-  await expect(page.locator("form").filter({ has: page.locator('input[name="id"]') }).first().getByLabel("Telefone")).toHaveValue("(45) 99999-0000");
+  await expect(page.getByLabel("Telefone").nth(1)).toHaveValue("(45) 99999-0000");
 });
