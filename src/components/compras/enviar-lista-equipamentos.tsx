@@ -115,7 +115,7 @@ export function EnviarListaEquipamentos({ materiais }: { materiais: MaterialVM[]
           <p className="text-sm text-texto-2">Para cadastrar ou completar equipamentos de uma vez, sem preço (ex.: a lista do engenheiro). O preço continua vindo da tabela do fornecedor.</p>
         </div>
         <label className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-linha bg-superficie-2 p-4 text-sm">
-          <input type="file" accept=".xlsx,.csv" onChange={(e) => void escolherArquivo(e.target.files?.[0] ?? null)} disabled={lendo || enviando} />
+          <input type="file" accept=".xlsx,.csv" className="min-w-0 max-w-full" onChange={(e) => void escolherArquivo(e.target.files?.[0] ?? null)} disabled={lendo || enviando} />
           <span className="text-texto-2">{lendo ? "Lendo a planilha..." : (nomeArquivo ?? "CSV ou Excel (.xlsx), até 10 MB.")}</span>
         </label>
       </section>

@@ -4,7 +4,7 @@ import { RESOLUCOES, capturar, entrarComo, lerBase, semRolagemHorizontal, type R
 /**
  * Evidência visual das telas que entraram sem passar no navegador (01/12/2026):
  * Agenda operacional e equipes de instalação (#411) e envio da lista de equipamentos (#412).
- * Só abre e captura: não altera dados.
+ * As capturas só abrem as telas; o último teste cadastra uma equipe fictícia.
  */
 
 for (const [resolucao, tamanho] of Object.entries(RESOLUCOES) as [Resolucao, { width: number; height: number }][]) {
@@ -38,3 +38,21 @@ for (const [resolucao, tamanho] of Object.entries(RESOLUCOES) as [Resolucao, { w
     });
   });
 }
+
+test("equipe de instalação: cadastra e a linha salva sozinha, sem botão Salvar", async ({ page }) => {
+  const { usuarios, senha } = lerBase();
+  await entrarComo(page, usuarios.admin, senha);
+  await page.goto("/obras/agenda/equipes");
+  await page.getByLabel("Nome da equipe").fill("Equipe Fictícia E2E");
+  await page.getByRole("button", { name: "Cadastrar" }).click();
+
+  const linha = page.locator("form").filter({ has: page.locator('input[name="id"]') }).first();
+  await expect(linha.getByLabel("Nome da equipe")).toHaveValue("Equipe Fictícia E2E");
+  await expect(linha.getByRole("button", { name: "Salvar" })).toHaveCount(0);
+
+  await linha.getByLabel("Telefone").fill("(45) 99999-0000");
+  await linha.getByLabel("Telefone").blur();
+  await expect(linha.getByText("Salvo.")).toBeVisible();
+  await page.reload();
+  await expect(page.locator("form").filter({ has: page.locator('input[name="id"]') }).first().getByLabel("Telefone")).toHaveValue("(45) 99999-0000");
+});
