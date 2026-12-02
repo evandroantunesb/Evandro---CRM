@@ -1,6 +1,14 @@
 # Estado do projeto — Raion CRM
 
-## Ponto de retomada (01/12/2026, noite)
+## Ponto de retomada (02/12/2026)
+
+- **Produção:** `main` em `b754543` (#473), sem migration. Depois do status anterior foram mescladas também a #471 (este status) e a #472 (roadmap: WhatsApp só com o CRM rodando; item 6 concluído).
+- **#473 — conferência no navegador da Agenda, das equipes e da lista de equipamentos** (#411 e #412, que tinham ido para a `main` sem abrir as telas): e2e novo `e2e/45-agenda-equipamentos.spec.ts`, que abre a Agenda (semana e mês), Equipes de instalação e Enviar lista de equipamentos nas 4 resoluções, sem rolagem para o lado e com capturas, e cadastra uma equipe fictícia, confere que a linha não tem botão Salvar e que o telefone salva ao sair do campo e continua depois de recarregar. Defeitos achados e corrigidos na mesma PR: a lista de equipamentos passava 35 px da tela em 320 px (campo de arquivo); em "Nova equipe", nome, telefone e Cadastrar ficavam espremidos na mesma linha no celular; a equipe cadastrada ainda tinha botão Salvar (decisão de 01/12: preenchimento salva sozinho).
+- **Testes:** CI verde no último commit (`176107d`): verificar, navegador e Vercel. Na primeira rodada só o teste novo da equipe falhou, por procurar a linha pelo campo oculto `id`; o app estava certo e o teste passou a usar o segundo campo "Nome da equipe" da tela.
+- **Pendências do Evandro:** as de 01/12 (abaixo). A tela da Agenda e a lista de equipamentos já foram conferidas no navegador.
+- **Próximo:** aguardando comando.
+
+## Ponto de retomada anterior (01/12/2026, noite)
 
 - **Produção:** `main` em `e6bab09` (#470). Pedido do Evandro de 01/12: "onde tem preenchimento, não precisa ter botão de salvar dados". Três PRs, sem migration:
   - #468: a ficha do negócio salva sozinha (dados do cliente, edição comercial e técnica, qualificação e exibição da proposta). Peça comum em `src/components/salvar-ao-sair.tsx`: `useSalvarAoSair` (texto salva ao sair do campo, na hora; lista, caixa, chave e arquivo ao mudar, depois que a tela atualiza, com `salvarDepois`; só envia o que mudou; recusa do servidor faz o próximo campo tentar de novo; com envios seguidos, só o último define o resultado) e `SituacaoSalvamento` no lugar do botão ("Salvando...", "Salvo. As mudanças salvam sozinhas." ou o erro).
