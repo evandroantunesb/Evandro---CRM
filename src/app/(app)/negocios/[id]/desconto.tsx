@@ -43,10 +43,12 @@ const descricaoPedido = (p: Pick<PedidoDesconto, "percentual" | "precoSugerido">
   p.precoSugerido != null ? `${formatarMoeda(Math.round(p.precoSugerido * (100 - p.percentual)) / 100)} (−${pct(p.percentual)})` : pct(p.percentual);
 
 /**
- * Desconto do negócio (desconto à vista e, com preço sugerido pela tabela, o valor abaixo dele: Compras P4c). O
- * desconto é o preço final contra o maior entre o sugerido e o valor do negócio. Acima do permitido (o limite de quem
- * vê ou o maior já aprovado), a proposta e o contrato não saem: o vendedor pede aprovação com motivo; admin ou gestor
- * da equipe (até o próprio limite) aprova ou recusa. Recusar ou cancelar não muda o valor do negócio.
+ * Pedido de desconto do negócio, dentro das condições de pagamento da proposta, logo abaixo do à vista (02/12/2026: o
+ * cartão "Desconto" saiu da aba Proposta, porque o preço sugerido, o limite e o pedido do à vista já estão nas
+ * condições). Mostra o último pedido (situação, motivo, decisão; "Aprovar"/"Recusar" para quem decide e "Cancelar"
+ * para quem pediu) e o pedido livre ao gestor, aberto sozinho quando o próprio valor do negócio passa do permitido
+ * (com o % atual). O desconto é o preço final contra o maior entre o sugerido e o valor do negócio (Compras P4c);
+ * recusar ou cancelar não muda o valor do negócio. `id="desconto"`: destino do Início ("Aprovar desconto") e dos avisos.
  */
 export function DescontoNegocio({
   negocioId,
@@ -78,41 +80,25 @@ export function DescontoNegocio({
   const descontoAtual = regras && sugerido && valorNegocio && valorNegocio < sugerido ? descontoTotal(valorNegocio, valorNegocio, regras) : 0;
   const minimo = regras && valorNegocio ? formatarMoeda(precoMinimoCentavos(valorNegocio, regras) / 100) : "";
   const permitido = regras ? pct(descontoPermitido(regras)) : "";
+  const podePedirAgora = podePedir && !souAdmin;
+  const [pedindo, setPedindo] = useState(passa && !pendente);
+  if (!ultimo && !podePedirAgora) return null;
   return (
-    <div className="flex flex-col gap-4">
-      {sugerido != null && valorNegocio != null && (
-        <p className="text-sm text-texto-2">
-          Preço sugerido: <b className="tabular-nums text-texto">{formatarMoeda(sugerido)}</b> · valor do negócio:{" "}
-          <b className="tabular-nums text-texto">{formatarMoeda(valorNegocio)}</b>
-          {descontoAtual > 0 && (
-            <>
-              {" "}
-              · desconto de <b className="text-texto">{pct(descontoAtual)}</b>
-            </>
-          )}
-        </p>
-      )}
-      {passa && (
-        <p role="status" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          {pendente
-            ? `Aguardando aprovação: a proposta e o contrato só saem depois dela, ou com o valor de volta a até ${permitido} de desconto (${minimo}).`
-            : `Acima do desconto liberado (${permitido}). O gestor precisa aprovar antes de gerar a proposta e o contrato. Até ${permitido} (${minimo}) passa direto.`}
-        </p>
-      )}
-      <p className="text-sm text-texto-2">
-        {souAdmin ? "Admin não tem limite de desconto." : `Você dá até ${pct(limite)} de desconto sem aprovação.`}
-        {sugerido != null && " O desconto conta do preço sugerido, somado ao desconto à vista."}
-      </p>
+    <div id="desconto" className="flex scroll-mt-4 flex-col gap-3" data-testid="desconto-negocio">
       {ultimo && <UltimoPedido negocioId={negocioId} pedido={ultimo} possoDecidir={possoDecidir && pendente} resumo={pendente ? resumo : null} />}
-      {podePedir && !souAdmin && (
-        <PedirDesconto
-          key={`${descontoAtual}-${passa}`}
-          negocioId={negocioId}
-          limite={limite}
-          temPendente={pendente}
-          sugestao={passa && !pendente ? descontoAtual : null}
-        />
+      {passa && pendente && (
+        <p role="status" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Aguardando aprovação: a proposta e o contrato só saem depois dela, ou com o valor de volta a até {permitido} de desconto ({minimo}).
+        </p>
       )}
+      {podePedirAgora &&
+        (pedindo ? (
+          <PedirDesconto key={`${descontoAtual}-${passa}`} negocioId={negocioId} limite={limite} temPendente={pendente} sugestao={passa && !pendente ? descontoAtual : null} />
+        ) : (
+          <button type="button" onClick={() => setPedindo(true)} className="w-fit text-sm font-medium text-dourado-texto underline-offset-2 hover:underline">
+            Pedir desconto ao gestor
+          </button>
+        ))}
     </div>
   );
 }

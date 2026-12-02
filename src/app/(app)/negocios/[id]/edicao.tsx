@@ -159,11 +159,11 @@ export function EdicaoNegocio({
                 {negocio.valor != null && negocio.valor > 0 && negocio.valor < precoSugerido && (
                   <>
                     {" "}
-                    · desconto de {formatarPercentual(descontoTotal(negocio.valor, negocio.valor, { precoSugerido }))}% (aprovação no{" "}
+                    · desconto de {formatarPercentual(descontoTotal(negocio.valor, negocio.valor, { precoSugerido }))}% (se passar do seu limite,{" "}
                     <a href="?aba=proposta#desconto" className="underline">
-                      cartão Desconto
+                      peça aprovação na proposta
                     </a>
-                    , se passar do seu limite)
+                    )
                   </>
                 )}
               </p>

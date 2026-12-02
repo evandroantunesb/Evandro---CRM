@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { type ReactNode, useActionState, useState } from "react";
 import { Botao, Campo, Mensagem } from "@/components/ui";
 import { emitirPropostaSimples } from "@/lib/acoes/propostas-emissoes";
 import { formatarDataHora, formatarDataIso } from "@/lib/formatacao";
@@ -25,6 +25,7 @@ export function EmitirProposta({
   avisoValor = null,
   emissoes,
   siteUrl,
+  pedidoDesconto,
 }: {
   negocioId: string;
   /** AAAA-MM-DD de hoje em São Paulo: a validade não pode ser anterior. */
@@ -49,6 +50,8 @@ export function EmitirProposta({
   avisoValor?: string | null;
   emissoes: EmissaoListada[];
   siteUrl: string;
+  /** Pedido de desconto ao gestor, mostrado nas condições de pagamento logo abaixo do à vista. */
+  pedidoDesconto?: ReactNode;
 }) {
   const [resultado, acao, emitindo] = useActionState(emitirPropostaSimples, null);
   const [copiado, setCopiado] = useState<number | null>(null);
@@ -91,7 +94,14 @@ export function EmitirProposta({
             </Link>
           )}
         </p>
-        <CondicoesPagamento negocioId={negocioId} preco={preco} regras={regrasCondicoes} observacaoSugerida={conteudoModelo.condicoes} hoje={hoje} />
+        <CondicoesPagamento
+          negocioId={negocioId}
+          preco={preco}
+          regras={regrasCondicoes}
+          observacaoSugerida={conteudoModelo.condicoes}
+          hoje={hoje}
+          pedidoDesconto={pedidoDesconto}
+        />
         <ul className="flex flex-col gap-1 rounded-md bg-zinc-50 px-3 py-2 text-xs text-zinc-600" data-testid="conteudo-confirmado">
           <li data-testid="geracao-status">
             Geração estimada:{" "}

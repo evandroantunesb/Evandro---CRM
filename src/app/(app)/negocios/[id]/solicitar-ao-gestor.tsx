@@ -8,8 +8,8 @@ import { formatarMoeda } from "@/lib/formatacao";
 const percentual = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
 
 /**
- * Desconto à vista acima do permitido: o vendedor escolhe entre pedir aprovação ao gestor (o mesmo pedido do cartão
- * "Desconto") ou voltar ao próprio máximo. Pedir é opcional; enquanto não for aprovado, a emissão recusa o desconto
+ * Desconto à vista acima do permitido: o vendedor escolhe entre pedir aprovação ao gestor (o mesmo pedido do bloco de
+ * desconto, logo abaixo do à vista) ou voltar ao próprio máximo. Pedir é opcional; enquanto não for aprovado, a emissão recusa o desconto
  * acima do permitido. `desconto` e `maximo` são o desconto total (sobre o preço sugerido, se houver: Compras P4c);
  * `maximoAVista` é o % à vista que ainda cabe.
  */
@@ -93,27 +93,15 @@ export function PrecoDoSistema({ preco, precoSugerido, pendencia }: { preco: num
   );
 }
 
-/** Desconto acima do permitido (Personalizado, ou o próprio valor abaixo do sugerido): o pedido é feito no cartão "Desconto". */
+/** Desconto acima do permitido (Personalizado, ou o próprio valor abaixo do sugerido): o pedido fica logo abaixo do à vista. */
 export function AvisoDesconto({ texto }: { texto?: string }) {
   return (
     <p role="status" className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
-      {texto ? (
-        <>
-          {texto}{" "}
-          <a href="#desconto" className="font-medium underline">
-            Ir para o cartão Desconto
-          </a>
-          .
-        </>
-      ) : (
-        <>
-          Esse desconto passa do permitido neste negócio. Peça aprovação no cartão{" "}
-          <a href="#desconto" className="font-medium underline">
-            Desconto
-          </a>
-          .
-        </>
-      )}
+      {texto ?? "Esse desconto passa do permitido neste negócio."}{" "}
+      <a href="#desconto" className="font-medium underline">
+        Pedir aprovação ao gestor
+      </a>
+      .
     </p>
   );
 }

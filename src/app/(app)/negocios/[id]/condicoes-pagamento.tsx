@@ -55,6 +55,7 @@ export function CondicoesPagamento({
   regras,
   observacaoSugerida,
   hoje,
+  pedidoDesconto,
 }: {
   negocioId: string;
   /** Valor do negócio (preço da proposta); nulo = ainda sem valor (a emissão aponta a pendência). */
@@ -63,6 +64,8 @@ export function CondicoesPagamento({
   /** Texto das condições do modelo da empresa: pré-preenche a observação. */
   observacaoSugerida: string;
   hoje: string;
+  /** Pedido de desconto ao gestor (`DescontoNegocio`), logo abaixo do à vista: no lugar do antigo cartão "Desconto". */
+  pedidoDesconto?: ReactNode;
 }) {
   // O cartão aparece sempre: sem taxas da empresa, o vendedor informa a taxa da maquininha (27/11/2026).
   const meiosDisponiveis = MEIOS_PARCELAMENTO.filter((m) => regras.taxas[m].length > 0 || taxaPeloVendedor(m, regras));
@@ -224,6 +227,7 @@ export function CondicoesPagamento({
           />
         )}
       </Modalidade>
+      {pedidoDesconto}
 
       {meiosDisponiveis.length > 0 && (
         <Modalidade rotulo="Parcelado" marcada={parcelado} aoMarcar={setParcelado}>

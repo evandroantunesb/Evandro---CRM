@@ -58,7 +58,7 @@ export const MODOS_TAXA_VENDEDOR = ["mensal", "parcela"] as const;
 export type ModoTaxaVendedor = (typeof MODOS_TAXA_VENDEDOR)[number];
 
 export const MENSAGEM_NENHUMA_CONDICAO = "Marque pelo menos uma condição de pagamento.";
-export const ORIENTACAO_APROVACAO = "Peça aprovação no cartão Desconto.";
+export const ORIENTACAO_APROVACAO = "Peça aprovação ao gestor nas condições de pagamento da proposta.";
 
 /** O que a tela envia (JSON num campo escondido). Números como digitados ("1.234,56"); o servidor lê e confere tudo. */
 export const esquemaEntradaCondicoes = z.object({
