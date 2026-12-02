@@ -1,13 +1,10 @@
 import Link from "next/link";
-import { Cartao } from "@/components/ui";
 import { AVISOS_CRIACAO, avisosDaUrl } from "@/lib/negocio-dados";
 import { formatarDataHora } from "@/lib/crm";
 import { exigirPapel } from "@/lib/sessao";
 import { ARQUIVAR_NEGOCIO, NEGOCIOS, RESPONSAVEL_COMERCIAL, pode } from "@/lib/permissoes";
-import { type Marco } from "@/lib/venda";
 import { Arquivamento } from "./arquivamento";
 import { Fechamento } from "./fechamento";
-import { MarcosVenda, proximoPassoDaVenda } from "./marcos-venda";
 import { AbaArquivos } from "./aba-arquivos";
 import { AbaAtividades } from "./aba-atividades";
 import { AbaContrato } from "./aba-contrato";
@@ -27,15 +24,8 @@ export default async function DetalheNegocio({ params, searchParams }: PageProps
   const {
     negocio,
     config,
-    cartao,
     nomes,
     arquivado,
-    ehEletroposto,
-    emissoes,
-    proposta,
-    propostaEletroposto,
-    aberturas,
-    obraDoNegocio,
     responsavelInativo,
     conferencia,
     semArquivo,
@@ -43,36 +33,16 @@ export default async function DetalheNegocio({ params, searchParams }: PageProps
     aba,
   } = ficha;
 
-  // Proposta na jornada da venda (fora dos marcos do fechamento): emitida, link gerado ou ainda não gerada.
-  // `emissoes` vem da versão mais recente para a mais antiga.
-  const aberturasProposta = aberturas?.length ?? 0;
-  const marcoProposta: Marco = {
-    titulo: "Proposta",
-    estado: emissoes.length > 0 || proposta || propostaEletroposto ? "cumprido" : "pendente",
-    rotulo: ehEletroposto
-      ? propostaEletroposto
-        ? "Proposta de eletroposto gerada"
-        : "Ainda não gerada"
-      : emissoes.length > 0
-        ? `v${emissoes[0].versao} emitida`
-        : proposta
-          ? aberturasProposta > 0
-            ? `Link aberto ${aberturasProposta}x`
-            : "Link gerado, ainda não aberto"
-          : "Ainda não gerada",
-    ancora: "#proposta",
-  };
-  // Única ação de escrita do cartão (ganho/perdido/reabrir). Com um próximo passo em destaque na barra,
-  // "Marcar como ganho" vai para o menu: nunca há dois botões principais.
-  const fechamento = (
-    <Fechamento
-      negocioId={negocio.id}
-      status={negocio.status}
-      motivos={config.motivos.filter((m) => m.ativo || m.id === negocio.motivo_perda_id)}
-      somenteLeitura={atual.papel === "sdr" || arquivado}
-      principal={cartao.tipo !== "marcos" || !proximoPassoDaVenda(cartao.marcos, marcoProposta, ehEletroposto)}
-    />
-  );
+  // Ganho, perda e reabertura ficam no cabeçalho (02/12/2026). SDR não fecha negócio (spec RAION_SDR_REGRAS_PERMISSOES
+  // §39) e arquivado não muda: para eles a situação fica só no selo do cabeçalho.
+  const fechamento =
+    atual.papel === "sdr" || arquivado ? null : (
+      <Fechamento
+        negocioId={negocio.id}
+        status={negocio.status}
+        motivos={config.motivos.filter((m) => m.ativo || m.id === negocio.motivo_perda_id)}
+      />
+    );
 
   // Uma única instância (tem ações de escrita); a página a põe no topo ou no fim da Visão geral.
   const arquivamento = (
@@ -95,7 +65,7 @@ export default async function DetalheNegocio({ params, searchParams }: PageProps
 
   return (
     <div className="mx-auto flex max-w-6xl animate-entrar flex-col gap-5">
-      <Cabecalho ficha={ficha} />
+      <Cabecalho ficha={ficha} fechamento={fechamento} />
       {negocio.status === "perdido" && negocio.motivo_perda_id && (
         <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
           Motivo da perda: {nomes.motivo(negocio.motivo_perda_id)}
@@ -131,32 +101,6 @@ export default async function DetalheNegocio({ params, searchParams }: PageProps
         </p>
       )}
 
-      {/* Jornada da venda: logo após o cabeçalho e fora das abas (no celular e no computador), com a
-          única instância da ação de fechamento. Os links levam às abas Proposta e Contrato (contrato e pagamento). */}
-      <Cartao titulo={cartao.titulo}>
-        {cartao.tipo === "marcos" ? (
-          <MarcosVenda
-            marcos={cartao.marcos}
-            obra={obraDoNegocio}
-            proposta={marcoProposta}
-            hrefBase={`/negocios/${negocio.id}?aba=proposta`}
-            hrefContrato={abas.some((a) => a.id === "contrato") ? `/negocios/${negocio.id}?aba=contrato` : undefined}
-            // Antes da primeira proposta, "Gerar proposta" passa por Conta e sistema (conta, estrutura e kit); de lá,
-            // "Continuar para a proposta" leva ao pagamento e à emissão (30/11/2026).
-            hrefProposta={
-              !ehEletroposto && marcoProposta.estado === "pendente" && abas.some((a) => a.id === "sistema")
-                ? `/negocios/${negocio.id}?aba=sistema`
-                : undefined
-            }
-            soVenda={ehEletroposto}
-          >
-            {fechamento}
-          </MarcosVenda>
-        ) : (
-          fechamento
-        )}
-      </Cartao>
-
       <nav aria-label="Seções do negócio" className="-mx-4 flex gap-1 overflow-x-auto border-b border-linha px-4 [scrollbar-width:none] md:mx-0 md:px-0">
         {abas.map((a) => (
           <Link
@@ -169,6 +113,9 @@ export default async function DetalheNegocio({ params, searchParams }: PageProps
             }`}
           >
             {a.rotulo}
+            {a.situacao && (
+              <span className={`text-xs font-normal ${a.situacao.feita ? "text-dourado-texto" : "text-texto-2"}`}>· {a.situacao.texto}</span>
+            )}
             {a.contador ? <span className="rounded-full bg-superficie-2 px-1.5 text-xs text-texto-2 tabular-nums">{a.contador}</span> : null}
           </Link>
         ))}

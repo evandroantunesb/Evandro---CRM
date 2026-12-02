@@ -358,6 +358,15 @@ export function marcosDaVenda(entrada: {
 }
 
 /**
+ * Situação curta da aba Contrato da ficha (02/12/2026, no lugar da faixa de marcos): "pago" quando o pagamento
+ * está cumprido (confirmado no Pro ou registrado no Solo, mesmo antes do contrato); senão, a situação do contrato.
+ */
+export function situacaoAbaContrato(marcos: MarcosVenda): { texto: string; feita: boolean } {
+  if (marcos.pagamento.estado === "cumprido") return { texto: "pago", feita: true };
+  return { texto: marcos.contrato.rotulo.toLowerCase(), feita: marcos.contrato.estado === "cumprido" };
+}
+
+/**
  * O que o cartão de fechamento recebe. Quem não pode ver contrato e pagamento (SDR) recebe só a
  * situação comercial: os dados de contrato/pagamento nem entram no objeto.
  */

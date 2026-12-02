@@ -1,6 +1,6 @@
 /**
- * Fechamento da venda em 3 marcos (ficha do negócio): função pura, o que o SDR recebe,
- * renderização do cartão (só leitura), âncoras, link da obra e aviso de reabertura.
+ * Fechamento da venda (ficha do negócio): marcos (função pura), o que o SDR recebe, situação curta das abas,
+ * ganho/perda/reabertura no cabeçalho (02/12/2026, no lugar da faixa de marcos) e aviso de reabertura.
  * Nada aqui toca banco: as regras de servidor e os gatilhos não mudaram.
  */
 import { readFileSync } from "node:fs";
@@ -14,7 +14,6 @@ import { describe, expect, it, vi } from "vitest";
 // (A action em si não mudou nesta PR; os testes de integração cobrem o servidor.)
 vi.mock("@/lib/acoes/negocios", () => ({ alterarStatus: vi.fn(async () => null) }));
 import { AvisoReabertura, Fechamento } from "@/app/(app)/negocios/[id]/fechamento";
-import { MarcosVenda, proximoPassoDaVenda } from "@/app/(app)/negocios/[id]/marcos-venda";
 import { PROPOSTA_E_CONTRATO, pode } from "@/lib/permissoes";
 import type { Papel, StatusPagamentoContrato } from "@/lib/tipos";
 import { ABAS_FICHA, fichaInteira, fonteFicha } from "./fonte-ficha";
@@ -22,6 +21,7 @@ import {
   avisoReabertura,
   cartaoFechamento,
   marcosDaVenda,
+  situacaoAbaContrato,
   type SituacaoContrato,
   type StatusNegocio,
 } from "@/lib/venda";
@@ -134,99 +134,46 @@ describe("cartaoFechamento: o que cada papel recebe", () => {
   });
 });
 
-describe("MarcosVenda (renderização, só leitura)", () => {
-  const html = (
-    c: { negocio: StatusNegocio; contrato: SituacaoContrato; pagamento: StatusPagamentoContrato | null },
-    obra: { id: string; numero: number } | null = null,
-  ) => renderToStaticMarkup(
-      createElement(MarcosVenda, { marcos: marcosDaVenda(c), obra }, createElement("span", null, "AÇÃO")),
-    );
+describe("situação curta da aba Contrato", () => {
+  const situacao = (c: { negocio: StatusNegocio; contrato: SituacaoContrato; pagamento: StatusPagamentoContrato | null }) =>
+    situacaoAbaContrato(marcosDaVenda(c));
 
-  it("mostra os 3 marcos na ordem e a ação de fechamento abaixo deles, com a largura do cartão", () => {
-    const h = html({ negocio: "aberto", contrato: "nao_gerado", pagamento: null });
-    const i = ["Venda ganha", "Contrato assinado", "Pagamento confirmado", "</ol>", "AÇÃO", "0 de 3 marcos concluídos"].map((t) => h.indexOf(t));
-    expect(i.every((x) => x >= 0)).toBe(true);
-    expect([...i].sort((a, b) => a - b)).toEqual(i);
-    expect(h).toContain("0 de 3 marcos concluídos");
+  it("segue o contrato até o pagamento: não gerado, rascunho, aguardando assinatura, assinado", () => {
+    expect(situacao({ negocio: "aberto", contrato: "nao_gerado", pagamento: null })).toEqual({ texto: "não gerado", feita: false });
+    expect(situacao({ negocio: "ganho", contrato: "rascunho", pagamento: null })).toEqual({ texto: "rascunho", feita: false });
+    expect(situacao({ negocio: "ganho", contrato: "aguardando_assinatura", pagamento: null })).toEqual({ texto: "aguardando assinatura", feita: false });
+    expect(situacao({ negocio: "ganho", contrato: "assinado", pagamento: "pendente" })).toEqual({ texto: "assinado", feita: true });
   });
 
-  it("âncoras: #contrato sempre; #pagamento só quando o cartão Pagamento existe", () => {
-    const semPagamento = html({ negocio: "ganho", contrato: "aguardando_assinatura", pagamento: null });
-    expect(semPagamento).toContain('href="#contrato"');
-    expect(semPagamento).not.toContain('href="#pagamento"');
-    expect(semPagamento).toContain("Aguardando contrato assinado");
-    const comPagamento = html({ negocio: "ganho", contrato: "assinado", pagamento: "pendente" });
-    expect(comPagamento).toContain('href="#pagamento"');
+  it("pagamento confirmado vira 'pago'; estornado volta a mostrar o contrato", () => {
+    expect(situacao({ negocio: "ganho", contrato: "assinado", pagamento: "confirmado" })).toEqual({ texto: "pago", feita: true });
+    expect(situacao({ negocio: "ganho", contrato: "assinado", pagamento: "estornado" })).toEqual({ texto: "assinado", feita: true });
   });
 
-  it("não tem nenhuma ação de escrita própria (sem form nem botão)", () => {
-    for (const c of COMBINACOES) {
-      const h = html(c, { id: "o1", numero: 7 });
-      expect(h).not.toContain("<form");
-      expect(h).not.toContain("<button");
-    }
-  });
-
-  it("venda concluída com obra visível: texto factual e link da obra", () => {
-    const h = html({ negocio: "ganho", contrato: "assinado", pagamento: "confirmado" }, { id: "o1", numero: 7 });
-    expect(h).toContain("Venda concluída · 3 de 3 marcos concluídos");
-    expect(h).toContain('href="/obras/o1"');
-    expect(h).toContain("Ver obra nº 7");
-  });
-
-  it("venda concluída sem obra visível: não afirma nada sobre a obra", () => {
-    const h = html({ negocio: "ganho", contrato: "assinado", pagamento: "confirmado" });
-    expect(h).toContain("Venda concluída · 3 de 3 marcos concluídos");
-    expect(h).not.toMatch(/obra/i);
-  });
-
-  it("pagamento estornado com obra existente: 2 de 3 e o link da obra continua", () => {
-    const h = html({ negocio: "ganho", contrato: "assinado", pagamento: "estornado" }, { id: "o1", numero: 7 });
-    expect(h).toContain("2 de 3 marcos concluídos");
-    expect(h).not.toContain("Venda concluída");
-    expect(h).toContain("Estornado");
-    expect(h).toContain("Ver obra nº 7");
-  });
-
-  it("negócio perdido: mostra 'Perdido', sem contador", () => {
-    const h = html({ negocio: "perdido", contrato: "rascunho", pagamento: null });
-    expect(h).toContain("Perdido");
-    expect(h).not.toContain("marcos concluídos");
-    expect(h).not.toMatch(/faltam/i);
+  it("Solo: registro manual ativo é 'pago', mesmo sem contrato", () => {
+    const m = marcosDaVenda({ negocio: "ganho", contrato: "nao_gerado", pagamento: null, registro: { ativo: true, disponivel: true } });
+    expect(situacaoAbaContrato(m)).toEqual({ texto: "pago", feita: true });
   });
 });
 
-describe("barra da venda: uma única ação principal", () => {
-  const proposta = (estado: "pendente" | "cumprido") => ({ titulo: "Proposta", estado, rotulo: "", ancora: "#proposta" });
-
-  it("proposta ainda não gerada: o próximo passo é gerar a proposta", () => {
-    const m = marcosDaVenda({ negocio: "aberto", contrato: "nao_gerado", pagamento: null });
-    expect(proximoPassoDaVenda(m, proposta("pendente"))).toBe("#proposta");
+describe("Fechamento no cabeçalho", () => {
+  it("negócio aberto: 'Marcar como ganho' é a ação dourada da faixa e a perda fica no menu", () => {
+    const h = renderToStaticMarkup(createElement(Fechamento, { negocioId: "n1", status: "aberto", motivos: [] }));
+    expect(h).toMatch(/bg-dourado[^>]*>.*Marcar como ganho/);
+    expect(h).toContain('aria-label="Mais ações de fechamento"');
+    expect(h).not.toContain("Fechar negócio");
   });
 
-  it("proposta feita e venda aberta: sem link em destaque (a ação principal é marcar o ganho)", () => {
-    const m = marcosDaVenda({ negocio: "aberto", contrato: "nao_gerado", pagamento: null });
-    expect(proximoPassoDaVenda(m, proposta("cumprido"))).toBeNull();
-    expect(proximoPassoDaVenda(m)).toBeNull();
+  it("quem não fecha negócio (SDR, arquivado) não recebe o componente: a situação fica no selo", () => {
+    expect(fonteFicha("page.tsx")).toContain('atual.papel === "sdr" || arquivado ? null : (');
+    expect(fonteFicha("fechamento.tsx")).not.toContain("somenteLeitura");
+    expect(fonteFicha("cabecalho.tsx")).toContain('{negocio.status === "ganho" ? "Ganho" : "Perdido"}');
   });
 
-  it("venda ganha: o próximo passo é o contrato", () => {
-    const m = marcosDaVenda({ negocio: "ganho", contrato: "nao_gerado", pagamento: null });
-    expect(proximoPassoDaVenda(m, proposta("cumprido"))).toBe("#contrato");
-  });
-
-  it("negócio perdido: nada a sugerir", () => {
-    const m = marcosDaVenda({ negocio: "perdido", contrato: "nao_gerado", pagamento: null });
-    expect(proximoPassoDaVenda(m, proposta("pendente"))).toBeNull();
-  });
-
-  it("negócio aberto: com próximo passo em destaque, ganho e perda ficam no menu 'Fechar negócio'", () => {
-    const secundario = renderToStaticMarkup(createElement(Fechamento, { negocioId: "n1", status: "aberto", motivos: [], principal: false }));
-    expect(secundario).toContain("Fechar negócio");
-    expect(secundario).toMatch(/role="menuitem"[^>]*>Marcar como ganho</);
-    expect(secundario).not.toContain("bg-acao");
-    const principal = renderToStaticMarkup(createElement(Fechamento, { negocioId: "n1", status: "aberto", motivos: [] }));
-    expect(principal).toMatch(/bg-acao[^>]*>.*Marcar como ganho/);
+  it("com 'Marcar como ganho' na tela, 'Adicionar produto' vira secundário: nunca dois botões dourados", () => {
+    expect(fonteFicha("cabecalho.tsx")).toContain(
+      'className={fechamento && negocio.status === "aberto" ? CLASSE_VIDRO_CABECALHO : CLASSE_ACAO_CABECALHO}',
+    );
   });
 });
 
@@ -291,30 +238,15 @@ describe("reabertura com confirmação", () => {
     expect(f).toContain('import { alterarStatus } from "@/lib/acoes/negocios";');
     expect(f).toContain("useActionState(alterarStatus, null)");
   });
-
-  it("SDR continua só leitura no Fechamento", () => {
-    const h = renderToStaticMarkup(
-      createElement(Fechamento, { negocioId: "n1", status: "ganho", motivos: [], somenteLeitura: true }),
-    );
-    expect(h).toBe('<span class="text-sm text-zinc-700">Ganho</span>');
-  });
 });
 
 describe("ficha do negócio (fonte)", () => {
   // A ficha é dividida em página, dados, cabeçalho e abas: o que vale para a tela vale para os arquivos juntos.
   const page = fichaInteira();
-  const marcos = fonte(...PASTA, "marcos-venda.tsx");
 
   it("um único Fechamento na página: a ação de escrita não é duplicada", () => {
     expect(page.match(/<Fechamento\b/g)).toHaveLength(1);
     expect(page).not.toContain('titulo="Situação"');
-  });
-
-  it("o cartão de marcos não importa ações de escrita e não é componente cliente", () => {
-    expect(marcos).not.toContain("@/lib/acoes");
-    expect(marcos).not.toContain('"use client"');
-    expect(marcos).not.toContain("<form");
-    expect(marcos).not.toContain("Botao");
   });
 
   it("permissão decide os dados do cartão antes de renderizar", () => {
@@ -326,11 +258,10 @@ describe("ficha do negócio (fonte)", () => {
     expect(page).toContain('id="contrato"');
     expect(page).toContain('id="pagamento"');
     expect(page).toContain("Ver obra nº {obraDoNegocio.numero}");
-    expect(page).toContain("obra={obraDoNegocio}");
   });
 });
 
-describe("ficha do negócio: posição do cartão de fechamento (jornada da venda)", () => {
+describe("ficha do negócio: cabeçalho com o fechamento, abas e cartões", () => {
   // A página monta cabeçalho, fechamento, navegação e uma aba por vez; cada aba vive no seu arquivo (ABAS_FICHA).
   const page = fonteFicha("page.tsx");
   const inicioJsx = page.indexOf("\n  return (\n");
@@ -356,16 +287,24 @@ describe("ficha do negócio: posição do cartão de fechamento (jornada da vend
     ["<Cartao titulo={`Arquivos", "arquivos"],
   ];
 
-  it("celular e computador: o cartão de fechamento vem logo após o cabeçalho, antes das abas e de todos os outros cartões", () => {
+  it("sem faixa de fechamento: depois do cabeçalho vêm as abas; o fechamento é renderizado dentro do cabeçalho", () => {
     expect(inicioJsx).toBeGreaterThan(0);
-    const fechamento = pos("<Cartao titulo={cartao.titulo}>");
-    expect(fechamento).toBeGreaterThan(pos("<Cabecalho "));
-    expect(fechamento).toBeLessThan(pos('aria-label="Seções do negócio"'));
-    for (const a of Object.keys(COMPONENTE_DA_ABA)) expect(fechamento, a).toBeLessThan(pos(`{aba === "${a}" && <`));
-    expect(jsx.slice(0, fechamento).match(/<Cartao(Recolhivel)?\b/g)).toBeNull();
+    const nav = pos('aria-label="Seções do negócio"');
+    expect(nav).toBeGreaterThan(pos("<Cabecalho ficha={ficha} fechamento={fechamento} />"));
+    expect(jsx.slice(0, nav).match(/<Cartao(Recolhivel)?\b/g)).toBeNull();
+    expect(fichaInteira()).not.toContain("Fechamento da venda");
+    expect(fonteFicha("cabecalho.tsx")).toContain("{fechamento}");
     // Os cartões das abas não ficam na página nem no cabeçalho: só dentro da aba.
     for (const [c] of CARTOES_DAS_ABAS) expect(page, c).not.toContain(c);
     expect(fonteFicha("cabecalho.tsx")).not.toMatch(/<Cartao(Recolhivel)?\b/);
+  });
+
+  it("ordem das abas (02/12/2026): Conta e sistema, Proposta, Contrato, Negócio, Atividades, Arquivos; abre na primeira", () => {
+    const dados = fonteFicha("dados-ficha.ts");
+    const ids = ["sistema", "proposta", "contrato", "visao", "atividades", "arquivos"].map((id) => dados.indexOf(`id: "${id}"`));
+    expect(ids.every((i) => i > 0)).toBe(true);
+    expect([...ids].sort((a, b) => a - b)).toEqual(ids);
+    expect(dados).toContain("abas.find((a) => a.id === abaParam)?.id ?? abas[0].id");
   });
 
   it("cada aba renderiza só os seus cartões", () => {
@@ -379,7 +318,7 @@ describe("ficha do negócio: posição do cartão de fechamento (jornada da vend
   it("arquivamento: uma única instância, no topo quando arquivado e no fim da Visão geral quando não", () => {
     expect(fichaInteira().match(/<Arquivamento\b/g)).toHaveLength(1);
     expect(page.match(/<Arquivamento\b/g)).toHaveLength(1);
-    expect(pos("{arquivado && arquivamento}")).toBeLessThan(pos("<Cartao titulo={cartao.titulo}>"));
+    expect(pos("{arquivado && arquivamento}")).toBeLessThan(pos('aria-label="Seções do negócio"'));
     // Sem arquivar, a mesma instância vai à Visão geral, no fim da coluna lateral (depois de contato e etiquetas).
     expect(page).toContain('{aba === "visao" && <AbaVisao ficha={ficha} arquivamento={!arquivado && arquivamento} />}');
     const visao = fonteFicha(ABAS_FICHA.visao);
@@ -387,12 +326,11 @@ describe("ficha do negócio: posição do cartão de fechamento (jornada da vend
     expect(visao.indexOf("{arquivamento}")).toBeGreaterThan(visao.indexOf('<Cartao titulo="Etiquetas">'));
   });
 
-  it("uma única instância do cartão e das ações, sem versões escondidas por CSS", () => {
+  it("uma única instância das ações de fechamento, sem versões escondidas por CSS", () => {
     const ficha = fichaInteira();
-    expect(ficha.match(/<Cartao titulo=\{cartao\.titulo\}>/g)).toHaveLength(1);
-    expect(ficha.match(/<MarcosVenda\b/g)).toHaveLength(1);
     expect(ficha.match(/<Fechamento\b/g)).toHaveLength(1);
-    expect(ficha.match(/\{fechamento\}/g)).toHaveLength(1);
+    // Passado pela página ao cabeçalho e renderizado uma vez lá.
+    expect(ficha.match(/\{fechamento\}/g)).toHaveLength(2);
     expect(ficha).not.toMatch(/\b(lg|md|sm|xl):hidden\b/);
     expect(ficha).not.toMatch(/\bhidden (lg|md|sm|xl):(block|flex|grid)\b/);
   });

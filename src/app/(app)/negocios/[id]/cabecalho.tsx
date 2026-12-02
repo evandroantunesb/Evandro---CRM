@@ -1,8 +1,9 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { MoverEtapa } from "@/components/mover-etapa";
 import { Plus } from "lucide-react";
 import { NovoNegocio } from "@/components/novo-negocio";
-import { CabecalhoPagina, CLASSE_ACAO_CABECALHO, SeloCabecalho } from "@/components/cabecalho-pagina";
+import { CabecalhoPagina, CLASSE_ACAO_CABECALHO, CLASSE_VIDRO_CABECALHO, SeloCabecalho } from "@/components/cabecalho-pagina";
 import { formatarDataHora, formatarMoeda } from "@/lib/crm";
 import { formatarDataIso, formatarMesAno } from "@/lib/formatacao";
 import { SeloTemperatura } from "@/components/selo-temperatura";
@@ -10,9 +11,11 @@ import type { Ficha } from "./dados-ficha";
 
 /**
  * Cabeçalho da ficha (faixa "detalhe" do desenho aprovado): cliente, valor, etapa e selos, opções e "Adicionar
- * produto"; embaixo, responsável, datas, outros negócios do mesmo cliente e a obra da venda.
+ * produto"; embaixo, responsável, datas, outros negócios do mesmo cliente e a obra da venda. `fechamento` (ganho,
+ * perda e reabertura) fecha a fila de ações; com "Marcar como ganho" na tela, "Adicionar produto" vira secundário
+ * para não haver dois botões dourados.
  */
-export function Cabecalho({ ficha }: { ficha: Ficha }) {
+export function Cabecalho({ ficha, fechamento }: { ficha: Ficha; fechamento: ReactNode }) {
   const { negocio, contato, nomes, config, arquivado, temperatura, etiquetasMarcadas, eletropostoNaEmpresa, outrosNegocios, obraDoNegocio } =
     ficha;
   const podeMover = negocio.status === "aberto" && !arquivado;
@@ -68,11 +71,12 @@ export function Cabecalho({ ficha }: { ficha: Ficha }) {
               href={`/negocios/novo?${new URLSearchParams({ funil: negocio.funil_id, contato: contato.id })}`}
               eletroposto={eletropostoNaEmpresa}
               aria-label="Adicionar produto: novo negócio para este cliente"
-              className={CLASSE_ACAO_CABECALHO}
+              className={fechamento && negocio.status === "aberto" ? CLASSE_VIDRO_CABECALHO : CLASSE_ACAO_CABECALHO}
             >
               <Plus size={16} aria-hidden />
               Adicionar produto
             </NovoNegocio>
+            {fechamento}
           </>
         }
         valor={negocio.valor != null ? formatarMoeda(negocio.valor) : undefined}

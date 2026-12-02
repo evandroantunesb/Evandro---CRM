@@ -4,7 +4,7 @@ import type { BaseFicticia } from "./base-ficticia";
 
 /**
  * Proposta rápida (testes do Evandro de 30/11/2026): a proposta sai só com o valor da conta (consumo estimado) ou sem
- * consumo nenhum; a tabela mês a mês preenche o consumo médio; "Gerar proposta" passa por Conta e sistema antes do
+ * consumo nenhum; a tabela mês a mês preenche o consumo médio; a ficha abre em Conta e sistema, que leva ao
  * pagamento. Interface real + Supabase LOCAL descartável, base fictícia.
  */
 
@@ -130,12 +130,11 @@ test.describe("proposta rápida", () => {
     expect(Number(data!.consumo_estimado_kwh)).toBeGreaterThan(0);
   });
 
-  test("Gerar proposta passa por Conta e sistema, e de lá segue para a proposta", async ({ page }) => {
+  test("a ficha abre em Conta e sistema, e de lá segue para a proposta", async ({ page }) => {
     const n = await negocioComKit("Cliente rápida fluxo (fictício)", { valor_conta_energia: 600 });
     await entrarComo(page, base.usuarios.vendedor, base.senha);
     await page.goto(`/negocios/${n.id}`);
-    await page.getByRole("link", { name: "Gerar proposta" }).click();
-    await expect(page).toHaveURL(new RegExp(`/negocios/${n.id}\\?aba=sistema`));
+    await expect(page.getByRole("navigation", { name: "Seções do negócio" }).getByRole("link", { name: /^Conta e sistema/ })).toHaveAttribute("aria-current", "page");
     await page.getByRole("link", { name: "Continuar para a proposta" }).click();
     await expect(page).toHaveURL(new RegExp(`/negocios/${n.id}\\?aba=proposta`));
     await expect(page.getByLabel("Válida até")).toBeVisible();
