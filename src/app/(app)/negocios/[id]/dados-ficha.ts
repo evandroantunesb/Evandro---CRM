@@ -19,7 +19,7 @@ import { listarEmissoesDoNegocio } from "@/lib/propostas/emissoes-dados";
 import { avisoDaEconomia, extrairConteudoDoModelo, validadePadraoDaEmpresa, produtividadeConfirmada } from "@/lib/propostas/proposta-simples";
 import { avisarSchemaAusente, funcaoAusente, tabelaAusente } from "@/lib/schema-ausente";
 import { criarClienteServidor } from "@/lib/supabase/server";
-import { cartaoFechamento } from "@/lib/venda";
+import { cartaoFechamento, situacaoAbaContrato } from "@/lib/venda";
 import { lerTipoSistema, type StatusContrato, type StatusPagamentoContrato } from "@/lib/tipos";
 import { type DadosClienteFicha } from "./dados-cliente";
 import { pendenciasDadosContrato } from "@/lib/dados-cliente-contrato";
@@ -31,6 +31,9 @@ import { carregarTemperaturas } from "@/lib/temperatura";
  * Tudo o que a ficha do negócio lê do banco e o que deriva disso, sem JSX: a página e cada aba usam a sua parte.
  * A RLS decide o que chega; as permissões de tela seguem as mesmas regras de antes da divisão.
  */
+/** Situação curta ao lado do nome da aba; `feita` destaca a etapa já cumprida. */
+export type SituacaoAba = { texto: string; feita: boolean };
+
 export async function carregarFicha(atual: Vinculo, id: string, abaParam: string | string[] | undefined) {
   const supabase = await criarClienteServidor();
 
@@ -315,18 +318,32 @@ export async function carregarFicha(atual: Vinculo, id: string, abaParam: string
   const etiquetasVisiveis = config.etiquetas.filter((e) => e.ativa || etiquetasMarcadas.has(e.id));
 
   // Abas da ficha (?aba=): cada uma mostra só o seu conteúdo. Proposta e Contrato (separadas em 01/12/2026) só para quem pode.
-  const abas: { id: string; rotulo: string; contador?: number }[] = [
-    { id: "visao", rotulo: "Negócio" },
+  // Desde 02/12/2026 a ficha abre na primeira aba (Conta e sistema; no eletroposto, Eletroposto), "Negócio" fica antes
+  // de Atividades e as abas Proposta e Contrato mostram a situação curta, no lugar da faixa de marcos.
+  const situacaoProposta: SituacaoAba | undefined = ehEletroposto
+    ? propostaEletroposto
+      ? { texto: "gerada", feita: true }
+      : undefined
+    : emissoes.length > 0
+      ? { texto: `v${emissoes[0].versao}`, feita: true }
+      : proposta
+        ? { texto: "link", feita: true }
+        : undefined;
+  const abas: { id: string; rotulo: string; contador?: number; situacao?: SituacaoAba }[] = [
     ...(ehEletroposto ? [] : [{ id: "sistema", rotulo: "Conta e sistema" }]),
     ...(ehEletroposto
-      ? [{ id: "proposta", rotulo: "Eletroposto" }]
+      ? [{ id: "proposta", rotulo: "Eletroposto", situacao: situacaoProposta }]
       : pode(atual.papel, PROPOSTA_E_CONTRATO)
-        ? [{ id: "proposta", rotulo: "Proposta" }, { id: "contrato", rotulo: "Contrato" }]
+        ? [
+            { id: "proposta", rotulo: "Proposta", situacao: situacaoProposta },
+            { id: "contrato", rotulo: "Contrato", situacao: cartao.tipo === "marcos" ? situacaoAbaContrato(cartao.marcos) : undefined },
+          ]
         : []),
+    { id: "visao", rotulo: "Negócio" },
     { id: "atividades", rotulo: "Atividades", contador: (tarefas ?? []).filter((t) => !t.concluida_em).length },
     { id: "arquivos", rotulo: "Arquivos", contador: anexos?.length ?? 0 },
   ];
-  const aba = abas.find((a) => a.id === abaParam)?.id ?? "visao";
+  const aba = abas.find((a) => a.id === abaParam)?.id ?? abas[0].id;
   // Pedidos aos setores (Compras, Engenharia, Operacional): só na aba Atividades, para não pesar as outras.
   const pedidosSetor =
     aba === "atividades" && pode(atual.papel, PEDIDOS_AOS_SETORES)

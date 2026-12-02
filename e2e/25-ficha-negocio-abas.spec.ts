@@ -3,9 +3,9 @@ import { abrirAba, clienteServico, entrarComo, lerBase } from "./ajuda";
 import type { BaseFicticia } from "./base-ficticia";
 
 /**
- * Ficha do negócio: o cartão de fechamento vem logo após o cabeçalho e antes das abas; cada aba mostra só os seus
- * cartões; o SDR vê só a situação e não tem a aba de proposta e contrato. Guarda a divisão de `negocios/[id]/page.tsx`
- * em arquivos menores: a tela tem de continuar igual.
+ * Ficha do negócio: ganho, perda e reabertura ficam no cabeçalho (02/12/2026, sem a faixa "Fechamento da venda");
+ * as abas vêm na ordem Conta e sistema, Proposta, Contrato, Negócio, Atividades, Arquivos, e a ficha abre na primeira;
+ * cada aba mostra só os seus cartões; o SDR não fecha negócio e não tem a aba de proposta e contrato.
  */
 
 let base: BaseFicticia;
@@ -63,38 +63,39 @@ async function soCartoesDa(page: Page, aba: Aba) {
   else await expect(cartao(page, ARQUIVOS), `${aba} sem Arquivos`).toHaveCount(0);
 }
 
-test("admin: fechamento antes das abas e cada aba com só os seus cartões", async ({ page }) => {
+test("admin: ganho no cabeçalho, abas na ordem nova e cada aba com só os seus cartões", async ({ page }) => {
   const nome = `Ficha Abas ${Date.now()}`;
   const id = await negocioAberto(nome, "vendedor");
   await entrarComo(page, base.usuarios.admin, base.senha);
   await page.goto(`/negocios/${id}`);
 
   await expect(page.getByRole("heading", { level: 1 })).toContainText(nome);
-  const fechamento = cartao(page, "Fechamento da venda");
-  await expect(fechamento).toHaveCount(1);
+  await expect(cartao(page, "Fechamento da venda")).toHaveCount(0);
+  const ganho = page.getByRole("button", { name: "Marcar como ganho" });
+  await expect(ganho).toHaveCount(1);
   const nav = page.getByRole("navigation", { name: "Seções do negócio" });
-  const yFechamento = (await fechamento.boundingBox())!.y;
-  expect(yFechamento).toBeLessThan((await nav.boundingBox())!.y);
-  expect(yFechamento).toBeGreaterThan((await page.getByRole("heading", { level: 1 }).boundingBox())!.y);
-  await expect(nav.getByRole("link")).toHaveText([/^Negócio/, /^Conta e sistema/, /^Proposta/, /^Contrato/, /^Atividades/, /^Arquivos/]);
+  expect((await ganho.boundingBox())!.y).toBeLessThan((await nav.boundingBox())!.y);
+  await expect(nav.getByRole("link")).toHaveText([/^Conta e sistema/, /^Proposta/, /^Contrato.*não gerado/, /^Negócio/, /^Atividades/, /^Arquivos/]);
 
-  await soCartoesDa(page, "Negócio");
-  for (const aba of ["Conta e sistema", "Proposta", "Contrato", "Atividades", "Arquivos", "Negócio"] as const) {
+  // Sem `?aba=`, a ficha abre em Conta e sistema.
+  await soCartoesDa(page, "Conta e sistema");
+  for (const aba of ["Proposta", "Contrato", "Negócio", "Atividades", "Arquivos", "Conta e sistema"] as const) {
     await abrirAba(page, aba);
     await soCartoesDa(page, aba);
-    // O fechamento fica fora das abas: está em todas, uma vez só.
-    await expect(fechamento).toHaveCount(1);
+    // O ganho fica no cabeçalho, fora das abas: está em todas, uma vez só.
+    await expect(ganho).toHaveCount(1);
   }
 });
 
-test("venda concluída: os 3 marcos, o link da obra e os cartões de contrato e pagamento", async ({ page }) => {
+test("venda concluída: contrato pago na aba, link da obra e reabertura no cabeçalho", async ({ page }) => {
   const { data: obra } = await clienteServico().from("obras").select("negocio_id, numero").eq("id", base.obras.o02).single();
   await entrarComo(page, base.usuarios.admin, base.senha);
   await page.goto(`/negocios/${obra!.negocio_id}`);
 
-  const fechamento = page.locator("section").filter({ has: cartao(page, "Fechamento da venda") });
-  await expect(fechamento).toContainText("Venda concluída · 3 de 3 marcos concluídos");
-  await expect(fechamento.getByRole("link", { name: `Ver obra nº ${obra!.numero}` })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Seções do negócio" }).getByRole("link", { name: /^Contrato/ })).toContainText("pago");
+  await expect(page.getByRole("link", { name: `Ver obra nº ${obra!.numero}` })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Reabrir negócio" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Marcar como ganho" })).toHaveCount(0);
 
   await abrirAba(page, "Contrato");
   await expect(cartao(page, "Contrato")).toBeVisible();
@@ -103,19 +104,20 @@ test("venda concluída: os 3 marcos, o link da obra e os cartões de contrato e 
   await expect(page.locator("#pagamento")).toHaveCount(1);
 });
 
-test("SDR: só a situação no topo e sem a aba de proposta e contrato", async ({ page }) => {
+test("SDR: sem ações de fechamento e sem a aba de proposta e contrato", async ({ page }) => {
   const id = await negocioAberto(`Ficha SDR ${Date.now()}`, "sdr");
   await entrarComo(page, base.usuarios.sdr, base.senha);
   await page.goto(`/negocios/${id}`);
 
-  await expect(cartao(page, "Situação")).toHaveCount(1);
-  await expect(cartao(page, "Fechamento da venda")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Marcar como ganho" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Mais ações de fechamento" })).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Seções do negócio" }).getByRole("link")).toHaveText([
-    /^Negócio/,
     /^Conta e sistema/,
+    /^Negócio/,
     /^Atividades/,
     /^Arquivos/,
   ]);
+  await abrirAba(page, "Negócio");
   await expect(cartao(page, "Perfil do lead")).toBeVisible();
   await expect(cartao(page, "Oportunidade")).toBeVisible();
 });

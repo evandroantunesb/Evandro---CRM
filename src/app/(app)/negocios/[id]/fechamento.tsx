@@ -1,7 +1,8 @@
 "use client";
 
-import { Check, ChevronDown, MoreHorizontal } from "lucide-react";
+import { Check, MoreHorizontal } from "lucide-react";
 import { useActionState, useState, useTransition } from "react";
+import { CLASSE_ACAO_CABECALHO, CLASSE_VIDRO_CABECALHO } from "@/components/cabecalho-pagina";
 import { Janela } from "@/components/janela";
 import { ItemMenuSuspenso, MenuSuspenso } from "@/components/menu-suspenso";
 import { Botao, Mensagem, Selecao } from "@/components/ui";
@@ -10,31 +11,23 @@ import { avisoReabertura } from "@/lib/venda";
 
 type Opcao = { id: string; nome: string };
 
-const ROTULO_STATUS = { aberto: "Aberto", ganho: "Ganho", perdido: "Perdido" };
-
+/**
+ * Ganho, perda e reabertura, na faixa do cabeçalho da ficha (02/12/2026, no lugar da faixa "Fechamento da venda").
+ * Quem não pode fechar (SDR, negócio arquivado) não recebe o componente: a situação aparece no selo do cabeçalho.
+ */
 export function Fechamento({
   negocioId,
   status,
   motivos,
-  somenteLeitura,
-  principal = true,
 }: {
   negocioId: string;
   status: "aberto" | "ganho" | "perdido";
   motivos: Opcao[];
-  /** SDR não pode marcar ganho/perdido (spec RAION_SDR_REGRAS_PERMISSOES §39) — só visualiza o status. */
-  somenteLeitura?: boolean;
-  /** "Marcar como ganho" é a ação principal da barra; falso quando já há um próximo passo em destaque. */
-  principal?: boolean;
 }) {
   const [resultado, acao, pendente] = useActionState(alterarStatus, null);
   const [, iniciar] = useTransition();
   const [perdendo, setPerdendo] = useState(false);
   const [reabrindo, setReabrindo] = useState(false);
-
-  if (somenteLeitura) {
-    return <span className="text-sm text-zinc-700">{ROTULO_STATUS[status]}</span>;
-  }
 
   if (status !== "aberto") {
     if (reabrindo) {
@@ -58,9 +51,9 @@ export function Fechamento({
     }
     return (
       <div className="flex flex-col gap-2">
-        <Botao type="button" variante="secundario" disabled={pendente} onClick={() => setReabrindo(true)} className="w-fit">
+        <button type="button" disabled={pendente} onClick={() => setReabrindo(true)} className={`${CLASSE_VIDRO_CABECALHO} w-fit disabled:opacity-50`}>
           Reabrir negócio
-        </Botao>
+        </button>
         <Mensagem resultado={resultado} />
       </div>
     );
@@ -109,60 +102,28 @@ export function Fechamento({
     iniciar(() => acao(dados));
   }
 
-  const itensMenu = (
-    <>
-      {!principal && <ItemMenuSuspenso onClick={marcarGanho}>Marcar como ganho</ItemMenuSuspenso>}
-      <ItemMenuSuspenso onClick={() => setPerdendo(true)}>Marcar como perdido</ItemMenuSuspenso>
-    </>
-  );
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
-        {principal ? (
-          <>
+        <button type="button" onClick={marcarGanho} disabled={pendente} className={`${CLASSE_ACAO_CABECALHO} flex-1 disabled:opacity-50 sm:flex-none`}>
+          <Check size={16} strokeWidth={2.5} aria-hidden />
+          {pendente ? "Salvando..." : "Marcar como ganho"}
+        </button>
+        <MenuSuspenso
+          trigger={({ alternar }) => (
             <button
               type="button"
-              onClick={marcarGanho}
-              disabled={pendente}
-              className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-acao px-5 text-sm font-semibold text-sobre-acao transition-colors hover:bg-acao-forte disabled:opacity-50 sm:flex-none md:min-h-10"
+              aria-label="Mais ações de fechamento"
+              aria-haspopup="menu"
+              onClick={alternar}
+              className={`${CLASSE_VIDRO_CABECALHO} size-11 px-0`}
             >
-              <Check size={16} strokeWidth={2.5} aria-hidden />
-              {pendente ? "Salvando..." : "Marcar como ganho"}
+              <MoreHorizontal size={18} aria-hidden />
             </button>
-            <MenuSuspenso
-              trigger={({ alternar }) => (
-                <button
-                  type="button"
-                  aria-label="Mais ações de fechamento"
-                  aria-haspopup="menu"
-                  onClick={alternar}
-                  className="grid size-11 place-items-center rounded-full border border-linha text-texto-2 transition-colors hover:bg-superficie-2 hover:text-texto md:size-10"
-                >
-                  <MoreHorizontal size={18} aria-hidden />
-                </button>
-              )}
-            >
-              {itensMenu}
-            </MenuSuspenso>
-          </>
-        ) : (
-          <MenuSuspenso
-            trigger={({ alternar }) => (
-              <button
-                type="button"
-                aria-haspopup="menu"
-                onClick={alternar}
-                disabled={pendente}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-linha px-4 text-sm font-medium text-texto transition-colors hover:border-dourado disabled:opacity-50 md:min-h-10"
-              >
-                Fechar negócio
-                <ChevronDown size={14} aria-hidden />
-              </button>
-            )}
-          >
-            {itensMenu}
-          </MenuSuspenso>
-        )}
+          )}
+        >
+          <ItemMenuSuspenso onClick={() => setPerdendo(true)}>Marcar como perdido</ItemMenuSuspenso>
+        </MenuSuspenso>
       </div>
       <Mensagem resultado={resultado} />
     </div>
