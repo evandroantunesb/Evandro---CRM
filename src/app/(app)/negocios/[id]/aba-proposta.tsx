@@ -42,6 +42,34 @@ export function AbaProposta({ ficha }: { ficha: Ficha }) {
     aberturas,
     desconto,
   } = ficha;
+  // Pedido de desconto: nas condições de pagamento, logo abaixo do à vista (02/12/2026, sem o cartão "Desconto").
+  const pedidoDesconto = desconto && (
+    <DescontoNegocio
+      negocioId={negocio.id}
+      limite={desconto.limite}
+      souAdmin={souAdmin}
+      possoDecidir={desconto.possoDecidir}
+      podePedir={!arquivado}
+      valor={negocio.valor}
+      regras={regrasCondicoes}
+      resumo={desconto.resumo}
+      pedidos={desconto.pedidos.map((p) => ({
+        id: p.id,
+        percentual: Number(p.percentual),
+        motivo: p.motivo,
+        status: p.status as "pendente" | "aprovado" | "recusado" | "cancelado",
+        solicitante: nomes.membro(p.solicitado_por),
+        meu: p.solicitado_por === atual.membroId,
+        precoSugerido: p.preco_sugerido == null ? null : Number(p.preco_sugerido),
+        decisor: p.decidido_por ? nomes.membro(p.decidido_por) : null,
+        decididoEm: p.decidido_em,
+        motivoDecisao: p.motivo_decisao,
+        criadoEm: p.created_at,
+      }))}
+    />
+  );
+  const condicoesNaTela = pode(atual.papel, PROPOSTA_E_CONTRATO) && !emissoesAusente && !!regrasCondicoes;
+
   return ehEletroposto ? (
     <div id="proposta" className="scroll-mt-4">
       <Cartao titulo="Eletroposto">
@@ -68,36 +96,8 @@ export function AbaProposta({ ficha }: { ficha: Ficha }) {
   ) : (
     <div id="proposta" className="mx-auto flex w-full max-w-3xl scroll-mt-4 flex-col gap-4 [&>*]:min-w-0">
       {pode(atual.papel, PROPOSTA_E_CONTRATO) && <AncoraContrato negocioId={negocio.id} />}
-      {/* Antes da proposta (Compras P4c): desconto acima do permitido trava a proposta e o contrato. */}
-      {desconto && (
-        <div id="desconto" className="scroll-mt-4">
-          <Cartao titulo="Desconto">
-            <DescontoNegocio
-              negocioId={negocio.id}
-              limite={desconto.limite}
-              souAdmin={souAdmin}
-              possoDecidir={desconto.possoDecidir}
-              podePedir={!arquivado}
-              valor={negocio.valor}
-              regras={regrasCondicoes}
-              resumo={desconto.resumo}
-              pedidos={desconto.pedidos.map((p) => ({
-                id: p.id,
-                percentual: Number(p.percentual),
-                motivo: p.motivo,
-                status: p.status as "pendente" | "aprovado" | "recusado" | "cancelado",
-                solicitante: nomes.membro(p.solicitado_por),
-                meu: p.solicitado_por === atual.membroId,
-                precoSugerido: p.preco_sugerido == null ? null : Number(p.preco_sugerido),
-                decisor: p.decidido_por ? nomes.membro(p.decidido_por) : null,
-                decididoEm: p.decidido_em,
-                motivoDecisao: p.motivo_decisao,
-                criadoEm: p.created_at,
-              }))}
-            />
-          </Cartao>
-        </div>
-      )}
+      {/* Sem as condições na tela (tabela de emissões ausente), o pedido continua acessível num cartão próprio. */}
+      {pedidoDesconto && !condicoesNaTela && <Cartao titulo="Desconto">{pedidoDesconto}</Cartao>}
       {pode(atual.papel, PROPOSTA_E_CONTRATO) && (
         <>
           {!emissoesAusente && regrasCondicoes && (
@@ -120,6 +120,7 @@ export function AbaProposta({ ficha }: { ficha: Ficha }) {
               }
               siteUrl={env.siteUrl}
               emissoes={emissoes.map((e) => ({ versao: e.versao, token: e.token, validadeAte: e.validade_ate, emitidaEm: e.emitida_em }))}
+              pedidoDesconto={pedidoDesconto}
             />
             </Cartao>
           )}

@@ -4,7 +4,8 @@ import { noBancoLocal, type BaseFicticia } from "./base-ficticia";
 
 /**
  * Compras P4c: o valor do negócio abaixo do preço sugerido pela tabela, além do limite da vendedora, pede aprovação.
- * A vendedora vê o cartão "Desconto" com o aviso e pede (o % já vem preenchido); o gestor da equipe vê "Aprovar
+ * A vendedora vê o aviso no preço do sistema e pede logo abaixo do à vista (o % já vem preenchido; sem o cartão
+ * "Desconto" desde 02/12/2026); o gestor da equipe vê "Aprovar
  * desconto" nas prioridades do Início, abre o negócio pelo link e aprova; a vendedora vê o pedido aprovado e o aviso
  * some. O sugerido (gravado pelo servidor ao salvar o kit) entra pelo dono do banco LOCAL, como na base fictícia.
  */
@@ -77,10 +78,11 @@ test("vendedora: valor abaixo do sugerido além do limite pede aprovação", asy
   await entrarComo(page, base.usuarios.vendedor, base.senha);
   await page.goto(fichaNaAba(negocioId, "Proposta"));
   const cartao = cartaoDesconto(page);
-  await expect(cartao.getByRole("heading", { name: "Desconto", exact: true })).toBeVisible();
-  await expect(cartao).toContainText(/Preço sugerido: R\$\s30\.000,00 · valor do negócio: R\$\s28\.000,00 · desconto de 6,67%/);
-  await expect(cartao.getByRole("status")).toContainText("Acima do desconto liberado (3%)");
-  await expect(cartao).toContainText("Você dá até 3% de desconto sem aprovação.");
+  await expect(page.getByRole("heading", { name: "Desconto", exact: true })).toHaveCount(0);
+  // O aviso fica no preço do sistema, nas condições de pagamento, e leva ao pedido logo abaixo do à vista.
+  const aviso = page.getByRole("status").filter({ has: page.getByRole("link", { name: "Pedir aprovação ao gestor" }) });
+  await expect(aviso).toContainText(/6,67% abaixo do preço sugerido \(R\$\s30\.000,00\) e passa do permitido neste negócio \(3%\)/);
+  await expect(aviso.getByRole("link", { name: "Pedir aprovação ao gestor" })).toHaveAttribute("href", "#desconto");
 
   // O % do pedido já vem com o desconto atual.
   await expect(cartao.getByLabel("Desconto (%)")).toHaveValue("6,67");

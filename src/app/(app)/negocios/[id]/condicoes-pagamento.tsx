@@ -55,6 +55,8 @@ export function CondicoesPagamento({
   regras,
   observacaoSugerida,
   hoje,
+  formulario,
+  pedidoDesconto,
 }: {
   negocioId: string;
   /** Valor do negócio (preço da proposta); nulo = ainda sem valor (a emissão aponta a pendência). */
@@ -63,6 +65,11 @@ export function CondicoesPagamento({
   /** Texto das condições do modelo da empresa: pré-preenche a observação. */
   observacaoSugerida: string;
   hoje: string;
+  /** `id` do formulário de emissão: os campos ocultos se ligam a ele pelo atributo `form`, porque as condições ficam
+   * fora dele (o pedido de desconto, aqui dentro, tem formulários próprios e formulário não pode ficar dentro de outro). */
+  formulario?: string;
+  /** Pedido de desconto ao gestor (`DescontoNegocio`), logo abaixo do à vista: no lugar do antigo cartão "Desconto". */
+  pedidoDesconto?: ReactNode;
 }) {
   // O cartão aparece sempre: sem taxas da empresa, o vendedor informa a taxa da maquininha (27/11/2026).
   const meiosDisponiveis = MEIOS_PARCELAMENTO.filter((m) => regras.taxas[m].length > 0 || taxaPeloVendedor(m, regras));
@@ -172,8 +179,8 @@ export function CondicoesPagamento({
 
   return (
     <fieldset className="flex flex-col gap-3 rounded-lg border border-linha p-3" data-testid="condicoes-pagamento">
-      <input type="hidden" name="condicoes" value={JSON.stringify(entrada)} />
-      <input type="hidden" name="precoEsperado" value={preco ?? ""} />
+      <input type="hidden" form={formulario} name="condicoes" value={JSON.stringify(entrada)} />
+      <input type="hidden" form={formulario} name="precoEsperado" value={preco ?? ""} />
       <legend className="px-1 text-sm font-medium text-texto">Condições de pagamento</legend>
       <PrecoDoSistema preco={temPreco ? preco : null} precoSugerido={regras.precoSugerido ?? null} pendencia={pendenciaValor} />
 
@@ -224,6 +231,7 @@ export function CondicoesPagamento({
           />
         )}
       </Modalidade>
+      {pedidoDesconto}
 
       {meiosDisponiveis.length > 0 && (
         <Modalidade rotulo="Parcelado" marcada={parcelado} aoMarcar={setParcelado}>

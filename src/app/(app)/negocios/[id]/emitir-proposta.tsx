@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { type ReactNode, useActionState, useId, useState } from "react";
 import { Botao, Campo, Mensagem } from "@/components/ui";
 import { emitirPropostaSimples } from "@/lib/acoes/propostas-emissoes";
 import { formatarDataHora, formatarDataIso } from "@/lib/formatacao";
@@ -25,6 +25,7 @@ export function EmitirProposta({
   avisoValor = null,
   emissoes,
   siteUrl,
+  pedidoDesconto,
 }: {
   negocioId: string;
   /** AAAA-MM-DD de hoje em São Paulo: a validade não pode ser anterior. */
@@ -49,16 +50,18 @@ export function EmitirProposta({
   avisoValor?: string | null;
   emissoes: EmissaoListada[];
   siteUrl: string;
+  /** Pedido de desconto ao gestor, mostrado nas condições de pagamento logo abaixo do à vista. */
+  pedidoDesconto?: ReactNode;
 }) {
   const [resultado, acao, emitindo] = useActionState(emitirPropostaSimples, null);
   const [copiado, setCopiado] = useState<number | null>(null);
+  // O `<form>` fica só no fim, com o botão: as condições levam o pedido de desconto, que tem formulários próprios, e
+  // formulário dentro de formulário não vale em HTML. A validade e as condições se ligam a ele pelo atributo `form`.
+  const formulario = useId();
 
   return (
     <div className="flex flex-col gap-4">
-      <form action={acao} className="flex flex-col gap-3">
-        <input type="hidden" name="negocioId" value={negocioId} />
-        <input type="hidden" name="geracaoEsperada" value={geracaoConfirmada ? "sim" : "nao"} />
-        <input type="hidden" name="economiaEsperada" value={economia.entra ? "sim" : "nao"} />
+      <div className="flex flex-col gap-3">
         <p className="text-sm text-zinc-600">
           {economia.entra
             ? "Proposta com o sistema, a geração estimada, a conta antes e depois, a economia, o retorno, o preço e as condições."
@@ -78,6 +81,7 @@ export function EmitirProposta({
         <Campo
           rotulo="Válida até"
           type="date"
+          form={formulario}
           name="validadeAte"
           required
           min={hoje}
@@ -91,7 +95,15 @@ export function EmitirProposta({
             </Link>
           )}
         </p>
-        <CondicoesPagamento negocioId={negocioId} preco={preco} regras={regrasCondicoes} observacaoSugerida={conteudoModelo.condicoes} hoje={hoje} />
+        <CondicoesPagamento
+          negocioId={negocioId}
+          preco={preco}
+          regras={regrasCondicoes}
+          observacaoSugerida={conteudoModelo.condicoes}
+          hoje={hoje}
+          formulario={formulario}
+          pedidoDesconto={pedidoDesconto}
+        />
         <ul className="flex flex-col gap-1 rounded-md bg-zinc-50 px-3 py-2 text-xs text-zinc-600" data-testid="conteudo-confirmado">
           <li data-testid="geracao-status">
             Geração estimada:{" "}
@@ -126,11 +138,16 @@ export function EmitirProposta({
             Detalhe interno (não aparece para o cliente): GD II e Fio B ficam fora da proposta enquanto a economia não entra.
           </p>
         )}
-        <Mensagem resultado={resultado} />
-        <Botao type="submit" disabled={emitindo || !!bloqueio} className="self-start">
-          {emitindo ? "Emitindo..." : emissoes.length > 0 ? "Emitir nova versão" : "Emitir proposta"}
-        </Botao>
-      </form>
+        <form id={formulario} action={acao} className="flex flex-col gap-3">
+          <input type="hidden" name="negocioId" value={negocioId} />
+          <input type="hidden" name="geracaoEsperada" value={geracaoConfirmada ? "sim" : "nao"} />
+          <input type="hidden" name="economiaEsperada" value={economia.entra ? "sim" : "nao"} />
+          <Mensagem resultado={resultado} />
+          <Botao type="submit" disabled={emitindo || !!bloqueio} className="self-start">
+            {emitindo ? "Emitindo..." : emissoes.length > 0 ? "Emitir nova versão" : "Emitir proposta"}
+          </Botao>
+        </form>
+      </div>
 
       {emissoes.length > 0 && (
         <ul className="flex flex-col gap-2" data-testid="lista-emissoes">
