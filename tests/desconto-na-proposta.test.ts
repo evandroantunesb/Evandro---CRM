@@ -70,4 +70,19 @@ describe("aba Proposta (fonte)", () => {
     expect(aba.match(/<DescontoNegocio\b/g)).toHaveLength(1);
     expect(fonteFicha("condicoes-pagamento.tsx")).toMatch(/<\/Modalidade>\n\s+\{pedidoDesconto\}/);
   });
+
+  it("o pedido não fica dentro do formulário de emissão (formulário dentro de formulário não envia o pedido)", () => {
+    const emitir = fonteFicha("emitir-proposta.tsx");
+    const condicoes = emitir.indexOf("<CondicoesPagamento");
+    expect(condicoes).toBeGreaterThan(-1);
+    // O único `<form` da emissão vem depois das condições; a validade e os campos ocultos se ligam a ele por `form=`.
+    expect(emitir.match(/<form [a-z]/g)).toHaveLength(1);
+    expect(emitir.indexOf("<form id=")).toBeGreaterThan(condicoes);
+    expect(emitir).toContain("<form id={formulario} action={acao}");
+    expect(emitir).toMatch(/form=\{formulario\}\s+name="validadeAte"/);
+    expect(emitir).toContain("formulario={formulario}");
+    const cp = fonteFicha("condicoes-pagamento.tsx");
+    expect(cp).toContain('form={formulario} name="condicoes"');
+    expect(cp).toContain('form={formulario} name="precoEsperado"');
+  });
 });
