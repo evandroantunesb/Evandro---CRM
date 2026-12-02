@@ -1,6 +1,16 @@
 # Estado do projeto — Raion CRM
 
-## Ponto de retomada (02/12/2026)
+## Ponto de retomada (02/12/2026, tarde)
+
+- **Produção:** `main` em `ba08d6a` (#480), sem migration. Depois do status anterior foram mescladas a #477 (este status), a #478 (`CLAUDE.md`: nenhuma PR aberta), a #479 e a #480. Desenhos das duas aprovados pelo Evandro em 02/12 no canvas https://claude.ai/artifact/HsuU9gzfSF3Lj4SVLxFZE8.
+  - #479: a ficha perde a faixa "Fechamento da venda"; "Marcar como ganho", "Marcar como perdido" e "Reabrir negócio" vão para o cabeçalho (nunca dois botões dourados); as abas Proposta e Contrato mostram a situação curta (`· v1`, `· não gerado`...); Conta e sistema vem primeiro.
+  - #480: o cartão "Desconto" sai da aba Proposta. O pedido ao gestor fica nas condições de pagamento, logo abaixo do à vista (último pedido, cancelar, aprovar e recusar), com `id="desconto"` mantido para o Início e os avisos. Valor acima do permitido: o aviso no "Preço do sistema" leva a "Pedir aprovação ao gestor", com o pedido aberto e o % atual. Sem as condições na tela, o pedido continua num cartão próprio.
+- **Defeito achado e corrigido na #480 antes do merge:** o pedido ficou dentro do `<form>` de "Emitir proposta" (formulário dentro de formulário), e "Pedir aprovação do desconto" não chegava à ação; o e2e `38-desconto-sugerido` acusou. O `<form>` da emissão passou a ficar só no fim, com os campos ocultos e o botão; a validade e as condições se ligam a ele pelo atributo `form`. Teste de fonte novo em `tests/desconto-na-proposta.test.ts`.
+- **Testes da #480:** typecheck, lint e os testes de desconto, condições e proposta simples, localmente; CI verde no último commit (`d3a25a4`): verificar, navegador (run 46954795589) e Vercel.
+- **Pendências do Evandro:** conferir no app a ficha nova (#479) e o pedido de desconto nas condições (#480). Continuam as anteriores (abaixo).
+- **Próximo:** aguardando comando.
+
+## Ponto de retomada anterior (02/12/2026, manhã)
 
 - **Produção:** `main` em `57c28bd` (#456), sem migration. Depois do status anterior foram mescladas também a #471 (este status) e a #472 (roadmap: WhatsApp só com o CRM rodando; item 6 concluído); depois da #473, a #474 (este status), a #475 e a #476 (`CLAUDE.md`: sai a pendência da branch `backup/wt-calendario-operacional-20261103-wip`, que já não existia, e a lista de PRs abertas). A branch local `docs/calendario-operacional-2026`, sem nada fora da `main`, foi apagada. Não há PR aberta.
 - **#473 — conferência no navegador da Agenda, das equipes e da lista de equipamentos** (#411 e #412, que tinham ido para a `main` sem abrir as telas): e2e novo `e2e/45-agenda-equipamentos.spec.ts`, que abre a Agenda (semana e mês), Equipes de instalação e Enviar lista de equipamentos nas 4 resoluções, sem rolagem para o lado e com capturas, e cadastra uma equipe fictícia, confere que a linha não tem botão Salvar e que o telefone salva ao sair do campo e continua depois de recarregar. Defeitos achados e corrigidos na mesma PR: a lista de equipamentos passava 35 px da tela em 320 px (campo de arquivo); em "Nova equipe", nome, telefone e Cadastrar ficavam espremidos na mesma linha no celular; a equipe cadastrada ainda tinha botão Salvar (decisão de 01/12: preenchimento salva sozinho).
