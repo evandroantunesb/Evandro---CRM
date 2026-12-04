@@ -39,14 +39,16 @@ export const EVENTOS_GAMIFICACAO = [
   { tipo: "reuniao.realizada", rotulo: "Reunião realizada", campos: [] },
   { tipo: "visita.realizada", rotulo: "Visita realizada", campos: [] },
   { tipo: "note.created", rotulo: "Nota registrada", campos: [], naoPontuavel: true },
-  { tipo: "deal.qualified", rotulo: "Negócio qualificado", campos: [] },
+  // Desde 04/12/2026: telefone do contato + prazo de instalação + decisor respondidos (o objetivo não conta mais).
+  { tipo: "deal.qualified", rotulo: "Negócio qualificado (telefone, prazo e decisor respondidos)", campos: [] },
   // Legado (fase 8, 2026-09-30): conclusão automática da tarefa "Realizar primeiro
   // contato", mesmo tipo de sinal autoatribuído e sem validação que o Evandro rejeitou
   // como `contato_efetivo` em 2026-10-01. Não confiável para gamificação — não oferecer
   // como opção de regra (`legado: true`), não tratar como equivalente a `contato_efetivo`.
   // Mantido no catálogo só por compatibilidade histórica (evento já publicado no passado).
   { tipo: "deal.first_contact_done", rotulo: "SDR: primeiro contato realizado (legado, não usar)", campos: [], legado: true },
-  { tipo: "deal.energy_bill_received", rotulo: "SDR: conta de energia recebida", campos: [] },
+  // Desde 04/12/2026: valor da conta de energia informado ou fatura anexada ("possui conta" não conta mais).
+  { tipo: "deal.energy_bill_received", rotulo: "SDR: conta de energia recebida (valor informado ou fatura anexada)", campos: [] },
   // B1a: envio e devolução ficam só como histórico; o repasse pontua no primeiro aceite.
   { tipo: "handoff.created", rotulo: "SDR: lead entregue para vendas (só histórico, não pontua)", campos: [], naoPontuavel: true },
   { tipo: "oportunidade_aceita", rotulo: "SDR: oportunidade aceita pelo closer (só o primeiro aceite do negócio)", campos: [] },

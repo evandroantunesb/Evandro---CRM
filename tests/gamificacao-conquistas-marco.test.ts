@@ -711,7 +711,7 @@ describe("marco_contagem: perfil causal congelado em contratos.perfil_assinatura
       const negocioId = await criarNegocio(titulo, membroId);
       const { error } = await vendedor.cliente
         .from("negocios")
-        .update({ qualif_objetivo: "reduzir conta de luz", qualif_e_decisor: true })
+        .update({ qualif_prazo_instalacao: "ate_30_dias", qualif_e_decisor: true })
         .eq("id", negocioId);
       if (error) throw error;
     }
