@@ -230,3 +230,65 @@ test("Perfil do lead: gravação que falha devolve o botão ao salvo e mantém o
   await expect(page.getByRole("alert").filter({ hasText: "Não foi possível salvar" })).toBeVisible();
   await expect(observacoes).toHaveValue("texto que não pode sumir");
 });
+
+const resumo = (page: Page) => page.getByRole("region", { name: "Resumo do lead" });
+
+test("Resumo do lead: 'Responder' em qualquer aba leva ao perfil e foca a pergunta; a resposta aparece no bloco", async ({ page }) => {
+  const id = await negocioAberto(`Resumo lead ${Date.now()}`, "vendedor");
+  await entrarComo(page, base.usuarios.admin, base.senha);
+  await page.goto(`/negocios/${id}`);
+
+  // Fica acima das abas e vale para toda ficha, na aba que estiver aberta.
+  const bloco = resumo(page);
+  await expect(bloco.getByRole("heading", { name: "O lead" })).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Seções do negócio" });
+  expect((await bloco.boundingBox())!.y).toBeLessThan((await nav.boundingBox())!.y);
+  await expect(bloco.getByRole("link", { name: "Editar" })).toBeVisible();
+  await expect(bloco.getByRole("link", { name: /Responder/ })).toHaveCount(4);
+  for (const rotulo of ["Quer instalar", "Quem decide", "Como paga", "Outro orçamento?"]) await expect(bloco.getByText(rotulo)).toBeVisible();
+
+  // De outra aba (Conta e sistema): o link muda de aba, mostra o perfil e põe o foco na pergunta.
+  await bloco.getByRole("link", { name: /Quer instalar/ }).click();
+  await expect(page).toHaveURL(/aba=visao#pergunta-prazo$/);
+  const prazo = pergunta(page, "Quando quer instalar?");
+  await expect(prazo).toBeVisible();
+  await expect(prazo.getByRole("button").first()).toBeFocused();
+
+  // O mesmo vale com o cartão recolhido, já na aba do perfil.
+  const perfil = page.locator("details").filter({ has: cartao(page, "Perfil do lead") });
+  await perfil.locator("summary").click();
+  await expect(perfil).not.toHaveAttribute("open", "");
+  await bloco.getByRole("link", { name: /Como paga/ }).click();
+  await expect(perfil).toHaveAttribute("open", "");
+  await expect(pergunta(page, "Como pretende pagar?").getByRole("button").first()).toBeFocused();
+
+  // Respondida, a pergunta sai do "Responder" e o bloco mostra a resposta.
+  await prazo.getByRole("button", { name: "Até 30 dias" }).click();
+  await pergunta(page, "Quem decide?").getByRole("button", { name: "Com outra pessoa" }).click();
+  await pergunta(page, "Tem orçamento de outra empresa?").getByRole("button", { name: "Não" }).click();
+  await expect(bloco.getByText("Até 30 dias")).toBeVisible();
+  await expect(bloco.getByText("Com outra pessoa")).toBeVisible();
+  await expect(bloco.getByText("Não", { exact: true })).toBeVisible();
+  await expect(bloco.getByRole("link", { name: /Responder/ })).toHaveCount(1);
+
+  // Em outra aba o bloco continua lá, com as respostas.
+  await abrirAba(page, "Atividades");
+  await expect(bloco.getByText("Até 30 dias")).toBeVisible();
+
+  // Endereço com a pergunta (link compartilhado): abre direto nela.
+  await page.goto(`/negocios/${id}?aba=visao#pergunta-pagamento`);
+  await expect(pergunta(page, "Como pretende pagar?").getByRole("button").first()).toBeFocused();
+});
+
+test("Resumo do lead: negócio fechado fica só para leitura, sem 'Editar' nem 'Responder'", async ({ page }) => {
+  const { data: obra } = await clienteServico().from("obras").select("negocio_id").eq("id", base.obras.o02).single();
+  await entrarComo(page, base.usuarios.admin, base.senha);
+  await page.goto(`/negocios/${obra!.negocio_id}`);
+
+  const bloco = resumo(page);
+  await expect(bloco.getByRole("heading", { name: "O lead" })).toBeVisible();
+  await expect(bloco.getByRole("link", { name: "Editar" })).toHaveCount(0);
+  await expect(bloco.getByRole("link", { name: /Responder/ })).toHaveCount(0);
+  const { data: n } = await clienteServico().from("negocios").select("qualif_prazo_instalacao").eq("id", obra!.negocio_id).single();
+  if (n!.qualif_prazo_instalacao == null) await expect(bloco.getByText("Não informado").first()).toBeVisible();
+});

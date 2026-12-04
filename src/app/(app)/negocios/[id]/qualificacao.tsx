@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { BotoesResposta } from "@/components/botoes-resposta";
 import { SeloTemperatura } from "@/components/selo-temperatura";
 import { Botao, CLASSE_ENTRADA, Mensagem, Selecao, Selo } from "@/components/ui";
@@ -21,6 +21,19 @@ const OPCOES_ORCAMENTO = [
   { valor: true, rotulo: "Sim" },
   { valor: false, rotulo: "Não" },
 ];
+
+/**
+ * Leva o usuário a uma pergunta do perfil (id do `fieldset`, ex.: "pergunta-prazo"): abre o cartão recolhível
+ * onde ela está, rola até ela e põe o foco na resposta marcada (ou na primeira opção). Sem a pergunta na tela, não faz nada.
+ */
+export function focarPergunta(id: string) {
+  const pergunta = document.getElementById(id);
+  if (!pergunta?.id.startsWith("pergunta-")) return;
+  const cartao = pergunta.closest("details");
+  if (cartao) cartao.open = true;
+  pergunta.scrollIntoView({ block: "start" });
+  pergunta.querySelector<HTMLElement>("button[aria-pressed='true']:not(:disabled), button:not(:disabled)")?.focus({ preventScroll: true });
+}
 
 /** "Enviar para vendas" (handoff SDR → vendedor). Só habilitado quando o negócio está qualificado. */
 function EnviarParaVendas({ negocioId, habilitado, vendedores }: { negocioId: string; habilitado: boolean; vendedores: { id: string; nome: string }[] }) {
@@ -108,6 +121,10 @@ export function PerfilLead({
   const fila = useRef<Partial<Record<CampoPerfil, Promise<unknown>>>>({});
 
   const bloqueado = somenteLeitura != null;
+  // Chegou por um link com a pergunta no endereço (ex.: "Responder" do bloco "O lead" vindo de outra aba): abre e foca.
+  useEffect(() => {
+    if (window.location.hash.startsWith("#pergunta-")) focarPergunta(window.location.hash.slice(1));
+  }, []);
   const status = calcularStatusQualificacao(!!telefoneContato, respostas.prazo, respostas.decisor);
   const respondidas = [respostas.prazo, respostas.decisor, respostas.pagamento, respostas.orcamento].filter((r) => r != null).length;
 

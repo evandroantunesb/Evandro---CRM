@@ -3,6 +3,7 @@ import { AVISOS_CRIACAO, avisosDaUrl } from "@/lib/negocio-dados";
 import { formatarDataHora } from "@/lib/crm";
 import { exigirPapel } from "@/lib/sessao";
 import { ARQUIVAR_NEGOCIO, NEGOCIOS, RESPONSAVEL_COMERCIAL, pode } from "@/lib/permissoes";
+import { motivoPerfilSomenteLeitura } from "@/lib/qualificacao";
 import { Arquivamento } from "./arquivamento";
 import { Fechamento } from "./fechamento";
 import { AbaArquivos } from "./aba-arquivos";
@@ -13,6 +14,7 @@ import { AbaSistema } from "./aba-sistema";
 import { AbaVisao } from "./aba-visao";
 import { Cabecalho } from "./cabecalho";
 import { carregarFicha } from "./dados-ficha";
+import { ResumoLead } from "./resumo-lead";
 
 export default async function DetalheNegocio({ params, searchParams }: PageProps<"/negocios/[id]">) {
   const { atual } = await exigirPapel(...NEGOCIOS);
@@ -72,6 +74,16 @@ export default async function DetalheNegocio({ params, searchParams }: PageProps
           {negocio.motivo_perda_detalhe && <> · {negocio.motivo_perda_detalhe}</>}
         </p>
       )}
+
+      {/* O perfil do lead à vista em qualquer aba (04/12/2026); as respostas se editam na aba Negócio. */}
+      <ResumoLead
+        negocioId={negocio.id}
+        prazo={negocio.qualif_prazo_instalacao}
+        eDecisor={negocio.qualif_e_decisor}
+        formaPagamento={negocio.qualif_forma_pagamento}
+        orcamentoOutra={negocio.qualif_orcamento_outra_empresa}
+        somenteLeitura={motivoPerfilSomenteLeitura(negocio.status, negocio.arquivado_em) != null}
+      />
 
       {/* Arquivado: o aviso (e o desarquivar) fica no topo, em todas as abas. Senão, o botão vai ao fim da Visão geral. */}
       {arquivado && arquivamento}
