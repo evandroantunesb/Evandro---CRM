@@ -95,6 +95,12 @@ async function eventos(negocio: string, tipo: string) {
   return data!.length;
 }
 
+async function atoresDosEventos(negocio: string, tipo: string) {
+  const { data, error } = await servico.from("eventos").select("ator_id").eq("entidade_id", negocio).eq("tipo", tipo);
+  if (error) throw error;
+  return data!.map((e) => e.ator_id);
+}
+
 async function anexar(negocio: string, categoria: string) {
   const { error } = await vendedor.cliente.from("anexos").insert({
     empresa_id: empresa,
@@ -154,20 +160,49 @@ describe("deal.energy_bill_received: valor da conta ou fatura anexada", () => {
   it("gera pelo valor (de nulo para 480) e não repete ao mudar o valor", async () => {
     const n = await novoNegocio();
     await atualizar(n, { valor_conta_energia: 480 });
-    expect(await eventos(n, "deal.energy_bill_received")).toBe(1);
+    expect(await atoresDosEventos(n, "deal.energy_bill_received")).toEqual([vendedor.id]);
     await atualizar(n, { valor_conta_energia: 500 });
     expect(await eventos(n, "deal.energy_bill_received")).toBe(1);
   });
 
-  it("gera ao criar o negócio já com o valor", async () => {
+  it("gera ao criar o negócio já com o valor, pelo usuário logado (como a tela faz)", async () => {
+    const { data, error } = await vendedor.cliente
+      .from("negocios")
+      .insert({ empresa_id: empresa, titulo: `Perfil tela ${Math.random()}`, contato_id: contatoComTelefone, funil_id: funil, etapa_id: etapas[0], responsavel_id: membroVendedor, valor_conta_energia: 300 })
+      .select("id")
+      .single();
+    expect(error).toBeNull();
+    expect(await atoresDosEventos(data!.id, "deal.energy_bill_received")).toEqual([vendedor.id]);
+  });
+
+  it("criação sem usuário (captura) não gera evento; a fatura anexada depois pelo vendedor gera, com ele como ator", async () => {
     const n = await novoNegocio({ valor_conta_energia: 300 });
-    expect(await eventos(n, "deal.energy_bill_received")).toBe(1);
+    expect(await eventos(n, "deal.energy_bill_received")).toBe(0);
+    await servico.from("negocios").update({ valor_conta_energia: 350 }).eq("id", n);
+    expect(await eventos(n, "deal.energy_bill_received")).toBe(0);
+    await anexar(n, "fatura_gerador");
+    expect(await atoresDosEventos(n, "deal.energy_bill_received")).toEqual([vendedor.id]);
+  });
+
+  it("anexo da fatura sem usuário (service role) não gera evento", async () => {
+    const n = await novoNegocio();
+    const { error } = await servico.from("anexos").insert({
+      empresa_id: empresa,
+      negocio_id: n,
+      categoria: "fatura_gerador",
+      caminho: `${empresa}/${n}/${crypto.randomUUID()}-fatura.pdf`,
+      nome: "fatura.pdf",
+      tamanho: 10,
+      tipo_mime: "application/pdf",
+    });
+    expect(error).toBeNull();
+    expect(await eventos(n, "deal.energy_bill_received")).toBe(0);
   });
 
   it("gera pela fatura anexada; segunda fatura e valor depois não repetem", async () => {
     const n = await novoNegocio();
     await anexar(n, "fatura_gerador");
-    expect(await eventos(n, "deal.energy_bill_received")).toBe(1);
+    expect(await atoresDosEventos(n, "deal.energy_bill_received")).toEqual([vendedor.id]);
     await anexar(n, "fatura_gerador");
     expect(await eventos(n, "deal.energy_bill_received")).toBe(1);
     await atualizar(n, { valor_conta_energia: 420 });

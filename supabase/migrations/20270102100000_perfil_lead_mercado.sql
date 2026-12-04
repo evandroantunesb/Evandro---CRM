@@ -7,7 +7,8 @@
 --  * `registrar_negocio`: dois gatilhos de pontos do SDR passam a olhar os campos novos, só daqui para frente (nenhum
 --    evento antigo é refeito nem apagado):
 --      - `deal.energy_bill_received`: valor da conta informado (ao criar o negócio ou de vazio/zero para positivo).
---        "Possui conta de energia" não gera mais. A fatura anexada gera o mesmo evento em `registrar_anexo`.
+--        "Possui conta de energia" não gera mais. A fatura anexada gera o mesmo evento em `registrar_anexo`. Só com
+--        usuário logado: criação ou anexo sem ator (service role, como a captura de leads) não gera o evento.
 --      - `deal.qualified`: telefone do contato + prazo de instalação + decisor respondidos (o objetivo não conta mais).
 --    Continuam "uma vez por negócio".
 --  * `registrar_anexo`: anexo de categoria `fatura_gerador` gera `deal.energy_bill_received` (uma vez por negócio).
@@ -76,8 +77,10 @@ begin
       end if;
     end if;
 
-    -- Conta recebida já na criação (04/12/2026): valor da conta informado no cadastro do negócio.
-    if coalesce(new.valor_conta_energia, 0) > 0 then
+    -- Conta recebida já na criação (04/12/2026): valor da conta informado no cadastro do negócio. Só com usuário
+    -- logado: criação sem ator (captura de lead pelo servidor) não gera o evento, para não gastar o "uma vez" sem
+    -- ninguém para pontuar (o SDR pontua depois, ao informar o valor ou anexar a fatura).
+    if v_ator is not null and coalesce(new.valor_conta_energia, 0) > 0 then
       insert into public.eventos (empresa_id, tipo, ator_id, entidade, entidade_id, payload)
         values (new.empresa_id, 'deal.energy_bill_received', v_ator, 'negocio', new.id, '{}'::jsonb);
     end if;
@@ -133,8 +136,9 @@ begin
   end if;
 
   -- Conta recebida (04/12/2026): valor da conta informado (de vazio ou zero para positivo). A fatura anexada gera o
-  -- mesmo evento em `registrar_anexo`. Uma vez por negócio; 'possui conta de energia' não gera mais.
-  if coalesce(new.valor_conta_energia, 0) > 0 and coalesce(old.valor_conta_energia, 0) <= 0
+  -- mesmo evento em `registrar_anexo`. Uma vez por negócio; 'possui conta de energia' não gera mais. Só com usuário
+  -- logado (sem ator, o evento não pontuaria ninguém e gastaria o "uma vez").
+  if v_ator is not null and coalesce(new.valor_conta_energia, 0) > 0 and coalesce(old.valor_conta_energia, 0) <= 0
      and not exists (
        select 1 from public.eventos
        where empresa_id = new.empresa_id and tipo = 'deal.energy_bill_received' and entidade_id = new.id
@@ -232,8 +236,8 @@ begin
             (select auth.uid()), jsonb_build_object('nome', v_linha.nome));
 
   -- Conta recebida (04/12/2026): mesma regra do valor da conta, uma vez por negócio. O ator é quem anexou (usuário
-  -- logado), como nos demais eventos; a empresa vem do negócio.
-  if tg_op = 'INSERT' and new.categoria = 'fatura_gerador' and new.negocio_id is not null
+  -- logado), como nos demais eventos; a empresa vem do negócio. Sem usuário logado (service role) não gera o evento.
+  if tg_op = 'INSERT' and (select auth.uid()) is not null and new.categoria = 'fatura_gerador' and new.negocio_id is not null
      and not exists (
        select 1 from public.eventos
        where empresa_id = new.empresa_id and tipo = 'deal.energy_bill_received' and entidade_id = new.negocio_id
