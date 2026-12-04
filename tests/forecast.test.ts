@@ -13,6 +13,8 @@ import {
   CICLO_PADRAO_DIAS,
   dataDeFechamento,
   somarDias,
+  partesChance,
+  textoChance,
 } from "@/lib/forecast";
 
 const base: NegocioForecastEntrada = {
@@ -40,6 +42,22 @@ describe("chance e categoria", () => {
     expect(chanceAjustada(60, null)).toBe(60);
     expect(chanceAjustada(95, "quente")).toBe(100);
     expect(chanceAjustada(5, "frio")).toBe(0);
+  });
+
+  it("texto da conta da chance: base da etapa, ajuste da temperatura e total", () => {
+    expect(textoChance(60, "quente")).toBe("60% etapa + 10 quente = 70%");
+    expect(textoChance(60, "frio")).toBe("60% etapa − 10 frio = 50%");
+    expect(textoChance(60, "morno")).toBe("60% da etapa");
+    expect(textoChance(60, null)).toBe("60% da etapa");
+    expect(textoChance(95, "quente")).toBe("95% etapa + 10 quente = 100%");
+  });
+
+  it("partes da conta: o total vem separado, sem depender do texto", () => {
+    expect(partesChance(60, "quente")).toEqual({ conta: "60% etapa + 10 quente", total: "70%", comAjuste: true });
+    expect(partesChance(60, "frio")).toEqual({ conta: "60% etapa − 10 frio", total: "50%", comAjuste: true });
+    expect(partesChance(95, "quente")).toEqual({ conta: "95% etapa + 10 quente", total: "100%", comAjuste: true });
+    expect(partesChance(60, "morno")).toEqual({ conta: "da etapa", total: "60%", comAjuste: false });
+    expect(partesChance(60, null)).toEqual({ conta: "da etapa", total: "60%", comAjuste: false });
   });
 
   it("categorias nas fronteiras do desenho", () => {

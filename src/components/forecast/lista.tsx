@@ -1,7 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { SeloTemperatura } from "@/components/selo-temperatura";
 import { Selo } from "@/components/ui";
 import {
+  AJUSTE_TEMPERATURA,
   CATEGORIAS,
   MOTIVOS_FORA,
   ROTULO_CATEGORIA,
@@ -10,10 +12,12 @@ import {
   mesCurto,
   nomeDoMes,
   semana,
+  partesChance,
   type ForecastVM,
   type NegocioForecast,
 } from "@/lib/forecast";
 import { formatarMoeda } from "@/lib/formatacao";
+import type { Temperatura } from "@/lib/temperatura";
 import { MarcaCategoria, queryForecast, type FiltrosForecast } from "./comum";
 
 const LIMITE_LISTA = 10;
@@ -139,6 +143,39 @@ export function ListaForecast({
   );
 }
 
+/** O "porquê" do selo: no frio, o risco; no quente e no frio sem risco, o ajuste de `AJUSTE_TEMPERATURA`; no morno, que não muda. */
+function porqueDaChance(n: NegocioForecast, temperatura: Temperatura) {
+  const pontos = Math.abs(AJUSTE_TEMPERATURA[temperatura]);
+  if (temperatura === "quente") return `soma ${pontos} pontos na chance`;
+  if (temperatura === "frio") return n.risco ?? `tira ${pontos} pontos na chance`;
+  return "não muda a chance";
+}
+
+/** Selo da temperatura em todo negócio que tem temperatura (o morno também, como no desenho); sem temperatura, sem selo. */
+function SeloDaChance({ n }: { n: NegocioForecast }) {
+  if (!n.temperatura) return null;
+  return <SeloTemperatura valor={{ temperatura: n.temperatura, porque: porqueDaChance(n, n.temperatura) }} />;
+}
+
+/** A conta da chance ("60% etapa + 10 quente = 70%"), com o total em destaque. */
+function ContaChance({ n }: { n: NegocioForecast }) {
+  const { conta, total, comAjuste } = partesChance(n.chanceBase ?? n.chance, n.temperatura);
+  const destaque = <strong className="text-texto">{total}</strong>;
+  return (
+    <span className="tabular-nums" data-testid="conta-chance">
+      {comAjuste ? (
+        <>
+          {conta} = {destaque}
+        </>
+      ) : (
+        <>
+          {destaque} {conta}
+        </>
+      )}
+    </span>
+  );
+}
+
 /** No celular, cada negócio vira um cartão com o essencial: cliente, categoria, chance, ponderado e risco. */
 function CartaoNegocio({ n, responsavel }: { n: NegocioForecast; responsavel: string }) {
   return (
@@ -148,17 +185,18 @@ function CartaoNegocio({ n, responsavel }: { n: NegocioForecast; responsavel: st
           <Link href={`/negocios/${n.id}`} className="font-medium hover:underline">
             {n.contatoNome}
           </Link>
-          <p className="truncate text-xs text-texto-2">
-            #{n.numero} · {n.etapaNome} · {responsavel}
-          </p>
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-texto-2">
+            <span className="min-w-0 truncate">
+              #{n.numero} · {n.etapaNome} · {responsavel}
+            </span>
+            <SeloDaChance n={n} />
+          </div>
         </div>
         <span className="text-right font-semibold whitespace-nowrap tabular-nums">{formatarMoeda(n.ponderado)}</span>
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-texto-2">
         <MarcaCategoria categoria={n.categoria}>{ROTULO_CATEGORIA[n.categoria]}</MarcaCategoria>
-        <span className="tabular-nums">
-          {n.chance}% de {formatarMoeda(n.valor)}
-        </span>
+        <ContaChance n={n} />
         <DataPrevista n={n} />
       </div>
       {n.risco && (
@@ -196,11 +234,17 @@ function LinhaNegocio({ n, responsavel }: { n: NegocioForecast; responsavel: str
       </td>
       <td className="px-4 py-3">{n.etapaNome}</td>
       <td className="px-4 py-3">
-        <div className="flex w-16 flex-col gap-1.5">
-          <span className="text-[13px] leading-none font-semibold tabular-nums">{n.chance}%</span>
+        <div className="flex w-44 flex-col gap-1.5">
+          <div className="flex items-center gap-2">
+            <span className="text-[13px] leading-none font-semibold tabular-nums">{n.chance}%</span>
+            <SeloDaChance n={n} />
+          </div>
           <div className="h-1.5 overflow-hidden rounded-full bg-linha">
             <span className="block h-full rounded-full bg-dourado" style={{ width: `${n.chance}%` }} />
           </div>
+          <p className="text-[11px] leading-tight text-texto-2">
+            <ContaChance n={n} />
+          </p>
         </div>
       </td>
       <td className="px-4 py-3 tabular-nums whitespace-nowrap">{formatarMoeda(n.valor)}</td>

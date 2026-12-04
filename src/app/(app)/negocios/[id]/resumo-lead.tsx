@@ -10,6 +10,25 @@ import { focarPergunta } from "./qualificacao";
 /** Aba da ficha em que mora o perfil do lead (`?aba=`; ver `abas` em `dados-ficha.ts`). */
 const ABA_PERFIL = "visao";
 
+/** Já na aba do perfil? (`?aba=visao`; sem o parâmetro a ficha abre em outra aba.) */
+export function useNaAbaDoPerfil() {
+  return useSearchParams().get("aba") === ABA_PERFIL;
+}
+
+/**
+ * Clique num link `?aba=visao#pergunta-…`. Já na aba do perfil só a âncora muda e o Next não dispara `hashchange`: aqui
+ * o clique esquerdo simples é interceptado, a âncora vai ao endereço (link compartilhável, igual ao clique que
+ * navega) e devolve `true`: quem chamou foca a pergunta com `focarPergunta`. Clique com modificador (nova aba ou
+ * janela) e clique fora da aba do perfil seguem como link normal (`false`; o perfil monta e foca a pergunta do hash).
+ */
+export function interceptarCliquePergunta(e: MouseEvent, ancora: string, naAbaDoPerfil: boolean): boolean {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return false;
+  if (!naAbaDoPerfil) return false;
+  e.preventDefault();
+  window.history.replaceState(null, "", `#${ancora}`);
+  return true;
+}
+
 type Pergunta = "prazo" | "decisor" | "pagamento" | "orcamento";
 
 const ITENS: { chave: Pergunta; rotulo: string; ancora: string }[] = [
@@ -40,19 +59,12 @@ export function ResumoLead({
   orcamentoOutra: boolean | null;
   somenteLeitura: boolean;
 }) {
-  const naAbaDoPerfil = useSearchParams().get("aba") === ABA_PERFIL;
+  const naAbaDoPerfil = useNaAbaDoPerfil();
   const href = (ancora: string) => `/negocios/${negocioId}?aba=${ABA_PERFIL}#${ancora}`;
 
-  // Já na aba do perfil só a âncora muda e o Next não dispara `hashchange`: foca a pergunta daqui.
   function irPara(ancora: string) {
     return (e: MouseEvent) => {
-      // Clique com modificador (nova aba/janela) segue o comportamento normal do link.
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      if (!naAbaDoPerfil) return; // outra aba: o perfil monta e foca a pergunta do hash (ver `PerfilLead`)
-      e.preventDefault();
-      // Mantém caminho e query atuais e põe a pergunta no endereço (link compartilhável, igual ao clique que navega).
-      window.history.replaceState(null, "", `#${ancora}`);
-      focarPergunta(ancora);
+      if (interceptarCliquePergunta(e, ancora, naAbaDoPerfil)) focarPergunta(ancora);
     };
   }
 

@@ -122,6 +122,28 @@ export function chanceAjustada(base: number, temperatura: Temperatura | null) {
   return Math.min(100, Math.max(0, base + (temperatura ? AJUSTE_TEMPERATURA[temperatura] : 0)));
 }
 
+/**
+ * A conta da chance dividida para a lista: `conta` ("60% etapa + 10 quente") e `total` ("70%", de `chanceAjustada`, que
+ * aplica o limite de 0 a 100). Morno e sem temperatura não mudam a chance: `conta` = "da etapa", `total` = "60%" e
+ * `comAjuste` falso (nesse caso o texto é "60% da etapa", total primeiro).
+ */
+export function partesChance(chanceBase: number, temperatura: Temperatura | null) {
+  const ajuste = temperatura ? AJUSTE_TEMPERATURA[temperatura] : 0;
+  if (!temperatura || ajuste === 0) return { conta: "da etapa", total: `${chanceBase}%`, comAjuste: false };
+  const sinal = ajuste > 0 ? "+" : "−";
+  return {
+    conta: `${chanceBase}% etapa ${sinal} ${Math.abs(ajuste)} ${temperatura}`,
+    total: `${chanceAjustada(chanceBase, temperatura)}%`,
+    comAjuste: true,
+  };
+}
+
+/** A conta da chance em texto para a lista: "60% etapa + 10 quente = 70%", "60% etapa − 10 frio = 50%" ou "60% da etapa". */
+export function textoChance(chanceBase: number, temperatura: Temperatura | null) {
+  const { conta, total, comAjuste } = partesChance(chanceBase, temperatura);
+  return comAjuste ? `${conta} = ${total}` : `${total} ${conta}`;
+}
+
 export function categoriaDaChance(chance: number): Categoria | null {
   if (chance >= 70) return "compromisso";
   if (chance >= 40) return "provavel";
