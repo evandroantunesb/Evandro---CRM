@@ -58,25 +58,38 @@ export function linhaProximoPasso(
   return null;
 }
 
-/** "70% · previsto 20/12", "60% · previsto 10/01 (estimada)", só um dos dois, ou `null` sem nenhum. */
-export function textoChancePrevisto(chance: number | null, previsto: { data: string; estimada: boolean } | null) {
+/**
+ * "70% · previsto 20/12", "60% · previsto 10/01 (estimada)", só um dos dois, ou `null` sem nenhum. O ano aparece quando
+ * não é o atual ("previsto 10/01/2027"). Data anterior a hoje não afirma o futuro: "previsto 10/10 (vencida)", o mesmo
+ * termo do Forecast ("com a data prevista vencida"); a data estimada vencida fica "(estimada, vencida)".
+ */
+export function textoChancePrevisto(
+  chance: number | null,
+  previsto: { data: string; estimada: boolean } | null,
+  agora: Date = new Date(),
+) {
   const partes: string[] = [];
   if (chance != null) partes.push(`${chance}%`);
   if (previsto) {
-    const [, mes, dia] = previsto.data.split("-");
-    partes.push(`previsto ${dia}/${mes}${previsto.estimada ? " (estimada)" : ""}`);
+    const [ano, mes, dia] = previsto.data.split("-");
+    const hoje = diaEmSaoPaulo(agora);
+    const data = ano === hoje.slice(0, 4) ? `${dia}/${mes}` : `${dia}/${mes}/${ano}`;
+    const marcas = [...(previsto.estimada ? ["estimada"] : []), ...(previsto.data < hoje ? ["vencida"] : [])];
+    partes.push(`previsto ${data}${marcas.length > 0 ? ` (${marcas.join(", ")})` : ""}`);
   }
   return partes.length > 0 ? partes.join(" · ") : null;
 }
 
 /**
  * Chance, data prevista e dias sem atividade do cartão. A chance é a da etapa ajustada pela temperatura (a conta do
- * Forecast); etapa sem chance fica sem número. Negócio fora do mapa de previsões fica sem data, e fora do mapa de
+ * Forecast), só para negócio aberto (`aberto`); etapa sem chance, ou negócio ganho, perdido ou arquivado, fica sem
+ * número. Negócio fora do mapa de previsões fica sem data, e fora do mapa de
  * última atividade (só os parados entram) fica sem dias.
  */
 export function dadosDoCartao(
   id: string,
   entrada: {
+    aberto: boolean;
     chanceBase: number | null;
     temperatura: Temperatura | null;
     previsoes: Map<string, { data: string; estimada: boolean }>;
@@ -86,7 +99,7 @@ export function dadosDoCartao(
 ): { chance: number | null; previsto: { data: string; estimada: boolean } | null; diasSemAtividade: number | null } {
   const atividadeEm = entrada.ultimaAtividade.get(id);
   return {
-    chance: entrada.chanceBase == null ? null : chanceAjustada(entrada.chanceBase, entrada.temperatura),
+    chance: !entrada.aberto || entrada.chanceBase == null ? null : chanceAjustada(entrada.chanceBase, entrada.temperatura),
     previsto: entrada.previsoes.get(id) ?? null,
     diasSemAtividade: atividadeEm
       ? Math.max(1, Math.floor((entrada.agora - new Date(atividadeEm).getTime()) / DIA_MS))

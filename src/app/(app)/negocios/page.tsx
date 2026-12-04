@@ -18,6 +18,7 @@ import { carregarTemperaturas, type Temperatura, type TemperaturaNegocio } from 
 import { dadosDoCartao } from "@/lib/cartao-negocio";
 import { informadaDe, carregarPrevisoesFechamento } from "@/lib/forecast-dados";
 import { carregarLeadsParados, type LeadParado } from "@/lib/leads-parados";
+import { registrarErro } from "@/lib/log";
 import { NovoNegocio } from "@/components/novo-negocio";
 import { eletropostoDisponivel } from "@/lib/eletroposto-servidor";
 import { areaLigada } from "@/lib/telas-empresa";
@@ -102,19 +103,8 @@ export default async function Negocios({ searchParams }: PageProps<"/negocios">)
     );
   }
   const trintaDiasAtras = dataLimite(30);
-  const [{ data }, { data: pendentes }, { data: notas }, { count: ganhos30d }, { count: perdidos30d }, parados] = await Promise.all([
+  const [{ data }, { count: ganhos30d }, { count: perdidos30d }, parados] = await Promise.all([
     consulta,
-    // Tarefas em aberto dos negócios, para o indicador de próxima ação no card.
-    supabase
-      .from("tarefas")
-      .select("negocio_id, vence_em, titulo")
-      .eq("empresa_id", atual.empresaId)
-      .is("concluida_em", null)
-      .not("negocio_id", "is", null)
-      .order("vence_em")
-      .limit(5000),
-    // Contagem de comentários (notas) por negócio, pro ícone de balão no card.
-    supabase.from("notas").select("negocio_id").eq("empresa_id", atual.empresaId).limit(5000),
     // Contagens pra taxa de conversão (só faz sentido na visão "aberto").
     status === "aberto"
       ? supabase
@@ -135,22 +125,50 @@ export default async function Negocios({ searchParams }: PageProps<"/negocios">)
           .gte("fechado_em", trintaDiasAtras)
       : { count: 0 },
     // Parados não dependem dos negócios do quadro; só em negócio aberto.
-    status === "aberto" ? carregarLeadsParados(supabase, atual.empresaId, { diasLimite: config.diasConsideradoParado }) : [],
+    // Parados não dependem dos negócios do quadro; só em negócio aberto. Se falhar, o quadro segue sem o aviso.
+    status === "aberto"
+      ? carregarLeadsParados(supabase, atual.empresaId, { diasLimite: config.diasConsideradoParado }).catch((erro) => {
+          registrarErro("Negócios: não foi possível carregar os leads parados.", erro);
+          return [] as LeadParado[];
+        })
+      : ([] as LeadParado[]),
   ]);
 
+  // Tarefas em aberto e notas só dos negócios do quadro, em lotes: uma consulta da empresa inteira passa das 1000 linhas
+  // que o PostgREST devolve e faria o cartão dizer "sem próximo passo" para quem tem tarefa.
+  const idsDoQuadro = (data ?? []).map((n) => n.id);
   // Temperatura e previsão de fechamento só existem para negócio aberto; carregam em paralelo.
-  const [temperaturas, previsoes] =
+  const [pendentes, notas, temperaturas, previsoes] = await Promise.all([
+    // Tarefas em aberto dos negócios, para o indicador de próxima ação no card (a primeira de cada negócio é a próxima).
+    lerPorNegocio(idsDoQuadro, (lote, de, ate) =>
+      supabase
+        .from("tarefas")
+        .select("negocio_id, vence_em, titulo")
+        .eq("empresa_id", atual.empresaId)
+        .in("negocio_id", lote)
+        .is("concluida_em", null)
+        .order("vence_em")
+        .order("id")
+        .range(de, ate),
+    ),
+    // Contagem de comentários (notas) por negócio, pro ícone de balão no card.
+    lerPorNegocio(idsDoQuadro, (lote, de, ate) =>
+      supabase.from("notas").select("negocio_id").eq("empresa_id", atual.empresaId).in("negocio_id", lote).order("id").range(de, ate),
+    ),
+    status === "aberto" ? carregarTemperaturas(supabase, idsDoQuadro) : new Map<string, TemperaturaNegocio>(),
     status === "aberto"
-      ? await Promise.all([
-          carregarTemperaturas(supabase, (data ?? []).map((n) => n.id)),
-          carregarPrevisoesFechamento(
-            supabase,
-            atual.empresaId,
-            (data ?? []).map((n) => ({ id: n.id, dataInformada: informadaDe(n) })),
-          ),
-        ])
-      : [new Map<string, TemperaturaNegocio>(), new Map<string, { data: string; estimada: boolean }>()];
-  let cards = montarCards(data ?? [], config, pendentes ?? [], notas ?? [], temperaturas, previsoes, parados);
+      ? carregarPrevisoesFechamento(
+          supabase,
+          atual.empresaId,
+          (data ?? []).map((n) => ({ id: n.id, dataInformada: informadaDe(n) })),
+        ).catch((erro) => {
+          // O cartão não derruba a página de Negócios: sem as previsões, ele só fica sem a data prevista.
+          registrarErro("Negócios: não foi possível carregar as previsões de fechamento.", erro);
+          return new Map<string, { data: string; estimada: boolean }>();
+        })
+      : new Map<string, { data: string; estimada: boolean }>(),
+  ]);
+  let cards = montarCards(data ?? [], config, pendentes, notas, temperaturas, previsoes, parados, status === "aberto");
   if (atrasados) cards = cards.filter((c) => c.tarefa === "atrasada");
   if (semProxima) cards = cards.filter((c) => c.tarefa === "nenhuma");
   // Contagem dos chips com os demais filtros aplicados, antes do filtro de temperatura.
@@ -481,6 +499,32 @@ type LinhaNegocio = {
 
 type Configuracao = Awaited<ReturnType<typeof carregarConfiguracao>>;
 
+/** Linhas por página do PostgREST (`max_rows`) e ids por consulta (a lista vai na URL). */
+const PAGINA = 1000;
+const LOTE = 200;
+
+/**
+ * Lê as linhas ligadas a cada negócio em lotes de ids, paginando cada lote até vir uma página incompleta. Dentro de um
+ * lote a ordem é a da consulta; como os lotes não repartem negócios, a ordem por negócio se mantém. Erro de leitura
+ * estoura: dado faltando mostraria tarefa e comentários errados no cartão.
+ */
+async function lerPorNegocio<T>(
+  ids: string[],
+  ler: (lote: string[], de: number, ate: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+): Promise<T[]> {
+  const linhas: T[] = [];
+  for (let i = 0; i < ids.length; i += LOTE) {
+    const lote = ids.slice(i, i + LOTE);
+    for (let de = 0; ; de += PAGINA) {
+      const { data, error } = await ler(lote, de, de + PAGINA - 1);
+      if (error) throw new Error(`Não foi possível carregar os dados dos cartões: ${error.message}`);
+      linhas.push(...(data ?? []));
+      if ((data?.length ?? 0) < PAGINA) break;
+    }
+  }
+  return linhas;
+}
+
 function montarCards(
   linhas: LinhaNegocio[],
   config: Configuracao,
@@ -489,6 +533,7 @@ function montarCards(
   temperaturas: Map<string, TemperaturaNegocio>,
   previsoes: Map<string, { data: string; estimada: boolean }>,
   parados: LeadParado[],
+  aberto: boolean,
 ): Card[] {
   const nomeMembro = new Map(config.membros.map((m) => [m.id, m.nome]));
   const nomeOrigem = new Map(config.origens.map((o) => [o.id, o.nome]));
@@ -526,7 +571,7 @@ function montarCards(
       }),
       comentarios: contagemNotas.get(n.id) ?? 0,
       temperatura,
-      ...dadosDoCartao(n.id, { chanceBase, temperatura: temperatura?.temperatura ?? null, previsoes, ultimaAtividade, agora }),
+      ...dadosDoCartao(n.id, { aberto, chanceBase, temperatura: temperatura?.temperatura ?? null, previsoes, ultimaAtividade, agora }),
       prazoInstalacao: n.qualif_prazo_instalacao,
       eDecisor: n.qualif_e_decisor,
     };

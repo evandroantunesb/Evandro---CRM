@@ -51,6 +51,7 @@ export async function carregarForecast(
   const [{ data: negocios, error }, { data: metas, error: erroMetas }, parados, { data: ciclo, error: erroCiclo }] = await Promise.all([
     consulta.limit(2000),
     consultaMetas,
+    // Sem capturar o erro de propósito: se a lista de parados falhar, o Forecast falha em vez de incluir parados sem avisar.
     carregarLeadsParados(supabase, empresaId, { responsavelId, diasLimite: diasParado }),
     supabase.rpc("ciclo_proposta_ganho_dias", { p_empresa_id: empresaId }),
   ]);

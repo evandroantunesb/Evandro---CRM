@@ -19,6 +19,7 @@ import { MoverEtapa } from "@/components/mover-etapa";
 import { NovoNegocio } from "@/components/novo-negocio";
 import { SeloTemperatura } from "@/components/selo-temperatura";
 import { linhaProximoPasso, textoChancePrevisto } from "@/lib/cartao-negocio";
+import { chanceAjustada } from "@/lib/forecast";
 import { perguntasAoAvancar, type PerguntaEtapa } from "@/lib/qualificacao";
 import { formatarMoeda } from "@/lib/formatacao";
 import type { TemperaturaNegocio } from "@/lib/temperatura";
@@ -86,7 +87,7 @@ export function Kanban({
 }) {
   const [cards, setCards] = useState(iniciais);
   const [movimentoPendente, setMovimentoPendente] = useState<
-    { cardId: string; etapaId: string; etapaNome: string; fechaComo?: "ganho" | "perdido" | null; perguntas: PerguntaEtapa[] } | null
+    { cardId: string; cliente: string; etapaId: string; etapaNome: string; fechaComo?: "ganho" | "perdido" | null; perguntas: PerguntaEtapa[] } | null
   >(null);
   const sensores = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -107,7 +108,7 @@ export function Kanban({
           { prazo: card.prazoInstalacao, eDecisor: card.eDecisor },
         )
       : [];
-    setMovimentoPendente({ cardId, etapaId: destino, etapaNome: coluna.nome, fechaComo: coluna.fechaComo, perguntas });
+    setMovimentoPendente({ cardId, cliente: card.contato, etapaId: destino, etapaNome: coluna.nome, fechaComo: coluna.fechaComo, perguntas });
   }
 
   /** Guarda no cartão o que foi respondido junto com a mudança, para a próxima mudança não perguntar de novo. */
@@ -128,10 +129,14 @@ export function Kanban({
   function aoConcluirMovimento(respostas?: RespostasEtapa) {
     if (!movimentoPendente) return;
     const { cardId, etapaId } = movimentoPendente;
+    const chanceBase = colunas.find((c) => c.id === etapaId)?.chanceFechamento ?? null;
     if (respostas) aoGravarRespostas(cardId, respostas);
+    // Chance da etapa nova ajustada pela temperatura (a conta do servidor), em vez da da etapa de origem até revalidar;
+    // mudar de etapa é atividade: o aviso de parado some.
+    const chance = (c: Card) => (chanceBase == null ? null : chanceAjustada(chanceBase, c.temperatura?.temperatura ?? null));
     setCards((cs) =>
       cs.map((c) =>
-        c.id === cardId ? { ...c, etapaId, desde: "agora", comentarios: c.comentarios + 1 } : c,
+        c.id === cardId ? { ...c, etapaId, desde: "agora", comentarios: c.comentarios + 1, diasSemAtividade: null, chance: chance(c) } : c,
       ),
     );
     setMovimentoPendente(null);
@@ -159,6 +164,7 @@ export function Kanban({
       {movimentoPendente && (
         <ModalComentarioEtapa
           negocioId={movimentoPendente.cardId}
+          clienteNome={movimentoPendente.cliente}
           etapaId={movimentoPendente.etapaId}
           etapaNome={movimentoPendente.etapaNome}
           precisaMotivoPerda={movimentoPendente.fechaComo === "perdido"}

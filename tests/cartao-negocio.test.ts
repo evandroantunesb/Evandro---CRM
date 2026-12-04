@@ -38,16 +38,33 @@ describe("linhaProximoPasso", () => {
 
 describe("textoChancePrevisto", () => {
   it("junta a chance e a data", () => {
-    expect(textoChancePrevisto(70, { data: "2026-12-20", estimada: false })).toBe("70% · previsto 20/12");
+    expect(textoChancePrevisto(70, { data: "2026-12-20", estimada: false }, agora)).toBe("70% · previsto 20/12");
   });
 
-  it("marca a data estimada", () => {
-    expect(textoChancePrevisto(60, { data: "2027-01-10", estimada: true })).toBe("60% · previsto 10/01 (estimada)");
+  it("marca a data estimada e mostra o ano quando não é o atual", () => {
+    expect(textoChancePrevisto(60, { data: "2027-01-10", estimada: true }, agora)).toBe("60% · previsto 10/01/2027 (estimada)");
+    expect(textoChancePrevisto(60, { data: "2026-12-28", estimada: true }, agora)).toBe("60% · previsto 28/12 (estimada)");
   });
 
   it("mostra só um dos dois", () => {
-    expect(textoChancePrevisto(70, null)).toBe("70%");
-    expect(textoChancePrevisto(null, { data: "2026-12-20", estimada: false })).toBe("previsto 20/12");
+    expect(textoChancePrevisto(70, null, agora)).toBe("70%");
+    expect(textoChancePrevisto(null, { data: "2026-12-20", estimada: false }, agora)).toBe("previsto 20/12");
+  });
+
+  it("data vencida não afirma o futuro: '(vencida)', o termo do Forecast", () => {
+    expect(textoChancePrevisto(70, { data: "2026-10-10", estimada: false }, agora)).toBe("70% · previsto 10/10 (vencida)");
+    expect(textoChancePrevisto(60, { data: "2026-12-03", estimada: true }, agora)).toBe("60% · previsto 03/12 (estimada, vencida)");
+    expect(textoChancePrevisto(null, { data: "2025-12-20", estimada: false }, agora)).toBe("previsto 20/12/2025 (vencida)");
+  });
+
+  it("a data de hoje ainda não venceu", () => {
+    expect(textoChancePrevisto(null, { data: "2026-12-04", estimada: false }, agora)).toBe("previsto 04/12");
+  });
+
+  it("o dia vira à meia-noite de Brasília, não à do UTC", () => {
+    // 05/12 01:00 UTC ainda é 04/12 22h em Brasília: a data de 04/12 não venceu.
+    expect(textoChancePrevisto(null, { data: "2026-12-04", estimada: false }, new Date("2026-12-05T01:00:00Z"))).toBe("previsto 04/12");
+    expect(textoChancePrevisto(null, { data: "2026-12-04", estimada: false }, new Date("2026-12-05T03:30:00Z"))).toBe("previsto 04/12 (vencida)");
   });
 
   it("sem nenhum dos dois, nada", () => {
@@ -56,10 +73,16 @@ describe("textoChancePrevisto", () => {
 });
 
 describe("dadosDoCartao", () => {
-  const base = { chanceBase: 60, temperatura: null, previsoes: new Map(), ultimaAtividade: new Map<string, string>(), agora: agora.getTime() };
+  const base = { aberto: true, chanceBase: 60, temperatura: null, previsoes: new Map(), ultimaAtividade: new Map<string, string>(), agora: agora.getTime() };
 
   it("etapa sem chance fica sem número", () => {
     expect(dadosDoCartao("a", { ...base, chanceBase: null }).chance).toBeNull();
+  });
+
+  it("a chance só é calculada para negócio aberto", () => {
+    expect(dadosDoCartao("a", { ...base, aberto: false }).chance).toBeNull();
+    expect(dadosDoCartao("a", { ...base, aberto: false, temperatura: "quente" }).chance).toBeNull();
+    expect(dadosDoCartao("a", { ...base, aberto: true }).chance).toBe(60);
   });
 
   it("quente soma pontos, frio tira e morno mantém", () => {
@@ -77,7 +100,7 @@ describe("dadosDoCartao", () => {
   it("repassa a data estimada, que o texto marca como (estimada)", () => {
     const previsoes = new Map([["a", { data: "2027-01-10", estimada: true }]]);
     const { chance, previsto } = dadosDoCartao("a", { ...base, previsoes });
-    expect(textoChancePrevisto(chance, previsto)).toBe("60% · previsto 10/01 (estimada)");
+    expect(textoChancePrevisto(chance, previsto, agora)).toBe("60% · previsto 10/01/2027 (estimada)");
   });
 
   it("dias sem atividade só para quem está no mapa dos parados", () => {

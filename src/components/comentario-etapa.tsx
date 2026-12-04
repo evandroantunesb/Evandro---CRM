@@ -34,6 +34,7 @@ const OPCOES_DECISOR = [
  */
 export function ModalComentarioEtapa({
   negocioId,
+  clienteNome,
   etapaId,
   etapaNome,
   precisaMotivoPerda = false,
@@ -43,6 +44,8 @@ export function ModalComentarioEtapa({
   aoCancelar,
 }: {
   negocioId: string;
+  /** Nome do cliente, para a linha "Cliente → Etapa" que confirma quem está mudando (só com as perguntas). */
+  clienteNome?: string;
   etapaId: string;
   etapaNome: string;
   precisaMotivoPerda?: boolean;
@@ -103,7 +106,12 @@ export function ModalComentarioEtapa({
     <Janela aberta aoFechar={aoCancelar} titulo={titulo} fechaSoPelosBotoes>
       {comPerguntas && (
         <>
-          <p className="-mt-2 text-sm leading-snug text-texto-2">Elas ajudam a preparar a visita e a prever o fechamento.</p>
+          {clienteNome && (
+            <p className="-mt-2 text-[13px] text-texto-2" data-testid="cliente-etapa">
+              {clienteNome} → {etapaNome}
+            </p>
+          )}
+          <p className={`${clienteNome ? "" : "-mt-2 "}text-sm leading-snug text-texto-2`}>Elas ajudam a preparar a visita e a prever o fechamento.</p>
           {perguntas.includes("prazo") && (
             <BotoesResposta id="pergunta-etapa-prazo" legenda="Quando quer instalar?" opcoes={OPCOES_PRAZO} valor={prazo} aoMudar={setPrazo} desabilitado={pendente} />
           )}
