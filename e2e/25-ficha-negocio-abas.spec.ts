@@ -327,7 +327,7 @@ test("Temperatura: tocar no selo abre o quadro das regras; Esc e toque fora fech
   await expect(quadro.getByRole("heading", { name: "Esquenta · +10 pontos na chance" })).toBeVisible();
   await expect(quadro.getByRole("heading", { name: "Esfria · −10 pontos na chance" })).toBeVisible();
   await expect(quadro.getByText("Regras definidas pela empresa em Configurações › Temperatura")).toBeVisible();
-  await expect(quadro.getByRole("link", { name: "Responder no perfil do lead" })).toHaveAttribute("href", `/negocios/${id}?aba=visao`);
+  await expect(quadro.getByRole("link", { name: "Responder no perfil do lead" })).toHaveAttribute("href", `/negocios/${id}?aba=visao#pergunta-prazo`);
 
   await page.keyboard.press("Escape");
   await expect(quadro).toHaveCount(0);
@@ -340,11 +340,29 @@ test("Temperatura: tocar no selo abre o quadro das regras; Esc e toque fora fech
   await expect(quadro).toHaveCount(0);
   await expect(selo).toBeFocused();
 
-  // O botão do quadro leva ao perfil do lead.
+  // De outra aba, o botão do quadro leva ao perfil do lead, já na primeira pergunta sem resposta.
   await selo.click();
   await quadro.getByRole("link", { name: "Responder no perfil do lead" }).click();
-  await expect(page).toHaveURL(new RegExp(`/negocios/${id}[?]aba=visao`));
+  await expect(page).toHaveURL(new RegExp(`/negocios/${id}[?]aba=visao#pergunta-prazo$`));
   await expect(page.getByRole("heading", { name: "Perfil do lead" })).toBeVisible();
+  const prazo = pergunta(page, "Quando quer instalar?");
+  await expect(prazo.getByRole("button").first()).toBeFocused();
+
+  // Já na aba do perfil: o quadro fecha, o endereço fica com a pergunta e o foco vai para o perfil, não de volta ao selo.
+  await selo.click();
+  await expect(quadro).toBeVisible();
+  await quadro.getByRole("link", { name: "Responder no perfil do lead" }).click();
+  await expect(quadro).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/negocios/${id}[?]aba=visao#pergunta-prazo$`));
+  await expect(prazo.getByRole("button").first()).toBeFocused();
+  await expect(selo).not.toBeFocused();
+
+  // Com o prazo respondido, o botão passa à próxima pergunta sem resposta.
+  await prazo.getByRole("button", { name: "Até 30 dias" }).click();
+  await expect(resumo(page).getByText("Até 30 dias")).toBeVisible();
+  await page.reload();
+  await selo.click();
+  await expect(quadro.getByRole("link", { name: "Responder no perfil do lead" })).toHaveAttribute("href", `/negocios/${id}?aba=visao#pergunta-decisor`);
 });
 
 test("Temperatura: negócio fechado não tem o selo de temperatura", async ({ page }) => {

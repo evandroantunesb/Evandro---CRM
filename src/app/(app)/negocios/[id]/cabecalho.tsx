@@ -7,6 +7,7 @@ import { CabecalhoPagina, CLASSE_ACAO_CABECALHO, CLASSE_VIDRO_CABECALHO, SeloCab
 import { formatarDataHora, formatarMoeda } from "@/lib/crm";
 import { formatarDataIso, formatarMesAno } from "@/lib/formatacao";
 import { SeloTemperaturaFicha } from "@/components/quadro-temperatura";
+import { ancoraPrimeiraPergunta } from "@/lib/temperatura";
 import type { Ficha } from "./dados-ficha";
 
 /**
@@ -19,8 +20,9 @@ export function Cabecalho({ ficha, fechamento }: { ficha: Ficha; fechamento: Rea
   const { negocio, contato, nomes, config, arquivado, temperatura, regrasTemperatura, etiquetasMarcadas, eletropostoNaEmpresa, outrosNegocios, obraDoNegocio } =
     ficha;
   const podeMover = negocio.status === "aberto" && !arquivado;
-  // Etapa com a chance de fechamento ("Proposta enviada · 60%"), só no negócio aberto: no fechado a chance não diz nada.
-  const chanceEtapa = negocio.status === "aberto" ? config.etapas.find((e) => e.id === negocio.etapa_id)?.chanceFechamento : null;
+  // Etapa com a chance de fechamento ("Proposta enviada · 60%"), só no negócio aberto e não arquivado: no fechado ou
+  // arquivado a chance não diz nada.
+  const chanceEtapa = podeMover ? config.etapas.find((e) => e.id === negocio.etapa_id)?.chanceFechamento : null;
   return (
     <header className="flex flex-col gap-3">
       <CabecalhoPagina
@@ -44,7 +46,17 @@ export function Cabecalho({ ficha, fechamento }: { ficha: Ficha; fechamento: Rea
             )}
             {arquivado && <SeloCabecalho>Arquivado</SeloCabecalho>}
             {temperatura && (
-              <SeloTemperaturaFicha temperatura={temperatura} regras={regrasTemperatura} linkPerfil={`/negocios/${negocio.id}?aba=visao`} />
+              <SeloTemperaturaFicha
+                temperatura={temperatura}
+                regras={regrasTemperatura}
+                // O botão do quadro leva à primeira pergunta do perfil que ainda não tem resposta.
+                linkPerfil={`/negocios/${negocio.id}?aba=visao#${ancoraPrimeiraPergunta({
+                  prazo: negocio.qualif_prazo_instalacao,
+                  eDecisor: negocio.qualif_e_decisor,
+                  formaPagamento: negocio.qualif_forma_pagamento,
+                  orcamentoOutra: negocio.qualif_orcamento_outra_empresa,
+                })}`}
+              />
             )}
             {negocio.status === "aberto" && (negocio.fechamento_previsto_em || negocio.fechamento_previsto) && (
               <SeloCabecalho>

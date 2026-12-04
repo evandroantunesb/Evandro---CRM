@@ -25,7 +25,7 @@ import { type DadosClienteFicha } from "./dados-cliente";
 import { pendenciasDadosContrato } from "@/lib/dados-cliente-contrato";
 import { carregarRecusasDocumentos } from "@/lib/documentos-cliente-recusas";
 import { type SituacaoRegistro } from "./pagamento-solo";
-import { carregarRegrasDoNegocio, carregarTemperaturas } from "@/lib/temperatura";
+import { carregarRegrasDoNegocio, carregarTemperaturas, montarRegrasDoNegocio, temperaturaDaFicha } from "@/lib/temperatura";
 
 /**
  * Tudo o que a ficha do negócio lê do banco e o que deriva disso, sem JSX: a página e cada aba usam a sua parte.
@@ -37,7 +37,7 @@ export type SituacaoAba = { texto: string; feita: boolean };
 export async function carregarFicha(atual: Vinculo, id: string, abaParam: string | string[] | undefined) {
   const supabase = await criarClienteServidor();
 
-  const [{ data: negocio }, config, { data: parametros }] = await Promise.all([
+  const [{ data: negocio }, config, { data: parametros }, temperaturas, linhasRegras] = await Promise.all([
     supabase
       .from("negocios")
       .select(
@@ -47,9 +47,12 @@ export async function carregarFicha(atual: Vinculo, id: string, abaParam: string
       .maybeSingle(),
     carregarConfiguracao(atual.empresaId),
     supabase.from("parametros_calculadora").select("*").eq("empresa_id", atual.empresaId).maybeSingle(),
+    // Temperatura e regras do quadro em paralelo com o resto: as duas leem só o id do negócio.
+    carregarTemperaturas(supabase, [id]),
+    carregarRegrasDoNegocio(supabase, id),
   ]);
   if (!negocio) notFound();
-  const temperatura = (await carregarTemperaturas(supabase, [negocio.id])).get(negocio.id) ?? null;
+  const temperatura = temperaturas.get(negocio.id) ?? null;
 
   const [{ data: atividades }, { data: notas }, { data: tarefas }, { data: anexos }, { data: marcadas }, { data: calculo }] =
     await Promise.all([
@@ -313,11 +316,11 @@ export async function carregarFicha(atual: Vinculo, id: string, abaParam: string
     membro: (i: string) => membros.get(i) ?? "usuário removido",
     motivo: (i: string) => motivos.get(i) ?? "motivo removido",
   };
-  // Quadro da temperatura (toque no selo): as regras da empresa e o que cada uma diz deste negócio. Só negócio aberto tem temperatura.
-  const regrasTemperatura = temperatura
-    ? await carregarRegrasDoNegocio(
-        supabase,
-        negocio.id,
+  // Quadro da temperatura (toque no selo): as regras da empresa e o que cada uma diz deste negócio. Só negócio aberto tem
+  // temperatura. `null` = a consulta falhou (o quadro avisa); lista vazia = a empresa não ligou nenhuma regra.
+  const regrasTemperatura = temperatura && linhasRegras
+    ? montarRegrasDoNegocio(
+        linhasRegras,
         {
           prazo: negocio.qualif_prazo_instalacao,
           eDecisor: negocio.qualif_e_decisor,
@@ -326,13 +329,9 @@ export async function carregarFicha(atual: Vinculo, id: string, abaParam: string
         },
         etapas,
       )
-    : [];
-  // O selo diz o "porquê" completo (com etapas e dias): a primeira regra atendida é a que decidiu a temperatura.
-  const regraQueDecidiu =
-    temperatura && temperatura.temperatura !== "morno"
-      ? regrasTemperatura.find((r) => r.atendida && r.temperatura === temperatura.temperatura)
-      : undefined;
-  const temperaturaFicha = temperatura && regraQueDecidiu ? { ...temperatura, porque: regraQueDecidiu.rotulo } : temperatura;
+    : null;
+  // O selo diz o "porquê" completo: o da regra que decidiu (ver `temperaturaDaFicha`).
+  const temperaturaFicha = temperaturaDaFicha(temperatura, regrasTemperatura, nomes.etapa(negocio.etapa_id));
   const souAdmin = atual.papel === "admin";
   const etiquetasMarcadas = new Set((marcadas ?? []).map((m) => m.etiqueta_id));
   const etiquetasVisiveis = config.etiquetas.filter((e) => e.ativa || etiquetasMarcadas.has(e.id));

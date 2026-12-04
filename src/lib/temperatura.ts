@@ -120,13 +120,38 @@ export type DadosPerfilNegocio = {
   orcamentoOutra: boolean | null;
 };
 
-/** Situação atual do negócio naquele sinal ("Prazo: Até 30 dias"), para o quadro da ficha. `null` quando não há o que mostrar. */
-export function detalheRegra(sinal: SinalTemperatura, dias: number | null, negocio: DadosPerfilNegocio): string | null {
+/** Linha de `regras_temperatura_negocios`: o que o banco diz de uma regra para o negócio. */
+export type LinhaRegraTemperatura = Database["public"]["Functions"]["regras_temperatura_negocios"]["Returns"][number];
+
+/** Resposta de "Quem decide" para a linha de prazo que exige decisor ("Decisor: não informado"). */
+function textoDecisor(eDecisor: boolean | null): string {
+  return eDecisor == null ? "não informado" : eDecisor ? "sim" : "não";
+}
+
+/**
+ * Situação atual do negócio naquele sinal ("Prazo: Até 30 dias"), para o quadro da ficha. `null` quando não há o que
+ * mostrar. `atendida` e `parametros` são os da regra: sinais de sim ou não ("Contrato gerado", "Só pesquisando") dizem
+ * "Ainda não"/"Não marcado" quando não valem, e o prazo que exige decisor acrescenta a resposta dele.
+ */
+export function detalheRegra(
+  sinal: SinalTemperatura,
+  dias: number | null,
+  negocio: DadosPerfilNegocio,
+  atendida: boolean,
+  parametros: Json,
+): string | null {
   switch (sinal) {
-    case "prazo_instalacao":
-      return negocio.prazo
+    case "contrato_gerado":
+      return atendida ? "Sim" : "Ainda não";
+    case "somente_pesquisando":
+      return atendida ? "Marcado" : "Não marcado";
+    case "prazo_instalacao": {
+      const prazo = negocio.prazo
         ? `Prazo: ${ROTULO_CURTO_PRAZO_INSTALACAO[negocio.prazo as keyof typeof ROTULO_CURTO_PRAZO_INSTALACAO] ?? negocio.prazo}`
         : "Prazo: não informado";
+      const exigeDecisor = !!parametros && typeof parametros === "object" && !Array.isArray(parametros) && parametros.exige_decisor === true;
+      return exigeDecisor ? `${prazo} · Decisor: ${textoDecisor(negocio.eDecisor)}` : prazo;
+    }
     case "decisor":
       return negocio.eDecisor == null
         ? "Quem decide: não informado"
@@ -155,18 +180,22 @@ export function detalheRegra(sinal: SinalTemperatura, dias: number | null, negoc
 }
 
 /**
- * Regras de temperatura ligadas à empresa, na ordem de prioridade, com o que cada uma diz sobre este negócio.
- * Falha na consulta devolve lista vazia: o quadro some, a ficha não cai.
+ * Regras de temperatura ligadas à empresa para o negócio, como o banco devolve. `null` quando a consulta falha: o
+ * quadro diz que não conseguiu carregar (não confunde com "nenhuma regra") e a ficha não cai.
  */
-export async function carregarRegrasDoNegocio(
-  supabase: SupabaseClient<Database>,
-  negocioId: string,
+export async function carregarRegrasDoNegocio(supabase: SupabaseClient<Database>, negocioId: string): Promise<LinhaRegraTemperatura[] | null> {
+  const { data, error } = await supabase.rpc("regras_temperatura_negocios", { p_negocio_ids: [negocioId] });
+  if (error || !data) return null;
+  return data;
+}
+
+/** Linhas do banco na ordem de prioridade, cada uma com o rótulo e a situação atual do negócio naquele sinal. */
+export function montarRegrasDoNegocio(
+  linhas: LinhaRegraTemperatura[],
   negocio: DadosPerfilNegocio,
   nomesEtapas: Map<string, string>,
-): Promise<RegraDoNegocio[]> {
-  const { data, error } = await supabase.rpc("regras_temperatura_negocios", { p_negocio_ids: [negocioId] });
-  if (error || !data) return [];
-  return [...data]
+): RegraDoNegocio[] {
+  return [...linhas]
     .sort((a, b) => a.ordem - b.ordem)
     .map((linha) => {
       const sinal = linha.sinal as SinalTemperatura;
@@ -176,7 +205,34 @@ export async function carregarRegrasDoNegocio(
         temperatura: linha.temperatura as "quente" | "frio",
         atendida: linha.atendida,
         rotulo: rotuloRegra(sinal, linha.parametros, nomesEtapas),
-        detalhe: detalheRegra(sinal, linha.dias ?? null, negocio),
+        detalhe: detalheRegra(sinal, linha.dias ?? null, negocio, linha.atendida, linha.parametros),
       };
     });
+}
+
+/**
+ * Temperatura da ficha com o "porquê" completo (etapas, dias, decisor exigido): é o da primeira regra atendida, pela
+ * ordem, desde que ela tenha a mesma temperatura que o banco calculou (as duas consultas leem `now()` em instantes
+ * diferentes; se discordarem, vale o motivo curto). Regra por etapa mostra só a etapa atual do negócio ("Está na etapa
+ * Proposta"), não a lista de todas as escolhidas; dentro do quadro o rótulo completo continua.
+ */
+export function temperaturaDaFicha(
+  temperatura: TemperaturaNegocio | null,
+  regras: RegraDoNegocio[] | null,
+  etapaAtual: string,
+): TemperaturaNegocio | null {
+  if (!temperatura || !regras) return temperatura;
+  const decisiva = regras.find((r) => r.atendida);
+  if (!decisiva || decisiva.temperatura !== temperatura.temperatura) return temperatura;
+  const porque = decisiva.sinal === "etapa" ? `${ROTULO_SINAL_TEMPERATURA.etapa} ${etapaAtual}` : decisiva.rotulo;
+  return { ...temperatura, porque };
+}
+
+/** Âncora da pergunta do perfil que o quadro abre: a primeira sem resposta, na ordem da tela; todas respondidas, a do prazo. */
+export function ancoraPrimeiraPergunta(negocio: DadosPerfilNegocio): string {
+  if (!negocio.prazo) return "pergunta-prazo";
+  if (negocio.eDecisor == null) return "pergunta-decisor";
+  if (!negocio.formaPagamento) return "pergunta-pagamento";
+  if (negocio.orcamentoOutra == null) return "pergunta-orcamento";
+  return "pergunta-prazo";
 }
