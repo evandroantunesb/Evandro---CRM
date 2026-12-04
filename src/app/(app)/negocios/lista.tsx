@@ -9,7 +9,7 @@ import { SeloTemperatura } from "@/components/selo-temperatura";
 import { formatarDataHora } from "@/lib/formatacao";
 import type { Card } from "./kanban";
 
-type Coluna = { id: string; nome: string; cor: string | null; fechaComo?: "ganho" | "perdido" | null };
+type Coluna = { id: string; nome: string; cor: string | null; ordem: number; chanceFechamento: number | null; fechaComo?: "ganho" | "perdido" | null };
 type MotivoDisponivel = { id: string; nome: string };
 
 type Campo = "nome" | "etapa" | "valor" | "proxima" | "atualizado";
@@ -157,7 +157,14 @@ export function ListaNegocios({
                 </td>
                 <td className="px-3 py-2 whitespace-nowrap text-zinc-500">{formatarDataHora(c.atualizadoEm)}</td>
                 <td className="px-3 py-2">
-                  <MoverEtapa negocioId={c.id} etapaAtualId={c.etapaId} etapas={colunas} compacto motivos={motivos} />
+                  <MoverEtapa
+                    negocioId={c.id}
+                    etapaAtualId={c.etapaId}
+                    etapas={colunas}
+                    compacto
+                    motivos={motivos}
+                    negocio={{ prazoInstalacao: c.prazoInstalacao, eDecisor: c.eDecisor }}
+                  />
                 </td>
               </tr>
             );

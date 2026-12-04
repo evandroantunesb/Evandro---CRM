@@ -14,11 +14,12 @@ import { CalendarDays, Clock, MessageCircle, Plus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Avatar } from "@/components/avatar";
-import { ModalComentarioEtapa } from "@/components/comentario-etapa";
+import { ModalComentarioEtapa, type RespostasEtapa } from "@/components/comentario-etapa";
 import { MoverEtapa } from "@/components/mover-etapa";
 import { NovoNegocio } from "@/components/novo-negocio";
 import { SeloTemperatura } from "@/components/selo-temperatura";
 import { linhaProximoPasso, textoChancePrevisto } from "@/lib/cartao-negocio";
+import { perguntasAoAvancar, type PerguntaEtapa } from "@/lib/qualificacao";
 import { formatarMoeda } from "@/lib/formatacao";
 import type { TemperaturaNegocio } from "@/lib/temperatura";
 
@@ -54,7 +55,16 @@ export type Card = {
   eDecisor: boolean | null;
 };
 
-type Coluna = { id: string; nome: string; cor: string | null; inicial: boolean; fechaComo?: "ganho" | "perdido" | null };
+/** `ordem` e `chanceFechamento` (chance base da etapa) decidem se o avanço pergunta prazo e decisor. */
+type Coluna = {
+  id: string;
+  nome: string;
+  cor: string | null;
+  inicial: boolean;
+  ordem: number;
+  chanceFechamento: number | null;
+  fechaComo?: "ganho" | "perdido" | null;
+};
 export type EtiquetaDisponivel = { id: string; nome: string; cor: string | null };
 type MotivoDisponivel = { id: string; nome: string };
 
@@ -76,7 +86,7 @@ export function Kanban({
 }) {
   const [cards, setCards] = useState(iniciais);
   const [movimentoPendente, setMovimentoPendente] = useState<
-    { cardId: string; etapaId: string; etapaNome: string; fechaComo?: "ganho" | "perdido" | null } | null
+    { cardId: string; etapaId: string; etapaNome: string; fechaComo?: "ganho" | "perdido" | null; perguntas: PerguntaEtapa[] } | null
   >(null);
   const sensores = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -89,12 +99,36 @@ export function Kanban({
     const card = cards.find((c) => c.id === cardId);
     const coluna = colunas.find((c) => c.id === destino);
     if (!card || !destino || !coluna || card.etapaId === destino) return;
-    setMovimentoPendente({ cardId, etapaId: destino, etapaNome: coluna.nome, fechaComo: coluna.fechaComo });
+    const origem = colunas.find((c) => c.id === card.etapaId);
+    const perguntas = origem
+      ? perguntasAoAvancar(
+          origem,
+          { ordem: coluna.ordem, chance: coluna.chanceFechamento, fechaComo: coluna.fechaComo },
+          { prazo: card.prazoInstalacao, eDecisor: card.eDecisor },
+        )
+      : [];
+    setMovimentoPendente({ cardId, etapaId: destino, etapaNome: coluna.nome, fechaComo: coluna.fechaComo, perguntas });
   }
 
-  function aoConcluirMovimento() {
+  /** Guarda no cartão o que foi respondido junto com a mudança, para a próxima mudança não perguntar de novo. */
+  function aoGravarRespostas(cardId: string, respostas: RespostasEtapa) {
+    setCards((cs) =>
+      cs.map((c) =>
+        c.id === cardId
+          ? {
+              ...c,
+              prazoInstalacao: respostas.prazo ?? c.prazoInstalacao,
+              eDecisor: respostas.decisor ?? c.eDecisor,
+            }
+          : c,
+      ),
+    );
+  }
+
+  function aoConcluirMovimento(respostas?: RespostasEtapa) {
     if (!movimentoPendente) return;
     const { cardId, etapaId } = movimentoPendente;
+    if (respostas) aoGravarRespostas(cardId, respostas);
     setCards((cs) =>
       cs.map((c) =>
         c.id === cardId ? { ...c, etapaId, desde: "agora", comentarios: c.comentarios + 1 } : c,
@@ -118,6 +152,7 @@ export function Kanban({
             cards={cards.filter((c) => c.etapaId === col.id)}
             etiquetas={etiquetas}
             motivos={motivos}
+            aoGravarRespostas={aoGravarRespostas}
           />
         ))}
       </div>
@@ -128,6 +163,7 @@ export function Kanban({
           etapaNome={movimentoPendente.etapaNome}
           precisaMotivoPerda={movimentoPendente.fechaComo === "perdido"}
           motivos={motivos}
+          perguntas={movimentoPendente.perguntas}
           aoConcluir={aoConcluirMovimento}
           aoCancelar={() => setMovimentoPendente(null)}
         />
@@ -144,6 +180,7 @@ function ColunaKanban({
   eletroposto,
   etiquetas,
   motivos,
+  aoGravarRespostas,
 }: {
   coluna: Coluna;
   colunas: Coluna[];
@@ -152,6 +189,7 @@ function ColunaKanban({
   eletroposto: boolean;
   etiquetas: EtiquetaDisponivel[];
   motivos: MotivoDisponivel[];
+  aoGravarRespostas: (cardId: string, respostas: RespostasEtapa) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: coluna.id });
   const soma = cards.reduce((total, c) => total + (c.valorNumerico ?? 0), 0);
@@ -178,7 +216,7 @@ function ColunaKanban({
       </header>
       <div className="flex flex-col gap-2">
         {cards.map((c) => (
-          <CardKanban key={c.id} card={c} colunas={colunas} etiquetas={etiquetas} motivos={motivos} />
+          <CardKanban key={c.id} card={c} colunas={colunas} etiquetas={etiquetas} motivos={motivos} aoGravarRespostas={aoGravarRespostas} />
         ))}
         {!cards.length && <p className="px-2 py-6 text-center text-xs text-texto-2">Nenhum negócio nesta etapa</p>}
         {coluna.inicial && (
@@ -221,11 +259,13 @@ function CardKanban({
   colunas,
   etiquetas,
   motivos,
+  aoGravarRespostas,
 }: {
   card: Card;
   colunas: Coluna[];
   etiquetas: EtiquetaDisponivel[];
   motivos: MotivoDisponivel[];
+  aoGravarRespostas: (cardId: string, respostas: RespostasEtapa) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: card.id });
   const estilo = transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : undefined;
@@ -253,6 +293,8 @@ function CardKanban({
           etiquetas={etiquetas}
           etiquetasMarcadas={card.etiquetas.map((e) => e.id)}
           motivos={motivos}
+          negocio={{ prazoInstalacao: card.prazoInstalacao, eDecisor: card.eDecisor }}
+          aoGravarRespostas={(respostas) => aoGravarRespostas(card.id, respostas)}
         />
       </div>
       <Link

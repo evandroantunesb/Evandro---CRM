@@ -6,11 +6,27 @@ import { useState, useTransition } from "react";
 import { alternarEtiqueta } from "@/lib/acoes/negocios";
 import { Janela } from "@/components/janela";
 import { CLASSE_ITEM_MENU, ItemMenuSuspenso, MenuSuspenso, RotuloMenuSuspenso, SeparadorMenuSuspenso } from "@/components/menu-suspenso";
-import { ModalComentarioEtapa } from "@/components/comentario-etapa";
+import { ModalComentarioEtapa, type RespostasEtapa } from "@/components/comentario-etapa";
 import { CLASSE_VIDRO_CABECALHO } from "@/components/cabecalho-pagina";
+import { perguntasAoAvancar, type PerguntaEtapa } from "@/lib/qualificacao";
 
 type EtiquetaDisponivel = { id: string; nome: string; cor: string | null };
 type MotivoDisponivel = { id: string; nome: string };
+/** Etapa do funil como o seletor precisa: `ordem` e `chanceFechamento` decidem se o avanço pergunta o perfil. */
+type EtapaDoFunil = { id: string; nome: string; ordem: number; chanceFechamento: number | null; fechaComo?: "ganho" | "perdido" | null };
+/** Respostas do perfil que a pergunta ao avançar confere (o que já foi respondido não é perguntado de novo). */
+type NegocioPerfil = { prazoInstalacao: string | null; eDecisor: boolean | null };
+
+/** Perguntas que faltam ao ir da etapa atual para `destino`; vazio sem a etapa atual na lista. */
+function perguntasDoMovimento(etapas: EtapaDoFunil[], etapaAtualId: string, destino: EtapaDoFunil, negocio: NegocioPerfil): PerguntaEtapa[] {
+  const origem = etapas.find((e) => e.id === etapaAtualId);
+  if (!origem) return [];
+  return perguntasAoAvancar(
+    origem,
+    { ordem: destino.ordem, chance: destino.chanceFechamento, fechaComo: destino.fechaComo },
+    { prazo: negocio.prazoInstalacao, eDecisor: negocio.eDecisor },
+  );
+}
 
 /**
  * Menu "Mover para": alternativa ao arrastar no Kanban, essencial no celular
@@ -27,20 +43,29 @@ export function MoverEtapa({
   etiquetasMarcadas = [],
   motivos = [],
   naFaixa = false,
+  negocio,
+  aoGravarRespostas,
 }: {
   negocioId: string;
   etapaAtualId: string;
-  etapas: { id: string; nome: string; fechaComo?: "ganho" | "perdido" | null }[];
+  etapas: EtapaDoFunil[];
   compacto?: boolean;
   etiquetas?: EtiquetaDisponivel[];
   etiquetasMarcadas?: string[];
   motivos?: MotivoDisponivel[];
   naFaixa?: boolean;
+  /** Prazo e decisor já respondidos; sem isso a mudança de etapa não pergunta o perfil. */
+  negocio?: NegocioPerfil;
+  /** Chamado com as respostas do perfil gravadas junto com a mudança, para quem guarda cópia do negócio. */
+  aoGravarRespostas?: (respostas: RespostasEtapa) => void;
 }) {
   const [editandoEtiquetas, setEditandoEtiquetas] = useState(false);
-  const [destinoPendente, setDestinoPendente] = useState<{ id: string; nome: string; fechaComo?: "ganho" | "perdido" | null } | null>(
-    null,
-  );
+  const [destinoPendente, setDestinoPendente] = useState<{
+    id: string;
+    nome: string;
+    fechaComo?: "ganho" | "perdido" | null;
+    perguntas: PerguntaEtapa[];
+  } | null>(null);
   const destinos = etapas.filter((e) => e.id !== etapaAtualId);
 
   if (!destinos.length && !compacto) return null;
@@ -92,7 +117,17 @@ export function MoverEtapa({
           <>
             {(compacto || naFaixa) && <RotuloMenuSuspenso>Mover para</RotuloMenuSuspenso>}
             {destinos.map((e) => (
-              <ItemMenuSuspenso key={e.id} onClick={() => setDestinoPendente({ id: e.id, nome: e.nome, fechaComo: e.fechaComo })}>
+              <ItemMenuSuspenso
+                key={e.id}
+                onClick={() =>
+                  setDestinoPendente({
+                    id: e.id,
+                    nome: e.nome,
+                    fechaComo: e.fechaComo,
+                    perguntas: negocio ? perguntasDoMovimento(etapas, etapaAtualId, e, negocio) : [],
+                  })
+                }
+              >
                 {e.nome}
               </ItemMenuSuspenso>
             ))}
@@ -114,7 +149,11 @@ export function MoverEtapa({
           etapaNome={destinoPendente.nome}
           precisaMotivoPerda={destinoPendente.fechaComo === "perdido"}
           motivos={motivos}
-          aoConcluir={() => setDestinoPendente(null)}
+          perguntas={destinoPendente.perguntas}
+          aoConcluir={(respostas) => {
+            if (respostas && Object.keys(respostas).length) aoGravarRespostas?.(respostas);
+            setDestinoPendente(null);
+          }}
           aoCancelar={() => setDestinoPendente(null)}
         />
       )}
@@ -129,12 +168,15 @@ export function AvancarEtapa({
   etapas,
   motivos = [],
   podeFechar,
+  negocio,
 }: {
   negocioId: string;
   etapaAtualId: string;
   /** Etapas ativas do funil, já na ordem. */
-  etapas: { id: string; nome: string; fechaComo?: "ganho" | "perdido" | null }[];
+  etapas: EtapaDoFunil[];
   motivos?: MotivoDisponivel[];
+  /** Prazo e decisor já respondidos; sem isso o avanço não pergunta o perfil. */
+  negocio?: NegocioPerfil;
   /** Falso para o SDR: etapa que fecha o negócio sozinha não aparece como próxima. */
   podeFechar: boolean;
 }) {
@@ -165,6 +207,7 @@ export function AvancarEtapa({
           etapaNome={proxima.nome}
           precisaMotivoPerda={proxima.fechaComo === "perdido"}
           motivos={motivos}
+          perguntas={negocio ? perguntasDoMovimento(etapas, etapaAtualId, proxima, negocio) : []}
           aoConcluir={() => setConfirmando(false)}
           aoCancelar={() => setConfirmando(false)}
         />

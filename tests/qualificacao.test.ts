@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alternarResposta, valorAposFalha, calcularStatusQualificacao, esquemaRespostaPerfil, motivoPerfilSomenteLeitura } from "@/lib/qualificacao";
+import { alternarResposta, valorAposFalha, calcularStatusQualificacao, esquemaRespostaPerfil, motivoPerfilSomenteLeitura, perguntasAoAvancar } from "@/lib/qualificacao";
 
 describe("calcularStatusQualificacao: telefone + prazo + decisor", () => {
   it("os 3 critérios dão Qualificado", () => {
@@ -113,5 +113,33 @@ describe("valorAposFalha: o botão volta ao confirmado; o texto digitado fica", 
   });
   it("texto: mantém o que foi digitado", () => {
     expect(valorAposFalha("texto", "antigo", "novo texto")).toBe("novo texto");
+  });
+});
+
+describe("perguntasAoAvancar: só ao ir para frente, para etapa de chance 40 ou mais, e só o que falta", () => {
+  const nada = { prazo: null, eDecisor: null };
+  const origem = { ordem: 2 };
+
+  it("não pergunta ao mover para trás nem para a mesma ordem", () => {
+    expect(perguntasAoAvancar(origem, { ordem: 1, chance: 60 }, nada)).toEqual([]);
+    expect(perguntasAoAvancar(origem, { ordem: 2, chance: 60 }, nada)).toEqual([]);
+  });
+  it("não pergunta ao ir para etapa de ganho ou de perda", () => {
+    expect(perguntasAoAvancar(origem, { ordem: 3, chance: 80, fechaComo: "ganho" }, nada)).toEqual([]);
+    expect(perguntasAoAvancar(origem, { ordem: 3, chance: 80, fechaComo: "perdido" }, nada)).toEqual([]);
+  });
+  it("não pergunta com chance nula ou abaixo de 40", () => {
+    expect(perguntasAoAvancar(origem, { ordem: 3, chance: null }, nada)).toEqual([]);
+    expect(perguntasAoAvancar(origem, { ordem: 3, chance: 39 }, nada)).toEqual([]);
+  });
+  it("não pergunta quando as duas já foram respondidas ('não' do decisor conta)", () => {
+    expect(perguntasAoAvancar(origem, { ordem: 3, chance: 40 }, { prazo: "ate_30_dias", eDecisor: false })).toEqual([]);
+  });
+  it("com chance 40 e nada respondido, pergunta prazo e decisor, nessa ordem", () => {
+    expect(perguntasAoAvancar(origem, { ordem: 3, chance: 40 }, nada)).toEqual(["prazo", "decisor"]);
+  });
+  it("com chance 60 e só o decisor respondido, pergunta só o prazo; e o inverso, só o decisor", () => {
+    expect(perguntasAoAvancar(origem, { ordem: 3, chance: 60 }, { prazo: null, eDecisor: true })).toEqual(["prazo"]);
+    expect(perguntasAoAvancar(origem, { ordem: 3, chance: 60 }, { prazo: "1_3_meses", eDecisor: null })).toEqual(["decisor"]);
   });
 });
