@@ -268,7 +268,7 @@ export function PerfilLead({
         )}
       </div>
 
-      {!esconderEnvio && <EnviarParaVendas negocioId={negocio.id} habilitado={status.rotulo === "Qualificado"} vendedores={vendedores} />}
+      {!esconderEnvio && !bloqueado && <EnviarParaVendas negocioId={negocio.id} habilitado={status.rotulo === "Qualificado"} vendedores={vendedores} />}
     </div>
   );
 }

@@ -12,6 +12,9 @@
 --      - `deal.qualified`: telefone do contato + prazo de instalação + decisor respondidos (o objetivo não conta mais).
 --    Continuam "uma vez por negócio".
 --  * `registrar_anexo`: anexo de categoria `fatura_gerador` gera `deal.energy_bill_received` (uma vez por negócio).
+--  * `oportunidades_pendentes_equipe(empresa)`: a lista do Painel para o gestor aceitar ou devolver passa a trazer as
+--    respostas das 4 perguntas (inclui `forma_pagamento`) e deixa de trazer as congeladas (possui conta, imóvel
+--    próprio, busca financiamento, outro decisor). Mesmas permissões, `security definer` e `search_path` de antes.
 --  * `regras_temperatura_negocios(ids)`: para cada negócio visível, uma linha por regra LIGADA da empresa, dizendo se
 --    ela é atendida e, para sinais de tempo, há quantos dias (mesmo sem atender).
 --  * `temperatura_negocios(ids)`: mesma assinatura e mesmo retorno de antes, reescrita sobre a função acima (a 1ª regra
@@ -33,6 +36,21 @@ alter table public.negocios
 
 -- Preenchimento único a partir da pergunta antiga. Os gatilhos de usuário ficam desligados só aqui: assim não nasce
 -- evento nem atividade, `updated_at` não muda e negócio arquivado (somente leitura) também é preenchido.
+-- Guarda: `enable trigger user` religa TODOS os gatilhos de usuário; se algum estiver desligado à mão, a migration
+-- o religaria sem querer. Aborta antes de mexer em qualquer coisa.
+do $$
+declare
+  v_desligado text;
+begin
+  select string_agg(tgname, ', ' order by tgname) into v_desligado
+  from pg_trigger
+  where tgrelid = 'public.negocios'::regclass and not tgisinternal and tgenabled = 'D';
+  if v_desligado is not null then
+    raise exception 'Migration abortada: gatilho(s) de public.negocios desligado(s) à mão (%). Religue ou remova antes de aplicar, senão o preenchimento os religaria sem querer.', v_desligado;
+  end if;
+end;
+$$;
+
 alter table public.negocios disable trigger user;
 update public.negocios set qualif_forma_pagamento = 'financiamento'
   where qualif_busca_financiamento and qualif_forma_pagamento is null;
@@ -336,3 +354,66 @@ as $$
 $$;
 revoke all on function public.temperatura_negocios(uuid[]) from public, anon, service_role;
 grant execute on function public.temperatura_negocios(uuid[]) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Lista de repasse do Painel (gestor/admin): as 4 perguntas
+-- ---------------------------------------------------------------------------
+
+-- Mesma regra de acesso de 20261009110000 (admin ou gestor com `pode_responder_handoff`) e mesma lista restrita:
+-- nada de texto livre ("quem participa da decisão", observações), telefone, e-mail, valor ou documento. O retorno
+-- muda (colunas congeladas saem, `forma_pagamento` entra), então a função é recriada.
+drop function public.oportunidades_pendentes_equipe(uuid);
+create function public.oportunidades_pendentes_equipe(p_empresa_id uuid)
+returns table (
+  handoff_id uuid,
+  negocio_id uuid,
+  negocio_numero integer,
+  contato_nome text,
+  contato_cidade text,
+  contato_uf text,
+  telefone_informado boolean,
+  sdr_nome text,
+  destinatario_nome text,
+  enviado_em timestamptz,
+  status_qualificacao text,
+  tipo_cliente text,
+  prazo_instalacao text,
+  e_decisor boolean,
+  forma_pagamento text,
+  orcamento_outra_empresa boolean
+)
+language sql stable security definer set search_path = ''
+as $$
+  select
+    h.id,
+    n.id,
+    n.numero,
+    c.nome,
+    c.cidade,
+    c.uf,
+    nullif(c.telefone, '') is not null,
+    ps.nome,
+    pd.nome,
+    h.created_at,
+    h.status_qualificacao,
+    h.qualificacao_snapshot ->> 'tipo_cliente',
+    h.qualificacao_snapshot ->> 'prazo_instalacao',
+    (h.qualificacao_snapshot ->> 'e_decisor')::boolean,
+    h.qualificacao_snapshot ->> 'forma_pagamento',
+    (h.qualificacao_snapshot ->> 'orcamento_outra_empresa')::boolean
+  from public.handoffs h
+  join public.negocios n on n.id = h.negocio_id and n.empresa_id = h.empresa_id
+  join public.contatos c on c.id = h.contato_id and c.empresa_id = h.empresa_id
+  join public.empresa_membros md on md.id = h.para_membro_id
+  left join public.perfis pd on pd.id = md.user_id
+  left join public.empresa_membros ms on ms.id = h.de_membro_id
+  left join public.perfis ps on ps.id = ms.user_id
+  where h.empresa_id = p_empresa_id
+    and h.status = 'pendente'
+    and public.tem_papel(p_empresa_id, '{admin,gestor}')
+    and public.pode_responder_handoff(h.id)
+  order by h.created_at;
+$$;
+
+revoke all on function public.oportunidades_pendentes_equipe(uuid) from public, anon, authenticated, service_role;
+grant execute on function public.oportunidades_pendentes_equipe(uuid) to authenticated;

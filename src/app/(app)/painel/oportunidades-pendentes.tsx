@@ -4,7 +4,13 @@ import { useActionState, useState } from "react";
 import { Botao, Mensagem, Selo } from "@/components/ui";
 import { tempoDesde } from "@/lib/formatacao";
 import { aceitarHandoff, devolverHandoff } from "@/lib/acoes/negocios";
-import { ROTULO_PRAZO_INSTALACAO_QUALIF, ROTULO_TIPO_CLIENTE_QUALIF, type PrazoInstalacaoQualif, type TipoClienteQualif } from "@/lib/tipos";
+import {
+  FORMAS_PAGAMENTO_QUALIF,
+  ROTULO_CURTO_PRAZO_INSTALACAO,
+  ROTULO_TIPO_CLIENTE_QUALIF,
+  type PrazoInstalacaoQualif,
+  type TipoClienteQualif,
+} from "@/lib/tipos";
 
 /**
  * Uma linha de oportunidades_pendentes_equipe (só as colunas autorizadas pela função). Sem textos
@@ -24,16 +30,16 @@ export type OportunidadePendente = {
   enviado_em: string;
   status_qualificacao: string;
   tipo_cliente: string | null;
-  possui_conta_energia: boolean | null;
-  imovel_proprio: boolean | null;
   prazo_instalacao: string | null;
-  busca_financiamento: boolean | null;
-  orcamento_outra_empresa: boolean | null;
   e_decisor: boolean | null;
-  outro_decisor: boolean | null;
+  forma_pagamento: string | null;
+  orcamento_outra_empresa: boolean | null;
 };
 
 const simNao = (v: boolean | null) => (v === true ? "Sim" : v === false ? "Não" : "Não informado");
+/** Perfil do lead em 4 perguntas: "Ele mesmo" é decisor (`true`); "Com outra pessoa", não. */
+const quemDecide = (v: boolean | null) => (v === true ? "Ele mesmo" : v === false ? "Com outra pessoa" : "Não informado");
+const comoPaga = (v: string | null) => (v ? (FORMAS_PAGAMENTO_QUALIF.find((f) => f.valor === v)?.rotulo ?? v) : "Não informado");
 
 function Info({ rotulo, valor }: { rotulo: string; valor: string }) {
   return (
@@ -74,16 +80,13 @@ function Item({ o, agoraMs }: { o: OportunidadePendente; agoraMs: number }) {
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
         <Info rotulo="Tipo de cliente" valor={o.tipo_cliente ? (ROTULO_TIPO_CLIENTE_QUALIF[o.tipo_cliente as TipoClienteQualif] ?? o.tipo_cliente) : "Não informado"} />
         <Info
-          rotulo="Prazo para instalar"
-          valor={o.prazo_instalacao ? (ROTULO_PRAZO_INSTALACAO_QUALIF[o.prazo_instalacao as PrazoInstalacaoQualif] ?? o.prazo_instalacao) : "Não informado"}
+          rotulo="Quer instalar"
+          valor={o.prazo_instalacao ? (ROTULO_CURTO_PRAZO_INSTALACAO[o.prazo_instalacao as PrazoInstalacaoQualif] ?? o.prazo_instalacao) : "Não informado"}
         />
-        <Info rotulo="É o decisor?" valor={simNao(o.e_decisor)} />
-        <Info rotulo="Outro decisor?" valor={simNao(o.outro_decisor)} />
+        <Info rotulo="Quem decide" valor={quemDecide(o.e_decisor)} />
+        <Info rotulo="Como paga" valor={comoPaga(o.forma_pagamento)} />
+        <Info rotulo="Outro orçamento?" valor={simNao(o.orcamento_outra_empresa)} />
         <Info rotulo="Telefone informado" valor={o.telefone_informado ? "Sim" : "Não"} />
-        <Info rotulo="Conta de energia" valor={simNao(o.possui_conta_energia)} />
-        <Info rotulo="Imóvel próprio" valor={simNao(o.imovel_proprio)} />
-        <Info rotulo="Busca financiamento" valor={simNao(o.busca_financiamento)} />
-        <Info rotulo="Orçamento de outra empresa" valor={simNao(o.orcamento_outra_empresa)} />
       </dl>
 
       {respondido ? (

@@ -8942,20 +8942,17 @@ export type Database = {
       oportunidades_pendentes_equipe: {
         Args: { p_empresa_id: string };
         Returns: {
-          busca_financiamento: boolean;
           contato_cidade: string;
           contato_nome: string;
           contato_uf: string;
           destinatario_nome: string;
           e_decisor: boolean;
           enviado_em: string;
+          forma_pagamento: string;
           handoff_id: string;
-          imovel_proprio: boolean;
           negocio_id: string;
           negocio_numero: number;
           orcamento_outra_empresa: boolean;
-          outro_decisor: boolean;
-          possui_conta_energia: boolean;
           prazo_instalacao: string;
           sdr_nome: string;
           status_qualificacao: string;

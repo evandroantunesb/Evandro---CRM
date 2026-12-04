@@ -111,15 +111,12 @@ export function AbaVisao({ ficha, arquivamento }: { ficha: Ficha; arquivamento: 
                 snapshot={(ultimoHandoff.qualificacao_snapshot ?? {}) as Record<string, string | boolean | null>}
                 atual={{
                   tipo_cliente: negocio.qualif_tipo_cliente,
-                  possui_conta_energia: negocio.qualif_possui_conta_energia,
                   distribuidora: negocio.qualif_distribuidora,
-                  imovel_proprio: negocio.qualif_imovel_proprio,
                   objetivo: negocio.qualif_objetivo,
                   prazo_instalacao: negocio.qualif_prazo_instalacao,
-                  busca_financiamento: negocio.qualif_busca_financiamento,
+                  forma_pagamento: negocio.qualif_forma_pagamento,
                   orcamento_outra_empresa: negocio.qualif_orcamento_outra_empresa,
                   e_decisor: negocio.qualif_e_decisor,
-                  outro_decisor: negocio.qualif_outro_decisor,
                   participantes_decisao: negocio.qualif_participantes_decisao,
                 }}
                 enviadoEm={ultimoHandoff.created_at}
