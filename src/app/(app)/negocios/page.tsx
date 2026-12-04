@@ -15,6 +15,10 @@ import { COOKIE_VISAO_NEGOCIOS, exigirPapel } from "@/lib/sessao";
 import { FILTRAR_NEGOCIOS_POR_RESPONSAVEL, FUNIL, NEGOCIOS, REGRAS_TEMPERATURA, pode } from "@/lib/permissoes";
 import { criarClienteServidor } from "@/lib/supabase/server";
 import { carregarTemperaturas, type Temperatura, type TemperaturaNegocio } from "@/lib/temperatura";
+import { dadosDoCartao } from "@/lib/cartao-negocio";
+import { informadaDe, carregarPrevisoesFechamento } from "@/lib/forecast-dados";
+import { carregarLeadsParados, type LeadParado } from "@/lib/leads-parados";
+import { registrarErro } from "@/lib/log";
 import { NovoNegocio } from "@/components/novo-negocio";
 import { eletropostoDisponivel } from "@/lib/eletroposto-servidor";
 import { areaLigada } from "@/lib/telas-empresa";
@@ -64,7 +68,7 @@ export default async function Negocios({ searchParams }: PageProps<"/negocios">)
     .from("negocios")
     .select(
       `id, numero, titulo, valor, etapa_id, etapa_desde, updated_at, origem_id, responsavel_id, fechado_em, motivo_perda_id,
-       arquivado_em, motivo_arquivamento, contatos!inner(nome, telefone, email), negocio_etiquetas${etiqueta ? "!inner" : ""}(etiqueta_id)`,
+       arquivado_em, motivo_arquivamento, fechamento_previsto, fechamento_previsto_em, qualif_prazo_instalacao, qualif_e_decisor, contatos!inner(nome, telefone, email), negocio_etiquetas${etiqueta ? "!inner" : ""}(etiqueta_id)`,
     )
     .eq("empresa_id", atual.empresaId)
     .eq("funil_id", funil.id);
@@ -99,19 +103,8 @@ export default async function Negocios({ searchParams }: PageProps<"/negocios">)
     );
   }
   const trintaDiasAtras = dataLimite(30);
-  const [{ data }, { data: pendentes }, { data: notas }, { count: ganhos30d }, { count: perdidos30d }] = await Promise.all([
+  const [{ data }, { count: ganhos30d }, { count: perdidos30d }, parados] = await Promise.all([
     consulta,
-    // Tarefas em aberto dos negócios, para o indicador de próxima ação no card.
-    supabase
-      .from("tarefas")
-      .select("negocio_id, vence_em, titulo")
-      .eq("empresa_id", atual.empresaId)
-      .is("concluida_em", null)
-      .not("negocio_id", "is", null)
-      .order("vence_em")
-      .limit(5000),
-    // Contagem de comentários (notas) por negócio, pro ícone de balão no card.
-    supabase.from("notas").select("negocio_id").eq("empresa_id", atual.empresaId).limit(5000),
     // Contagens pra taxa de conversão (só faz sentido na visão "aberto").
     status === "aberto"
       ? supabase
@@ -131,11 +124,51 @@ export default async function Negocios({ searchParams }: PageProps<"/negocios">)
           .eq("status", "perdido")
           .gte("fechado_em", trintaDiasAtras)
       : { count: 0 },
+    // Parados não dependem dos negócios do quadro; só em negócio aberto.
+    // Parados não dependem dos negócios do quadro; só em negócio aberto. Se falhar, o quadro segue sem o aviso.
+    status === "aberto"
+      ? carregarLeadsParados(supabase, atual.empresaId, { diasLimite: config.diasConsideradoParado }).catch((erro) => {
+          registrarErro("Negócios: não foi possível carregar os leads parados.", erro);
+          return [] as LeadParado[];
+        })
+      : ([] as LeadParado[]),
   ]);
 
-  // Temperatura só existe para negócio aberto (o banco ignora os demais).
-  const temperaturas = status === "aberto" ? await carregarTemperaturas(supabase, (data ?? []).map((n) => n.id)) : new Map();
-  let cards = montarCards(data ?? [], config, pendentes ?? [], notas ?? [], temperaturas);
+  // Tarefas em aberto e notas só dos negócios do quadro, em lotes: uma consulta da empresa inteira passa das 1000 linhas
+  // que o PostgREST devolve e faria o cartão dizer "sem próximo passo" para quem tem tarefa.
+  const idsDoQuadro = (data ?? []).map((n) => n.id);
+  // Temperatura e previsão de fechamento só existem para negócio aberto; carregam em paralelo.
+  const [pendentes, notas, temperaturas, previsoes] = await Promise.all([
+    // Tarefas em aberto dos negócios, para o indicador de próxima ação no card (a primeira de cada negócio é a próxima).
+    lerPorNegocio(idsDoQuadro, (lote, de, ate) =>
+      supabase
+        .from("tarefas")
+        .select("negocio_id, vence_em, titulo")
+        .eq("empresa_id", atual.empresaId)
+        .in("negocio_id", lote)
+        .is("concluida_em", null)
+        .order("vence_em")
+        .order("id")
+        .range(de, ate),
+    ),
+    // Contagem de comentários (notas) por negócio, pro ícone de balão no card.
+    lerPorNegocio(idsDoQuadro, (lote, de, ate) =>
+      supabase.from("notas").select("negocio_id").eq("empresa_id", atual.empresaId).in("negocio_id", lote).order("id").range(de, ate),
+    ),
+    status === "aberto" ? carregarTemperaturas(supabase, idsDoQuadro) : new Map<string, TemperaturaNegocio>(),
+    status === "aberto"
+      ? carregarPrevisoesFechamento(
+          supabase,
+          atual.empresaId,
+          (data ?? []).map((n) => ({ id: n.id, dataInformada: informadaDe(n) })),
+        ).catch((erro) => {
+          // O cartão não derruba a página de Negócios: sem as previsões, ele só fica sem a data prevista.
+          registrarErro("Negócios: não foi possível carregar as previsões de fechamento.", erro);
+          return new Map<string, { data: string; estimada: boolean }>();
+        })
+      : new Map<string, { data: string; estimada: boolean }>(),
+  ]);
+  let cards = montarCards(data ?? [], config, pendentes, notas, temperaturas, previsoes, parados, status === "aberto");
   if (atrasados) cards = cards.filter((c) => c.tarefa === "atrasada");
   if (semProxima) cards = cards.filter((c) => c.tarefa === "nenhuma");
   // Contagem dos chips com os demais filtros aplicados, antes do filtro de temperatura.
@@ -452,6 +485,10 @@ type LinhaNegocio = {
   updated_at: string;
   origem_id: string | null;
   responsavel_id: string | null;
+  fechamento_previsto: string | null;
+  fechamento_previsto_em: string | null;
+  qualif_prazo_instalacao: string | null;
+  qualif_e_decisor: boolean | null;
   fechado_em: string | null;
   motivo_perda_id: string | null;
   arquivado_em: string | null;
@@ -462,24 +499,62 @@ type LinhaNegocio = {
 
 type Configuracao = Awaited<ReturnType<typeof carregarConfiguracao>>;
 
+/** Linhas por página do PostgREST (`max_rows`) e ids por consulta (a lista vai na URL). */
+const PAGINA = 1000;
+const LOTE = 200;
+
+/**
+ * Lê as linhas ligadas a cada negócio em lotes de ids, paginando cada lote até vir uma página incompleta. Dentro de um
+ * lote a ordem é a da consulta; como os lotes não repartem negócios, a ordem por negócio se mantém. Erro de leitura
+ * registra e devolve `null` (a página de Negócios não cai por causa do cartão): quem usa o resultado não pode afirmar
+ * nada com o dado que faltou, nem "sem próximo passo" nem "0 comentários".
+ */
+async function lerPorNegocio<T>(
+  ids: string[],
+  ler: (lote: string[], de: number, ate: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+): Promise<T[] | null> {
+  const linhas: T[] = [];
+  for (let i = 0; i < ids.length; i += LOTE) {
+    const lote = ids.slice(i, i + LOTE);
+    for (let de = 0; ; de += PAGINA) {
+      const { data, error } = await ler(lote, de, de + PAGINA - 1);
+      if (error) {
+        registrarErro("Negócios: não foi possível carregar tarefas ou notas dos cartões.", error);
+        return null;
+      }
+      linhas.push(...(data ?? []));
+      if ((data?.length ?? 0) < PAGINA) break;
+    }
+  }
+  return linhas;
+}
+
 function montarCards(
   linhas: LinhaNegocio[],
   config: Configuracao,
-  pendentes: { negocio_id: string | null; vence_em: string; titulo: string }[],
-  notas: { negocio_id: string }[],
+  pendentes: { negocio_id: string | null; vence_em: string; titulo: string }[] | null,
+  notas: { negocio_id: string }[] | null,
   temperaturas: Map<string, TemperaturaNegocio>,
+  previsoes: Map<string, { data: string; estimada: boolean }>,
+  parados: LeadParado[],
+  aberto: boolean,
 ): Card[] {
   const nomeMembro = new Map(config.membros.map((m) => [m.id, m.nome]));
   const nomeOrigem = new Map(config.origens.map((o) => [o.id, o.nome]));
   const etiquetas = new Map(config.etiquetas.map((e) => [e.id, e]));
   // Vêm ordenadas pelo prazo: a primeira de cada negócio é a próxima.
   const proxima = new Map<string, { vence_em: string; titulo: string }>();
-  for (const t of pendentes) if (t.negocio_id && !proxima.has(t.negocio_id)) proxima.set(t.negocio_id, t);
+  for (const t of pendentes ?? []) if (t.negocio_id && !proxima.has(t.negocio_id)) proxima.set(t.negocio_id, t);
   const contagemNotas = new Map<string, number>();
-  for (const n of notas) contagemNotas.set(n.negocio_id, (contagemNotas.get(n.negocio_id) ?? 0) + 1);
+  for (const n of notas ?? []) contagemNotas.set(n.negocio_id, (contagemNotas.get(n.negocio_id) ?? 0) + 1);
+  // Sem as tarefas não dá para dizer "sem próximo passo": o aviso de parado (que o inclui) também fica de fora.
+  const ultimaAtividade = new Map(pendentes ? parados.map((p) => [p.id, p.ultimaAtividadeEm]) : []);
+  const etapaPorId = new Map(config.etapas.map((e) => [e.id, e]));
   const agora = Date.now();
   return linhas.map((n) => {
     const tarefaProxima = proxima.get(n.id);
+    const temperatura = temperaturas.get(n.id) ?? null;
+    const chanceBase = etapaPorId.get(n.etapa_id)?.chanceFechamento ?? null;
     return {
       id: n.id,
       numero: n.numero,
@@ -492,15 +567,19 @@ function montarCards(
       etapaId: n.etapa_id,
       desde: tempoDesde(n.etapa_desde, agora),
       atualizadoEm: n.updated_at,
-      tarefa: tarefaProxima ? situacaoPrazo(tarefaProxima.vence_em, agora) : "nenhuma",
+      tarefa: tarefaProxima ? situacaoPrazo(tarefaProxima.vence_em, agora) : pendentes ? "nenhuma" : "desconhecida",
       tarefaTitulo: tarefaProxima?.titulo ?? null,
       tarefaVenceEm: tarefaProxima?.vence_em ?? null,
       etiquetas: n.negocio_etiquetas.flatMap((ne) => {
         const e = etiquetas.get(ne.etiqueta_id);
         return e ? [{ id: e.id, nome: e.nome, cor: e.cor }] : [];
       }),
+      // Notas que falharam ao carregar: 0, que esconde o balão, em vez de um número que seria falso.
       comentarios: contagemNotas.get(n.id) ?? 0,
-      temperatura: temperaturas.get(n.id) ?? null,
+      temperatura,
+      ...dadosDoCartao(n.id, { aberto, chanceBase, temperatura: temperatura?.temperatura ?? null, previsoes, ultimaAtividade, agora }),
+      prazoInstalacao: n.qualif_prazo_instalacao,
+      eDecisor: n.qualif_e_decisor,
     };
   });
 }

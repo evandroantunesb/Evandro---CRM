@@ -120,6 +120,27 @@ export function PerfilLead({
   const contador = useRef(0);
   const fila = useRef<Partial<Record<CampoPerfil, Promise<unknown>>>>({});
 
+  // Outra parte da ficha pode gravar respostas (ex.: "Salvar e mover" ao avançar de etapa): quando o servidor traz valores
+  // novos, a tela os mostra. Fica de fora enquanto há gravação aqui em andamento e o texto que a pessoa está digitando.
+  const aplicado = useRef<Respostas>(inicial);
+  useEffect(() => {
+    if (salvando > 0) return;
+    const anterior = aplicado.current;
+    aplicado.current = inicial;
+    const novas: Partial<Respostas> = {};
+    for (const chave of Object.keys(inicial) as (keyof Respostas)[]) {
+      if (inicial[chave] === anterior[chave] || inicial[chave] === confirmado.current[chave]) continue;
+      if ((chave === "participantes" || chave === "observacoes") && respostas[chave].trim() !== confirmado.current[chave].trim()) continue;
+      Object.assign(novas, { [chave]: inicial[chave] });
+    }
+    if (!Object.keys(novas).length) return;
+    confirmado.current = { ...confirmado.current, ...novas };
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a tela espelha o que o servidor trouxe de outra parte da ficha
+    setRespostas((r) => ({ ...r, ...novas }));
+    // As chaves de `inicial` entram uma a uma: a mudança é de valor, não de identidade do objeto.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [salvando, inicial.prazo, inicial.decisor, inicial.pagamento, inicial.orcamento, inicial.participantes, inicial.observacoes]);
+
   const bloqueado = somenteLeitura != null;
   // Chegou por um link com a pergunta no endereço (ex.: "Responder" do bloco "O lead" vindo de outra aba): abre e foca.
   useEffect(() => {

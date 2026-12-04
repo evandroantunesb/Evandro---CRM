@@ -1,6 +1,7 @@
 import "server-only";
 import { carregarLeadsParados, type LeadParado } from "@/lib/leads-parados";
 import { carregarLeadsSemContato, type LeadSemContato } from "@/lib/leads-sem-contato";
+import { registrarErro } from "@/lib/log";
 import { carregarPropostasParadas, type PropostaParada } from "@/lib/propostas-paradas";
 import { criarClienteServidor } from "@/lib/supabase/server";
 import type { Configuracao } from "@/lib/crm";
@@ -58,7 +59,13 @@ export async function carregarTarefasAtrasadasLista(empresaId: string, config: C
 /** Negócios abertos sem mudança de etapa nem nota nova há dias — mesma regra de [[carregarLeadsParados]], empresa toda. */
 export async function carregarLeadsParadosPainel(empresaId: string, diasLimite: number): Promise<LeadParado[]> {
   const supabase = await criarClienteServidor();
-  return carregarLeadsParados(supabase, empresaId, { diasLimite });
+  try {
+    return await carregarLeadsParados(supabase, empresaId, { diasLimite });
+  } catch (erro) {
+    // O painel não cai por causa de um card: sem a lista, ele mostra zero parados e o erro fica no log.
+    registrarErro("Painel: não foi possível carregar os leads parados.", erro);
+    return [];
+  }
 }
 
 /** Negócios abertos com proposta gerada sem atividade há dias — mesma regra de [[carregarPropostasParadas]], empresa toda. */

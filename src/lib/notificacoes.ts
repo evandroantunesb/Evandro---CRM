@@ -2,6 +2,7 @@ import "server-only";
 import { contarAtribuicoesPendentes } from "@/lib/distribuicao-leads";
 import { carregarLeadsParados } from "@/lib/leads-parados";
 import { carregarLeadsSemContato } from "@/lib/leads-sem-contato";
+import { registrarErro } from "@/lib/log";
 import { carregarPropostasParadas } from "@/lib/propostas-paradas";
 import type { ContagemPendencias } from "@/lib/pendencias";
 import { escopoPendencias } from "@/lib/permissoes";
@@ -100,7 +101,13 @@ export async function contarPendencias(
   const vazio = Promise.resolve([] as unknown[]);
   const [leadsSemContato, leadsParados, propostasParadas, tarefasAtrasadas, leadsADistribuir] = await Promise.all([
     escopo.negocios ? carregarLeadsSemContato(supabase, empresaId, { ...filtro, horasLimite: horasConsideradoSemContato }) : vazio,
-    escopo.negocios ? carregarLeadsParados(supabase, empresaId, { ...filtro, diasLimite: diasConsideradoParado }) : vazio,
+    escopo.negocios
+      ? carregarLeadsParados(supabase, empresaId, { ...filtro, diasLimite: diasConsideradoParado }).catch((erro) => {
+          // O contador de avisos não derruba a página: sem a lista, conta zero parados e registra o erro.
+          registrarErro("Notificações: não foi possível carregar os leads parados.", erro);
+          return [] as unknown[];
+        })
+      : vazio,
     escopo.negocios ? carregarPropostasParadas(supabase, empresaId, { ...filtro, diasLimite: diasConsideradoParado }) : vazio,
     escopo.tarefas ? consultaTarefas.then(({ count }) => count ?? 0) : Promise.resolve(0),
     // Leads a distribuir são só da gestão comercial (SDR e vendedor não aprovam atribuição).

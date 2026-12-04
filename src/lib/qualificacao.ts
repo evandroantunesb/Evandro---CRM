@@ -67,3 +67,26 @@ export function alternarResposta<T extends string | boolean>(atual: T | null, to
 export function valorAposFalha<T>(tipo: "botao" | "texto", confirmado: T, mostrado: T): T {
   return tipo === "botao" ? confirmado : mostrado;
 }
+
+/** Perguntas do perfil que o CRM faz na hora de avançar de etapa. */
+export type PerguntaEtapa = "prazo" | "decisor";
+
+/** Chance mínima (%) da etapa de destino para o CRM perguntar o que falta do perfil (decisão de 04/12/2026). */
+const CHANCE_MINIMA_PERGUNTA = 40;
+
+/**
+ * Perguntas que faltam ao avançar para uma etapa: só quando o destino vem depois da origem, não fecha o negócio
+ * e tem chance de 40% ou mais; devolve as ainda sem resposta (prazo, depois decisor). O "não" do decisor é resposta.
+ */
+export function perguntasAoAvancar(
+  origem: { ordem: number },
+  destino: { ordem: number; chance: number | null; fechaComo?: "ganho" | "perdido" | null },
+  negocio: { prazo: string | null; eDecisor: boolean | null },
+): PerguntaEtapa[] {
+  if (destino.ordem <= origem.ordem || destino.fechaComo) return [];
+  if (destino.chance === null || destino.chance < CHANCE_MINIMA_PERGUNTA) return [];
+  const faltam: PerguntaEtapa[] = [];
+  if (negocio.prazo === null) faltam.push("prazo");
+  if (negocio.eDecisor === null) faltam.push("decisor");
+  return faltam;
+}

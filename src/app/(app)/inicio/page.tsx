@@ -27,6 +27,7 @@ import { contarAtribuicoesPendentes } from "@/lib/distribuicao-leads";
 import { calcularNivel, responsavelCongeladoPorNegocio } from "@/lib/gamificacao";
 import { carregarDescontosParaAprovar } from "@/lib/descontos";
 import { carregarLeadsParados } from "@/lib/leads-parados";
+import { registrarErro } from "@/lib/log";
 import { carregarLeadsSemContato } from "@/lib/leads-sem-contato";
 import { calcularProgresso, calcularRealizado, type Meta } from "@/lib/metas";
 import { carregarPropostasParadas } from "@/lib/propostas-paradas";
@@ -275,7 +276,11 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
   const filtroResponsavel = pessoal ? { responsavelId: atual.membroId } : {};
   const [leadsSemContato, leadsParados, propostasParadas, leadsADistribuir, descontosParaAprovar] = await Promise.all([
     carregarLeadsSemContato(supabase, atual.empresaId, { ...filtroResponsavel, horasLimite: config.horasConsideradoSemContato }),
-    carregarLeadsParados(supabase, atual.empresaId, { ...filtroResponsavel, diasLimite: config.diasConsideradoParado }),
+    carregarLeadsParados(supabase, atual.empresaId, { ...filtroResponsavel, diasLimite: config.diasConsideradoParado }).catch((erro) => {
+      // O Início não cai por causa dos parados: sem a lista, mostra nenhum e registra o erro.
+      registrarErro("Início: não foi possível carregar os leads parados.", erro);
+      return [] as Awaited<ReturnType<typeof carregarLeadsParados>>;
+    }),
     carregarPropostasParadas(supabase, atual.empresaId, { ...filtroResponsavel, diasLimite: config.diasConsideradoParado }),
     // Fila de distribuição: só admin/gestor decidem (nas duas visões, é tarefa de quem distribui).
     podeVerEquipe ? contarAtribuicoesPendentes(supabase, atual.empresaId) : Promise.resolve(0),

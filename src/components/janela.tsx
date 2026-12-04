@@ -14,12 +14,15 @@ export function Janela({
   aberta,
   aoFechar,
   titulo,
+  sobretitulo,
   children,
   fechaSoPelosBotoes = false,
 }: {
   aberta: boolean;
   aoFechar: () => void;
   titulo: string;
+  /** Linha pequena acima do título (ex.: "Cliente → Etapa"); sem ela a janela fica como sempre foi. */
+  sobretitulo?: ReactNode;
   children: ReactNode;
   fechaSoPelosBotoes?: boolean;
 }) {
@@ -59,9 +62,21 @@ export function Janela({
       <div className="flex flex-col gap-4 px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] md:px-6 md:pt-6">
         <span aria-hidden className="mx-auto h-1 w-10 rounded-full bg-linha md:hidden" />
         <div className="flex items-center justify-between gap-3">
-          <h2 id={idTitulo} className="text-lg font-semibold tracking-tight text-texto">
-            {titulo}
-          </h2>
+          {(() => {
+            const cabecalho = (
+              <h2 id={idTitulo} className="text-lg font-semibold tracking-tight text-texto">
+                {titulo}
+              </h2>
+            );
+            return sobretitulo ? (
+              <div className="flex min-w-0 flex-col gap-1">
+                <p className="text-[13px] text-texto-2">{sobretitulo}</p>
+                {cabecalho}
+              </div>
+            ) : (
+              cabecalho
+            );
+          })()}
           <button
             type="button"
             onClick={aoFechar}
