@@ -83,6 +83,7 @@ export function Cabecalho({ ficha, fechamento }: { ficha: Ficha; fechamento: Rea
                 etapas={config.etapas.filter((e) => e.funilId === negocio.funil_id && e.ativa)}
                 motivos={config.motivos}
                 negocio={{ prazoInstalacao: negocio.qualif_prazo_instalacao, eDecisor: negocio.qualif_e_decisor }}
+                clienteNome={contato.nome}
                 naFaixa
               />
             )}

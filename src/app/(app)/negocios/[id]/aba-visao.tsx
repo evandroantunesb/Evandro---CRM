@@ -72,6 +72,7 @@ export function AbaVisao({ ficha, arquivamento }: { ficha: Ficha; arquivamento: 
                   motivos={config.motivos}
                   podeFechar={pode(atual.papel, FECHAR_NEGOCIO)}
                   negocio={{ prazoInstalacao: negocio.qualif_prazo_instalacao, eDecisor: negocio.qualif_e_decisor }}
+                  clienteNome={contato.nome}
                 />
               )}
               <EdicaoDados ficha={ficha} secao="comercial" />

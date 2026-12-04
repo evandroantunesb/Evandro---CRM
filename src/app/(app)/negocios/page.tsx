@@ -506,18 +506,22 @@ const LOTE = 200;
 /**
  * Lê as linhas ligadas a cada negócio em lotes de ids, paginando cada lote até vir uma página incompleta. Dentro de um
  * lote a ordem é a da consulta; como os lotes não repartem negócios, a ordem por negócio se mantém. Erro de leitura
- * estoura: dado faltando mostraria tarefa e comentários errados no cartão.
+ * registra e devolve `null` (a página de Negócios não cai por causa do cartão): quem usa o resultado não pode afirmar
+ * nada com o dado que faltou, nem "sem próximo passo" nem "0 comentários".
  */
 async function lerPorNegocio<T>(
   ids: string[],
   ler: (lote: string[], de: number, ate: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
-): Promise<T[]> {
+): Promise<T[] | null> {
   const linhas: T[] = [];
   for (let i = 0; i < ids.length; i += LOTE) {
     const lote = ids.slice(i, i + LOTE);
     for (let de = 0; ; de += PAGINA) {
       const { data, error } = await ler(lote, de, de + PAGINA - 1);
-      if (error) throw new Error(`Não foi possível carregar os dados dos cartões: ${error.message}`);
+      if (error) {
+        registrarErro("Negócios: não foi possível carregar tarefas ou notas dos cartões.", error);
+        return null;
+      }
       linhas.push(...(data ?? []));
       if ((data?.length ?? 0) < PAGINA) break;
     }
@@ -528,8 +532,8 @@ async function lerPorNegocio<T>(
 function montarCards(
   linhas: LinhaNegocio[],
   config: Configuracao,
-  pendentes: { negocio_id: string | null; vence_em: string; titulo: string }[],
-  notas: { negocio_id: string }[],
+  pendentes: { negocio_id: string | null; vence_em: string; titulo: string }[] | null,
+  notas: { negocio_id: string }[] | null,
   temperaturas: Map<string, TemperaturaNegocio>,
   previsoes: Map<string, { data: string; estimada: boolean }>,
   parados: LeadParado[],
@@ -540,10 +544,11 @@ function montarCards(
   const etiquetas = new Map(config.etiquetas.map((e) => [e.id, e]));
   // Vêm ordenadas pelo prazo: a primeira de cada negócio é a próxima.
   const proxima = new Map<string, { vence_em: string; titulo: string }>();
-  for (const t of pendentes) if (t.negocio_id && !proxima.has(t.negocio_id)) proxima.set(t.negocio_id, t);
+  for (const t of pendentes ?? []) if (t.negocio_id && !proxima.has(t.negocio_id)) proxima.set(t.negocio_id, t);
   const contagemNotas = new Map<string, number>();
-  for (const n of notas) contagemNotas.set(n.negocio_id, (contagemNotas.get(n.negocio_id) ?? 0) + 1);
-  const ultimaAtividade = new Map(parados.map((p) => [p.id, p.ultimaAtividadeEm]));
+  for (const n of notas ?? []) contagemNotas.set(n.negocio_id, (contagemNotas.get(n.negocio_id) ?? 0) + 1);
+  // Sem as tarefas não dá para dizer "sem próximo passo": o aviso de parado (que o inclui) também fica de fora.
+  const ultimaAtividade = new Map(pendentes ? parados.map((p) => [p.id, p.ultimaAtividadeEm]) : []);
   const etapaPorId = new Map(config.etapas.map((e) => [e.id, e]));
   const agora = Date.now();
   return linhas.map((n) => {
@@ -562,13 +567,14 @@ function montarCards(
       etapaId: n.etapa_id,
       desde: tempoDesde(n.etapa_desde, agora),
       atualizadoEm: n.updated_at,
-      tarefa: tarefaProxima ? situacaoPrazo(tarefaProxima.vence_em, agora) : "nenhuma",
+      tarefa: tarefaProxima ? situacaoPrazo(tarefaProxima.vence_em, agora) : pendentes ? "nenhuma" : "desconhecida",
       tarefaTitulo: tarefaProxima?.titulo ?? null,
       tarefaVenceEm: tarefaProxima?.vence_em ?? null,
       etiquetas: n.negocio_etiquetas.flatMap((ne) => {
         const e = etiquetas.get(ne.etiqueta_id);
         return e ? [{ id: e.id, nome: e.nome, cor: e.cor }] : [];
       }),
+      // Notas que falharam ao carregar: 0, que esconde o balão, em vez de um número que seria falso.
       comentarios: contagemNotas.get(n.id) ?? 0,
       temperatura,
       ...dadosDoCartao(n.id, { aberto, chanceBase, temperatura: temperatura?.temperatura ?? null, previsoes, ultimaAtividade, agora }),

@@ -146,13 +146,13 @@ export function ListaNegocios({
                 </td>
                 <td className="px-3 py-2 whitespace-nowrap">{c.valor || "Não informado"}</td>
                 <td className="px-3 py-2 whitespace-nowrap">
-                  {c.tarefa !== "nenhuma" && c.tarefaVenceEm ? (
+                  {c.tarefa !== "nenhuma" && c.tarefa !== "desconhecida" && c.tarefaVenceEm ? (
                     <span className={c.tarefa === "atrasada" ? "font-medium text-red-700" : "text-zinc-700"}>
                       {c.tarefaTitulo ? `${c.tarefaTitulo} — ` : ""}
                       {formatarDataHora(c.tarefaVenceEm)}
                     </span>
                   ) : (
-                    <span className="text-zinc-400">Sem próxima atividade</span>
+                    <span className="text-zinc-400">{c.tarefa === "desconhecida" ? "—" : "Sem próxima atividade"}</span>
                   )}
                 </td>
                 <td className="px-3 py-2 whitespace-nowrap text-zinc-500">{formatarDataHora(c.atualizadoEm)}</td>
@@ -164,6 +164,7 @@ export function ListaNegocios({
                     compacto
                     motivos={motivos}
                     negocio={{ prazoInstalacao: c.prazoInstalacao, eDecisor: c.eDecisor }}
+                    clienteNome={c.contato}
                   />
                 </td>
               </tr>

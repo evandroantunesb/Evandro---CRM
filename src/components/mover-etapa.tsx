@@ -44,6 +44,7 @@ export function MoverEtapa({
   motivos = [],
   naFaixa = false,
   negocio,
+  clienteNome,
   aoGravarRespostas,
 }: {
   negocioId: string;
@@ -56,6 +57,8 @@ export function MoverEtapa({
   naFaixa?: boolean;
   /** Prazo e decisor já respondidos; sem isso a mudança de etapa não pergunta o perfil. */
   negocio?: NegocioPerfil;
+  /** Nome do cliente, para a linha "Cliente → Etapa" do popup com perguntas. */
+  clienteNome?: string;
   /** Chamado com as respostas do perfil gravadas junto com a mudança, para quem guarda cópia do negócio. */
   aoGravarRespostas?: (respostas: RespostasEtapa) => void;
 }) {
@@ -145,6 +148,7 @@ export function MoverEtapa({
       {destinoPendente && (
         <ModalComentarioEtapa
           negocioId={negocioId}
+          clienteNome={clienteNome}
           etapaId={destinoPendente.id}
           etapaNome={destinoPendente.nome}
           precisaMotivoPerda={destinoPendente.fechaComo === "perdido"}
@@ -169,6 +173,7 @@ export function AvancarEtapa({
   motivos = [],
   podeFechar,
   negocio,
+  clienteNome,
 }: {
   negocioId: string;
   etapaAtualId: string;
@@ -177,6 +182,8 @@ export function AvancarEtapa({
   motivos?: MotivoDisponivel[];
   /** Prazo e decisor já respondidos; sem isso o avanço não pergunta o perfil. */
   negocio?: NegocioPerfil;
+  /** Nome do cliente, para a linha "Cliente → Etapa" do popup com perguntas. */
+  clienteNome?: string;
   /** Falso para o SDR: etapa que fecha o negócio sozinha não aparece como próxima. */
   podeFechar: boolean;
 }) {
@@ -203,6 +210,7 @@ export function AvancarEtapa({
       {confirmando && (
         <ModalComentarioEtapa
           negocioId={negocioId}
+          clienteNome={clienteNome}
           etapaId={proxima.id}
           etapaNome={proxima.nome}
           precisaMotivoPerda={proxima.fechaComo === "perdido"}

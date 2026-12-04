@@ -16,6 +16,9 @@ import { carregarLeadsParados } from "@/lib/leads-parados";
 import type { Database } from "@/lib/supabase/database.types";
 import { carregarTemperaturas } from "@/lib/temperatura";
 
+/** Linhas por página do PostgREST (`max_rows`). */
+const PAGINA_NEGOCIOS = 1000;
+
 /**
  * Dados do Forecast: negócios abertos que a pessoa enxerga (RLS: vendedor e SDR os próprios, gestor a equipe, admin
  * todos), com a chance da etapa, a temperatura e se está parado; e as metas de receita que cobrem os três meses.
@@ -30,13 +33,32 @@ export async function carregarForecast(
   const meses = mesesDoForecast(hoje);
   const fimDoPeriodo = fimDoMes(meses[2]);
 
-  let consulta = supabase
-    .from("negocios")
-    .select("id, numero, titulo, valor, fechamento_previsto, fechamento_previsto_em, etapa_id, responsavel_id, contatos(nome)")
-    .eq("empresa_id", empresaId)
-    .eq("status", "aberto")
-    .is("arquivado_em", null);
-  if (responsavelId) consulta = consulta.eq("responsavel_id", responsavelId);
+  // Uma consulta nova a cada página: o construtor do Supabase não deve ser reaproveitado com outra faixa.
+  const consultaNegocios = () => {
+    let c = supabase
+      .from("negocios")
+      .select("id, numero, titulo, valor, fechamento_previsto, fechamento_previsto_em, etapa_id, responsavel_id, contatos(nome)")
+      .eq("empresa_id", empresaId)
+      .eq("status", "aberto")
+      .is("arquivado_em", null);
+    if (responsavelId) c = c.eq("responsavel_id", responsavelId);
+    return c;
+  };
+  // O PostgREST devolve no máximo 1000 linhas por resposta (`max_rows`, também em produção): lê em páginas, com ordem
+  // fixa, até vir uma página incompleta. Empresa pequena: uma consulta só, o mesmo resultado de antes.
+  const lerPagina = (de: number) =>
+    consultaNegocios()
+      .order("id")
+      .range(de, de + PAGINA_NEGOCIOS - 1);
+  const lerNegocios = async () => {
+    const linhas: NonNullable<Awaited<ReturnType<typeof lerPagina>>["data"]> = [];
+    for (let de = 0; ; de += PAGINA_NEGOCIOS) {
+      const { data, error } = await lerPagina(de);
+      if (error) throw error;
+      linhas.push(...(data ?? []));
+      if ((data?.length ?? 0) < PAGINA_NEGOCIOS) return linhas;
+    }
+  };
 
   let consultaMetas = supabase
     .from("metas")
@@ -48,14 +70,13 @@ export async function carregarForecast(
     .gte("periodo_fim", inicioDoMes(hoje));
   if (responsavelId) consultaMetas = consultaMetas.eq("membro_id", responsavelId);
 
-  const [{ data: negocios, error }, { data: metas, error: erroMetas }, parados, { data: ciclo, error: erroCiclo }] = await Promise.all([
-    consulta.limit(2000),
+  const [negocios, { data: metas, error: erroMetas }, parados, { data: ciclo, error: erroCiclo }] = await Promise.all([
+    lerNegocios(),
     consultaMetas,
     // Sem capturar o erro de propósito: se a lista de parados falhar, o Forecast falha em vez de incluir parados sem avisar.
     carregarLeadsParados(supabase, empresaId, { responsavelId, diasLimite: diasParado }),
     supabase.rpc("ciclo_proposta_ganho_dias", { p_empresa_id: empresaId }),
   ]);
-  if (error) throw error;
   if (erroMetas) throw erroMetas;
   if (erroCiclo) throw erroCiclo;
   const previsoes = await carregarPrevisoesFechamento(
@@ -137,15 +158,22 @@ export async function carregarPrevisoesFechamento(
 /** Dia (em São Paulo) do primeiro envio de proposta de cada negócio, para os que não têm data prevista. */
 async function primeirosEnvios(supabase: SupabaseClient<Database>, negocioIds: string[]) {
   const envios = new Map<string, string>();
-  // Em lotes: a lista de ids vai na URL da consulta.
+  // Em lotes: a lista de ids vai na URL da consulta. Cada lote é paginado (o PostgREST corta em 1000 linhas e um lote
+  // de 200 negócios pode ter mais emissões que isso).
   for (let i = 0; i < negocioIds.length; i += 200) {
-    const { data, error } = await supabase
-      .from("propostas_emissoes")
-      .select("negocio_id, emitida_em")
-      .in("negocio_id", negocioIds.slice(i, i + 200))
-      .order("emitida_em");
-    if (error) throw error;
-    for (const e of data ?? []) if (!envios.has(e.negocio_id)) envios.set(e.negocio_id, hojeEmSaoPaulo(Date.parse(e.emitida_em)));
+    const lote = negocioIds.slice(i, i + 200);
+    for (let de = 0; ; de += PAGINA_NEGOCIOS) {
+      const { data, error } = await supabase
+        .from("propostas_emissoes")
+        .select("negocio_id, emitida_em")
+        .in("negocio_id", lote)
+        .order("emitida_em")
+        .order("id")
+        .range(de, de + PAGINA_NEGOCIOS - 1);
+      if (error) throw error;
+      for (const e of data ?? []) if (!envios.has(e.negocio_id)) envios.set(e.negocio_id, hojeEmSaoPaulo(Date.parse(e.emitida_em)));
+      if ((data?.length ?? 0) < PAGINA_NEGOCIOS) break;
+    }
   }
   return envios;
 }

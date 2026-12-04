@@ -37,7 +37,7 @@ export type Card = {
   desde: string;
   atualizadoEm: string;
   /** Próxima tarefa em aberto do negócio. */
-  tarefa: "atrasada" | "hoje" | "futura" | "nenhuma";
+  tarefa: "atrasada" | "hoje" | "futura" | "nenhuma" | "desconhecida";
   tarefaTitulo: string | null;
   tarefaVenceEm: string | null;
   etiquetas: { id: string; nome: string; cor: string | null }[];
@@ -251,7 +251,7 @@ function ProximoPasso({ card }: { card: Card }) {
       </p>
     );
   }
-  const tom = { atrasada: "font-medium text-erro", hoje: "font-medium text-dourado-texto", futura: "text-texto", nenhuma: "text-texto" }[card.tarefa];
+  const tom = { atrasada: "font-medium text-erro", hoje: "font-medium text-dourado-texto", futura: "text-texto", nenhuma: "text-texto", desconhecida: "text-texto" }[card.tarefa];
   return (
     <p className={`mt-2.5 flex items-center gap-2 border-t border-linha pt-2.5 text-[13px] ${tom}`}>
       <CalendarDays size={14} className="shrink-0" aria-hidden />
@@ -300,6 +300,7 @@ function CardKanban({
           etiquetasMarcadas={card.etiquetas.map((e) => e.id)}
           motivos={motivos}
           negocio={{ prazoInstalacao: card.prazoInstalacao, eDecisor: card.eDecisor }}
+          clienteNome={card.contato}
           aoGravarRespostas={(respostas) => aoGravarRespostas(card.id, respostas)}
         />
       </div>

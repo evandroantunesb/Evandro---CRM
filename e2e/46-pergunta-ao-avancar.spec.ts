@@ -67,12 +67,19 @@ async function abrirFicha(page: Page, id: string) {
 
 test("Avançar para etapa de chance 40+ pergunta; 'Agora não, só mover' move sem gravar", async ({ page }) => {
   const { funilId, antes, destino } = await etapasDoFunil();
-  const id = await negocioNaEtapa(`Pergunta agora nao ${Date.now()}`, funilId, antes.id);
+  const cliente = `Pergunta agora nao ${Date.now()}`;
+  const id = await negocioNaEtapa(cliente, funilId, antes.id);
   await abrirFicha(page, id);
 
   await page.getByRole("button", { name: new RegExp(`^Avançar para ${destino.nome}`) }).click();
   const janela = page.getByRole("dialog");
-  await expect(janela.getByRole("heading", { name: `Duas perguntas antes de ${destino.nome}` })).toBeVisible();
+  const titulo = janela.getByRole("heading", { name: `Duas perguntas antes de ${destino.nome}` });
+  await expect(titulo).toBeVisible();
+  // A linha "Cliente → Etapa" do desenho fica acima do título.
+  const linhaCliente = janela.getByTestId("cliente-etapa");
+  await expect(linhaCliente).toHaveText(`${cliente} → ${destino.nome}`);
+  const [caixaLinha, caixaTitulo] = [await linhaCliente.boundingBox(), await titulo.boundingBox()];
+  expect(caixaLinha!.y).toBeLessThan(caixaTitulo!.y);
   await expect(janela.getByText("Elas ajudam a preparar a visita e a prever o fechamento.")).toBeVisible();
   await expect(janela.getByRole("group", { name: "Quando quer instalar?" })).toBeVisible();
   await expect(janela.getByRole("group", { name: "Quem decide?" })).toBeVisible();
@@ -142,6 +149,7 @@ test("Mover para trás não pergunta: o popup é o de sempre", async ({ page }) 
   const janela = page.getByRole("dialog");
   await expect(janela.getByRole("heading", { name: `Mover para “${primeira.nome}”` })).toBeVisible();
   await expect(janela.getByRole("group", { name: "Quando quer instalar?" })).toHaveCount(0);
+  await expect(janela.getByTestId("cliente-etapa")).toHaveCount(0);
   await expect(janela.getByRole("button", { name: "Salvar e mover" })).toHaveCount(0);
   await janela.getByLabel("Comentário sobre a mudança de etapa").fill("Voltou para refazer o contato");
   await janela.getByRole("button", { name: "Mover", exact: true }).click();

@@ -103,15 +103,16 @@ export function ModalComentarioEtapa({
     : `Mover para “${etapaNome}”`;
 
   return (
-    <Janela aberta aoFechar={aoCancelar} titulo={titulo} fechaSoPelosBotoes>
+    <Janela
+      aberta
+      aoFechar={aoCancelar}
+      titulo={titulo}
+      sobretitulo={comPerguntas && clienteNome ? <span data-testid="cliente-etapa">{`${clienteNome} → ${etapaNome}`}</span> : undefined}
+      fechaSoPelosBotoes
+    >
       {comPerguntas && (
         <>
-          {clienteNome && (
-            <p className="-mt-2 text-[13px] text-texto-2" data-testid="cliente-etapa">
-              {clienteNome} → {etapaNome}
-            </p>
-          )}
-          <p className={`${clienteNome ? "" : "-mt-2 "}text-sm leading-snug text-texto-2`}>Elas ajudam a preparar a visita e a prever o fechamento.</p>
+          <p className="-mt-2 text-sm leading-snug text-texto-2">Elas ajudam a preparar a visita e a prever o fechamento.</p>
           {perguntas.includes("prazo") && (
             <BotoesResposta id="pergunta-etapa-prazo" legenda="Quando quer instalar?" opcoes={OPCOES_PRAZO} valor={prazo} aoMudar={setPrazo} desabilitado={pendente} />
           )}
