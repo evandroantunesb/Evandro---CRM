@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcularStatusQualificacao, esquemaRespostaPerfil } from "@/lib/qualificacao";
+import { calcularStatusQualificacao, esquemaRespostaPerfil, motivoPerfilSomenteLeitura } from "@/lib/qualificacao";
 
 describe("calcularStatusQualificacao: telefone + prazo + decisor", () => {
   it("os 3 critérios dão Qualificado", () => {
@@ -60,8 +60,28 @@ describe("esquemaRespostaPerfil", () => {
     expect(esquemaRespostaPerfil.parse({ campo: "qualif_participantes_decisao", valor: null }).valor).toBeNull();
   });
 
-  it("texto passa de 500 caracteres: recusa", () => {
-    expect(esquemaRespostaPerfil.safeParse({ campo: "qualif_observacoes", valor: "a".repeat(501) }).success).toBe(false);
-    expect(esquemaRespostaPerfil.safeParse({ campo: "qualif_observacoes", valor: "a".repeat(500) }).success).toBe(true);
+  it("limite de texto por campo: observações 2000, participantes 200", () => {
+    const ok = (campo: string, n: number) => esquemaRespostaPerfil.safeParse({ campo, valor: "a".repeat(n) }).success;
+    expect(ok("qualif_observacoes", 2000)).toBe(true);
+    expect(ok("qualif_observacoes", 2001)).toBe(false);
+    expect(ok("qualif_participantes_decisao", 200)).toBe(true);
+    expect(ok("qualif_participantes_decisao", 201)).toBe(false);
+  });
+});
+
+describe("motivoPerfilSomenteLeitura", () => {
+  const mensagem = "Negócio fechado: o perfil fica só para leitura.";
+
+  it("negócio aberto e não arquivado aceita edição", () => {
+    expect(motivoPerfilSomenteLeitura("aberto", null)).toBeNull();
+  });
+
+  it("ganho e perdido ficam só para leitura", () => {
+    expect(motivoPerfilSomenteLeitura("ganho", null)).toBe(mensagem);
+    expect(motivoPerfilSomenteLeitura("perdido", null)).toBe(mensagem);
+  });
+
+  it("aberto porém arquivado fica só para leitura", () => {
+    expect(motivoPerfilSomenteLeitura("aberto", "2026-12-01T10:00:00Z")).toBe(mensagem);
   });
 });

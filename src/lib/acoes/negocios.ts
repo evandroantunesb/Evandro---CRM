@@ -8,7 +8,7 @@ import { ARQUIVAR_NEGOCIO, FECHAR_NEGOCIO, NEGOCIOS, pode } from "@/lib/permisso
 import type { TablesUpdate } from "@/lib/supabase/database.types";
 import { criarClienteServidor } from "@/lib/supabase/server";
 import { mensagemErro } from "@/lib/erros";
-import { calcularStatusQualificacao, esquemaRespostaPerfil, type CampoPerfil } from "@/lib/qualificacao";
+import { calcularStatusQualificacao, esquemaRespostaPerfil, motivoPerfilSomenteLeitura, type CampoPerfil } from "@/lib/qualificacao";
 import { PRAZOS_INSTALACAO_QUALIF, TIPOS_CLIENTE_QUALIF, type ResultadoAcao } from "@/lib/tipos";
 
 /** Selects "sim"/"nao"/"" (não informado) viram boolean | null. */
@@ -288,9 +288,10 @@ export async function salvarRespostaPerfil(negocioId: string, campo: CampoPerfil
   if (!dados.success) return { ok: false, mensagem: dados.error.issues[0]?.message ?? "Resposta inválida." };
 
   const supabase = await criarClienteServidor();
-  const { data: negocio, error: erroBusca } = await supabase.from("negocios").select("status").eq("id", id.data).maybeSingle();
+  const { data: negocio, error: erroBusca } = await supabase.from("negocios").select("status, arquivado_em").eq("id", id.data).maybeSingle();
   if (erroBusca || !negocio) return { ok: false, mensagem: "Negócio não encontrado." };
-  if (negocio.status !== "aberto") return { ok: false, mensagem: "Negócio fechado: o perfil fica só para leitura." };
+  const somenteLeitura = motivoPerfilSomenteLeitura(negocio.status, negocio.arquivado_em);
+  if (somenteLeitura) return { ok: false, mensagem: somenteLeitura };
 
   const { data, error } = await supabase
     .from("negocios")
