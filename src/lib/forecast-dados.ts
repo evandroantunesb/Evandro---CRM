@@ -57,9 +57,6 @@ export async function carregarForecast(
   if (error) throw error;
   if (erroMetas) throw erroMetas;
   if (erroCiclo) throw erroCiclo;
-  // Mês legado (de antes da data com dia) vale até o último dia do mês.
-  const informadaDe = (n: { fechamento_previsto_em: string | null; fechamento_previsto: string | null }) =>
-    n.fechamento_previsto_em ?? (n.fechamento_previsto ? fimDoMes(n.fechamento_previsto) : null);
   const previsoes = await carregarPrevisoesFechamento(
     supabase,
     empresaId,
@@ -101,6 +98,11 @@ export async function carregarForecast(
   }));
 
   return montarForecast(entrada, metasReceita, hoje);
+}
+
+/** Data informada do negócio: o dia, ou, no legado (de antes da data com dia), o último dia do mês previsto. */
+export function informadaDe(n: { fechamento_previsto_em: string | null; fechamento_previsto: string | null }) {
+  return n.fechamento_previsto_em ?? (n.fechamento_previsto ? fimDoMes(n.fechamento_previsto) : null);
 }
 
 /**

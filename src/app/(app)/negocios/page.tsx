@@ -15,6 +15,9 @@ import { COOKIE_VISAO_NEGOCIOS, exigirPapel } from "@/lib/sessao";
 import { FILTRAR_NEGOCIOS_POR_RESPONSAVEL, FUNIL, NEGOCIOS, REGRAS_TEMPERATURA, pode } from "@/lib/permissoes";
 import { criarClienteServidor } from "@/lib/supabase/server";
 import { carregarTemperaturas, type Temperatura, type TemperaturaNegocio } from "@/lib/temperatura";
+import { chanceAjustada } from "@/lib/forecast";
+import { informadaDe, carregarPrevisoesFechamento } from "@/lib/forecast-dados";
+import { carregarLeadsParados, type LeadParado } from "@/lib/leads-parados";
 import { NovoNegocio } from "@/components/novo-negocio";
 import { eletropostoDisponivel } from "@/lib/eletroposto-servidor";
 import { areaLigada } from "@/lib/telas-empresa";
@@ -64,7 +67,7 @@ export default async function Negocios({ searchParams }: PageProps<"/negocios">)
     .from("negocios")
     .select(
       `id, numero, titulo, valor, etapa_id, etapa_desde, updated_at, origem_id, responsavel_id, fechado_em, motivo_perda_id,
-       arquivado_em, motivo_arquivamento, contatos!inner(nome, telefone, email), negocio_etiquetas${etiqueta ? "!inner" : ""}(etiqueta_id)`,
+       arquivado_em, motivo_arquivamento, fechamento_previsto, fechamento_previsto_em, qualif_prazo_instalacao, qualif_e_decisor, contatos!inner(nome, telefone, email), negocio_etiquetas${etiqueta ? "!inner" : ""}(etiqueta_id)`,
     )
     .eq("empresa_id", atual.empresaId)
     .eq("funil_id", funil.id);
@@ -133,9 +136,20 @@ export default async function Negocios({ searchParams }: PageProps<"/negocios">)
       : { count: 0 },
   ]);
 
-  // Temperatura só existe para negócio aberto (o banco ignora os demais).
-  const temperaturas = status === "aberto" ? await carregarTemperaturas(supabase, (data ?? []).map((n) => n.id)) : new Map();
-  let cards = montarCards(data ?? [], config, pendentes ?? [], notas ?? [], temperaturas);
+  // Temperatura, previsão de fechamento e "parado" só existem para negócio aberto; carregam em paralelo.
+  const [temperaturas, previsoes, parados] =
+    status === "aberto"
+      ? await Promise.all([
+          carregarTemperaturas(supabase, (data ?? []).map((n) => n.id)),
+          carregarPrevisoesFechamento(
+            supabase,
+            atual.empresaId,
+            (data ?? []).map((n) => ({ id: n.id, dataInformada: informadaDe(n) })),
+          ),
+          carregarLeadsParados(supabase, atual.empresaId, { diasLimite: config.diasConsideradoParado }),
+        ])
+      : [new Map<string, TemperaturaNegocio>(), new Map<string, { data: string; estimada: boolean }>(), []];
+  let cards = montarCards(data ?? [], config, pendentes ?? [], notas ?? [], temperaturas, previsoes, parados);
   if (atrasados) cards = cards.filter((c) => c.tarefa === "atrasada");
   if (semProxima) cards = cards.filter((c) => c.tarefa === "nenhuma");
   // Contagem dos chips com os demais filtros aplicados, antes do filtro de temperatura.
@@ -452,6 +466,10 @@ type LinhaNegocio = {
   updated_at: string;
   origem_id: string | null;
   responsavel_id: string | null;
+  fechamento_previsto: string | null;
+  fechamento_previsto_em: string | null;
+  qualif_prazo_instalacao: string | null;
+  qualif_e_decisor: boolean | null;
   fechado_em: string | null;
   motivo_perda_id: string | null;
   arquivado_em: string | null;
@@ -468,6 +486,8 @@ function montarCards(
   pendentes: { negocio_id: string | null; vence_em: string; titulo: string }[],
   notas: { negocio_id: string }[],
   temperaturas: Map<string, TemperaturaNegocio>,
+  previsoes: Map<string, { data: string; estimada: boolean }>,
+  parados: LeadParado[],
 ): Card[] {
   const nomeMembro = new Map(config.membros.map((m) => [m.id, m.nome]));
   const nomeOrigem = new Map(config.origens.map((o) => [o.id, o.nome]));
@@ -477,9 +497,14 @@ function montarCards(
   for (const t of pendentes) if (t.negocio_id && !proxima.has(t.negocio_id)) proxima.set(t.negocio_id, t);
   const contagemNotas = new Map<string, number>();
   for (const n of notas) contagemNotas.set(n.negocio_id, (contagemNotas.get(n.negocio_id) ?? 0) + 1);
+  const ultimaAtividade = new Map(parados.map((p) => [p.id, p.ultimaAtividadeEm]));
+  const etapaPorId = new Map(config.etapas.map((e) => [e.id, e]));
   const agora = Date.now();
   return linhas.map((n) => {
     const tarefaProxima = proxima.get(n.id);
+    const temperatura = temperaturas.get(n.id) ?? null;
+    const chanceBase = etapaPorId.get(n.etapa_id)?.chanceFechamento ?? null;
+    const atividadeEm = ultimaAtividade.get(n.id);
     return {
       id: n.id,
       numero: n.numero,
@@ -500,7 +525,13 @@ function montarCards(
         return e ? [{ id: e.id, nome: e.nome, cor: e.cor }] : [];
       }),
       comentarios: contagemNotas.get(n.id) ?? 0,
-      temperatura: temperaturas.get(n.id) ?? null,
+      temperatura,
+      // A chance da etapa ajustada pela temperatura, a mesma conta do Forecast. Etapa sem chance: sem número.
+      chance: chanceBase == null ? null : chanceAjustada(chanceBase, temperatura?.temperatura ?? null),
+      previsto: previsoes.get(n.id) ?? null,
+      diasSemAtividade: atividadeEm ? Math.max(1, Math.floor((agora - new Date(atividadeEm).getTime()) / 86_400_000)) : null,
+      prazoInstalacao: n.qualif_prazo_instalacao,
+      eDecisor: n.qualif_e_decisor,
     };
   });
 }

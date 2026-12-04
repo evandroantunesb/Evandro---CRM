@@ -1,0 +1,66 @@
+import type { Card } from "@/app/(app)/negocios/kanban";
+
+const FUSO = "America/Sao_Paulo";
+const DIA_MS = 86_400_000;
+
+/** Dia civil em São Paulo ("2026-12-04"), para comparar datas sem depender da hora. */
+function diaEmSaoPaulo(t: number | Date) {
+  return new Date(t).toLocaleDateString("en-CA", { timeZone: FUSO });
+}
+
+function diasEntre(de: string, ate: string) {
+  return Math.round((Date.parse(`${ate}T00:00:00Z`) - Date.parse(`${de}T00:00:00Z`)) / DIA_MS);
+}
+
+/** "10h" na hora cheia, "10h30" nas demais (horário de Brasília). */
+function horaCurta(iso: string) {
+  const partes = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: FUSO })
+    .formatToParts(new Date(iso));
+  const valor = (tipo: string) => partes.find((p) => p.type === tipo)?.value ?? "00";
+  const hora = String(Number(valor("hour")));
+  const minuto = valor("minute");
+  return minuto === "00" ? `${hora}h` : `${hora}h${minuto}`;
+}
+
+/** "hoje", "amanhã", "ontem", o dia da semana nos próximos 6 dias ("sex") ou "12/10". */
+function diaRelativo(iso: string, agora: Date) {
+  const dia = diaEmSaoPaulo(new Date(iso));
+  const diferenca = diasEntre(diaEmSaoPaulo(agora), dia);
+  if (diferenca === 0) return "hoje";
+  if (diferenca === 1) return "amanhã";
+  if (diferenca === -1) return "ontem";
+  if (diferenca > 1 && diferenca < 7) {
+    return new Date(iso).toLocaleDateString("pt-BR", { weekday: "short", timeZone: FUSO }).replace(".", "");
+  }
+  return new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: FUSO });
+}
+
+/**
+ * Linha de baixo do cartão: a próxima tarefa ("Ligar amanhã, 10h") ou, sem tarefa e com o negócio parado, o aviso
+ * "Sem atividade há 9 dias · sem próximo passo". Sem tarefa e não parado, nada.
+ */
+export function linhaProximoPasso(
+  card: Pick<Card, "tarefaTitulo" | "tarefaVenceEm" | "diasSemAtividade">,
+  agora: Date,
+): { tipo: "tarefa"; texto: string } | { tipo: "parado"; texto: string } | null {
+  if (card.tarefaVenceEm) {
+    const prazo = `${diaRelativo(card.tarefaVenceEm, agora)}, ${horaCurta(card.tarefaVenceEm)}`;
+    return { tipo: "tarefa", texto: card.tarefaTitulo ? `${card.tarefaTitulo} ${prazo}` : prazo };
+  }
+  if (card.diasSemAtividade != null) {
+    const dias = card.diasSemAtividade === 1 ? "1 dia" : `${card.diasSemAtividade} dias`;
+    return { tipo: "parado", texto: `Sem atividade há ${dias} · sem próximo passo` };
+  }
+  return null;
+}
+
+/** "70% · previsto 20/12", "60% · previsto 10/01 (estimada)", só um dos dois, ou `null` sem nenhum. */
+export function textoChancePrevisto(chance: number | null, previsto: { data: string; estimada: boolean } | null) {
+  const partes: string[] = [];
+  if (chance != null) partes.push(`${chance}%`);
+  if (previsto) {
+    const [, mes, dia] = previsto.data.split("-");
+    partes.push(`previsto ${dia}/${mes}${previsto.estimada ? " (estimada)" : ""}`);
+  }
+  return partes.length > 0 ? partes.join(" · ") : null;
+}

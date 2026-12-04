@@ -10,7 +10,7 @@ import {
   useSensors,
   type DragEndEvent,
 } from "@dnd-kit/core";
-import { CalendarClock, MessageCircle, Plus } from "lucide-react";
+import { CalendarDays, Clock, MessageCircle, Plus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Avatar } from "@/components/avatar";
@@ -18,7 +18,8 @@ import { ModalComentarioEtapa } from "@/components/comentario-etapa";
 import { MoverEtapa } from "@/components/mover-etapa";
 import { NovoNegocio } from "@/components/novo-negocio";
 import { SeloTemperatura } from "@/components/selo-temperatura";
-import { formatarMoeda, formatarPrazo } from "@/lib/formatacao";
+import { linhaProximoPasso, textoChancePrevisto } from "@/lib/cartao-negocio";
+import { formatarMoeda } from "@/lib/formatacao";
 import type { TemperaturaNegocio } from "@/lib/temperatura";
 
 export type Card = {
@@ -42,6 +43,15 @@ export type Card = {
   comentarios: number;
   /** Só em negócio aberto; nulo quando não calculada. */
   temperatura: TemperaturaNegocio | null;
+  /** Chance da etapa ajustada pela temperatura; nula quando a etapa não tem chance. Só em negócio aberto. */
+  chance: number | null;
+  /** Data prevista de fechamento (a informada ou a estimada pelo Forecast); nula sem data. */
+  previsto: { data: string; estimada: boolean } | null;
+  /** Dias sem atividade, só quando o negócio está na lista de parados da empresa. */
+  diasSemAtividade: number | null;
+  /** Respostas da qualificação, para a pergunta ao mover de etapa. */
+  prazoInstalacao: string | null;
+  eDecisor: boolean | null;
 };
 
 type Coluna = { id: string; nome: string; cor: string | null; inicial: boolean; fechaComo?: "ganho" | "perdido" | null };
@@ -185,18 +195,25 @@ function ColunaKanban({
   );
 }
 
-/** Prazo da próxima tarefa (com alerta se atrasada) ou, na falta dela, "há X tempo" desde que entrou na etapa. */
-function PrazoOuDesde({ card }: { card: Card }) {
-  if (card.tarefa !== "nenhuma" && card.tarefaVenceEm) {
-    const tom = { atrasada: "bg-erro/10 font-medium text-erro", hoje: "bg-dourado/15 font-medium text-dourado-texto", futura: "" }[card.tarefa];
+/** Linha de baixo do cartão: a próxima tarefa (atrasada em destaque) ou o aviso de negócio parado sem próximo passo. */
+function ProximoPasso({ card }: { card: Card }) {
+  const linha = linhaProximoPasso(card, new Date());
+  if (!linha) return null;
+  if (linha.tipo === "parado") {
     return (
-      <span title={card.tarefaTitulo ?? undefined} className={`ml-auto flex items-center gap-1 rounded-full px-2 py-0.5 ${tom}`}>
-        <CalendarClock size={12} aria-hidden />
-        {formatarPrazo(card.tarefaVenceEm)}
-      </span>
+      <p className="mt-2.5 flex items-center gap-2 rounded-[10px] bg-fundo px-2.5 py-2 text-[13px] font-medium text-texto">
+        <Clock size={14} className="shrink-0 text-dourado-texto" aria-hidden />
+        {linha.texto}
+      </p>
     );
   }
-  return <span className="ml-auto px-2">{card.desde}</span>;
+  const tom = { atrasada: "font-medium text-erro", hoje: "font-medium text-dourado-texto", futura: "text-texto", nenhuma: "text-texto" }[card.tarefa];
+  return (
+    <p className={`mt-2.5 flex items-center gap-2 border-t border-linha pt-2.5 text-[13px] ${tom}`}>
+      <CalendarDays size={14} className="shrink-0" aria-hidden />
+      <span className="min-w-0 truncate">{linha.texto}</span>
+    </p>
+  );
 }
 
 function CardKanban({
@@ -212,6 +229,10 @@ function CardKanban({
 }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: card.id });
   const estilo = transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : undefined;
+  // Morno não ganha selo: o cartão só mostra a temperatura quando ela muda a prioridade.
+  const seloVisivel = card.temperatura != null && card.temperatura.temperatura !== "morno";
+  const textoChance = textoChancePrevisto(card.chance, card.previsto);
+  const linhaVisivel = card.tarefaVenceEm != null || card.diasSemAtividade != null;
   return (
     <article
       ref={setNodeRef}
@@ -243,9 +264,14 @@ function CardKanban({
           #{card.numero} · {card.titulo}
         </p>
       </Link>
-      {(card.temperatura || card.origem || card.etiquetas.length > 0) && (
-        <div className="mt-2.5 flex flex-wrap gap-1 text-xs">
-          {card.temperatura && <SeloTemperatura valor={card.temperatura} />}
+      {(seloVisivel || textoChance) && (
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs text-texto-2">
+          {seloVisivel && card.temperatura && <SeloTemperatura valor={card.temperatura} />}
+          {textoChance && <span>{textoChance}</span>}
+        </div>
+      )}
+      {(card.origem || card.etiquetas.length > 0) && (
+        <div className="mt-2 flex flex-wrap gap-1 text-xs">
           {card.origem && <span className="rounded-full bg-superficie-2 px-2 py-0.5 text-texto-2">{card.origem}</span>}
           {card.etiquetas.map((e) => (
             <span key={e.id} className="inline-flex items-center gap-1.5 rounded-full bg-superficie-2 px-2 py-0.5 text-texto">
@@ -263,8 +289,9 @@ function CardKanban({
             {card.comentarios}
           </span>
         )}
-        <PrazoOuDesde card={card} />
+        {!linhaVisivel && <span className="ml-auto px-2">{card.desde}</span>}
       </div>
+      <ProximoPasso card={card} />
     </article>
   );
 }
