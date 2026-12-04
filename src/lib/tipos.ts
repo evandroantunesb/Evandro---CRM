@@ -333,6 +333,25 @@ export const ROTULO_PRAZO_INSTALACAO_QUALIF: Record<PrazoInstalacaoQualif, strin
   somente_pesquisando: "Somente pesquisando",
 };
 
+/** Rótulos curtos do prazo para os botões do perfil do lead (04/12/2026). */
+export const ROTULO_CURTO_PRAZO_INSTALACAO: Record<PrazoInstalacaoQualif, string> = {
+  imediatamente: "Já",
+  ate_30_dias: "Até 30 dias",
+  "1_3_meses": "1 a 3 meses",
+  "3_6_meses": "3 a 6 meses",
+  somente_pesquisando: "Só pesquisando",
+};
+
+export const VALORES_FORMA_PAGAMENTO = ["a_vista", "financiamento", "cartao", "nao_sabe"] as const;
+export type FormaPagamento = (typeof VALORES_FORMA_PAGAMENTO)[number];
+
+export const FORMAS_PAGAMENTO_QUALIF: { valor: FormaPagamento; rotulo: string }[] = [
+  { valor: "a_vista", rotulo: "À vista" },
+  { valor: "financiamento", rotulo: "Financiamento" },
+  { valor: "cartao", rotulo: "Cartão" },
+  { valor: "nao_sabe", rotulo: "Não sabe" },
+];
+
 export const STATUS_RESGATE = ["solicitado", "aprovado", "entregue", "cancelado"] as const;
 export type StatusResgate = (typeof STATUS_RESGATE)[number];
 

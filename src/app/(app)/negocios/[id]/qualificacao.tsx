@@ -73,7 +73,7 @@ export function Qualificacao({
 }) {
   // Salva sozinho (01/12/2026): cada campo ao sair dele, lista ao mudar.
   const { props: propsForm, salvando, resultado } = useSalvarAoSair((dados) => atualizarQualificacao(null, dados));
-  const status = calcularStatusQualificacao(!!telefoneContato, negocio.qualifObjetivo, negocio.qualifEDecisor);
+  const status = calcularStatusQualificacao(!!telefoneContato, negocio.qualifPrazoInstalacao, negocio.qualifEDecisor);
 
   return (
     <div className="flex flex-col gap-3">

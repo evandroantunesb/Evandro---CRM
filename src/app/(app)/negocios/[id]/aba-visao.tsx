@@ -47,7 +47,7 @@ export function AbaVisao({ ficha, arquivamento }: { ficha: Ficha; arquivamento: 
       .join(" · ") || "Toque para ver e editar";
 
   // Resumo da qualificação SDR (cartão recolhido): mesmo critério do selo dentro dela.
-  const statusQualificacao = calcularStatusQualificacao(!!contato.telefone, negocio.qualif_objetivo, negocio.qualif_e_decisor);
+  const statusQualificacao = calcularStatusQualificacao(!!contato.telefone, negocio.qualif_prazo_instalacao, negocio.qualif_e_decisor);
   const simNao = (v: boolean | null) => (v === true ? "sim" : v === false ? "não" : null);
   const resumoQualificacao = [
     `${statusQualificacao.rotulo} · ${statusQualificacao.atendidos} de ${statusQualificacao.total} critérios`,

@@ -234,6 +234,14 @@ describe("forma de pagamento", () => {
     expect(error).not.toBeNull();
   });
 
+  it("salvar prazo mantém tipo de cliente e distribuidora", async () => {
+    const n = await novoNegocio({ qualif_tipo_cliente: "comercial", qualif_distribuidora: "Copel" });
+    // Como a ação salvarRespostaPerfil: só a coluna da resposta, com o cliente do vendedor.
+    await atualizar(n, { qualif_prazo_instalacao: "1_3_meses" });
+    const { data } = await servico.from("negocios").select("qualif_prazo_instalacao, qualif_tipo_cliente, qualif_distribuidora").eq("id", n).single();
+    expect(data).toEqual({ qualif_prazo_instalacao: "1_3_meses", qualif_tipo_cliente: "comercial", qualif_distribuidora: "Copel" });
+  });
+
   it("usuário de outra empresa não altera (0 linhas afetadas)", async () => {
     const n = await novoNegocio({ qualif_forma_pagamento: "a_vista" });
     const { data, error } = await estranho.cliente.from("negocios").update({ qualif_forma_pagamento: "cartao" }).eq("id", n).select("id");

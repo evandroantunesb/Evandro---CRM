@@ -1,13 +1,43 @@
+import { z } from "zod";
+import { PRAZOS_INSTALACAO_QUALIF, VALORES_FORMA_PAGAMENTO } from "@/lib/tipos";
+
 export type StatusQualificacao = { rotulo: string; tom: "positivo" | "neutro" | "atencao"; atendidos: number; total: number };
 
 /**
- * Critérios fixos por enquanto (telefone válido, interesse confirmado, decisor identificado).
+ * Critérios fixos por enquanto (telefone válido, prazo de instalação respondido, decisor identificado).
+ * O prazo substituiu o objetivo em 04/12/2026 (perfil do lead em 4 perguntas), igual ao gatilho `deal.qualified` do banco.
  * Critérios configuráveis pelo gestor (spec RAION_SDR_REGRAS_PERMISSOES §18) ficam pra fase futura.
  */
-export function calcularStatusQualificacao(telefoneValido: boolean, objetivo: string | null, eDecisor: boolean | null): StatusQualificacao {
-  const criterios = [telefoneValido, !!objetivo, eDecisor !== null];
+export function calcularStatusQualificacao(telefoneValido: boolean, prazo: string | null, eDecisor: boolean | null): StatusQualificacao {
+  const criterios = [telefoneValido, prazo !== null, eDecisor !== null];
   const atendidos = criterios.filter(Boolean).length;
   const tom = atendidos === criterios.length ? "positivo" : atendidos === 0 ? "neutro" : "atencao";
   const rotulo = atendidos === criterios.length ? "Qualificado" : atendidos === 0 ? "Não qualificado" : "Parcialmente qualificado";
   return { rotulo, tom, atendidos, total: criterios.length };
 }
+
+/** Colunas do perfil do lead que a tela grava uma por vez (`salvarRespostaPerfil`). */
+export type CampoPerfil =
+  | "qualif_prazo_instalacao"
+  | "qualif_e_decisor"
+  | "qualif_participantes_decisao"
+  | "qualif_forma_pagamento"
+  | "qualif_orcamento_outra_empresa"
+  | "qualif_observacoes";
+
+const textoOpcional = z
+  .string()
+  .trim()
+  .max(500)
+  .nullable()
+  .transform((v) => (v ? v : null));
+
+/** Valida uma resposta do perfil: o valor aceito depende do campo (lista, sim/não ou texto de até 500 caracteres). */
+export const esquemaRespostaPerfil = z.discriminatedUnion("campo", [
+  z.object({ campo: z.literal("qualif_prazo_instalacao"), valor: z.enum(PRAZOS_INSTALACAO_QUALIF).nullable() }),
+  z.object({ campo: z.literal("qualif_forma_pagamento"), valor: z.enum(VALORES_FORMA_PAGAMENTO).nullable() }),
+  z.object({ campo: z.literal("qualif_e_decisor"), valor: z.boolean().nullable() }),
+  z.object({ campo: z.literal("qualif_orcamento_outra_empresa"), valor: z.boolean().nullable() }),
+  z.object({ campo: z.literal("qualif_participantes_decisao"), valor: textoOpcional }),
+  z.object({ campo: z.literal("qualif_observacoes"), valor: textoOpcional }),
+]);
