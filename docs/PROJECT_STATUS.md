@@ -2,11 +2,11 @@
 
 ## Ponto de retomada (04/12/2026, noite)
 
-- **Perfil do lead em 4 perguntas e temperatura visível** (desenho aprovado em 04/12, `docs/superpowers/specs/2026-12-04-perfil-lead-mercado-design.md`; plano em `docs/superpowers/plans/2026-12-04-perfil-lead-mercado.md`). Três PRs empilhadas, todas em rascunho:
-  - **#486 (PR 1, base `main`) — tem migration `20270102100000_perfil_lead_mercado`. NÃO MESCLAR antes de aplicar** pelo `banco-producao.yml` (conferir, depois aplicar). Coluna `qualif_forma_pagamento`, gatilhos novos de `deal.energy_bill_received` e `deal.qualified` (só daqui para frente), regra "Vai financiar", RPC `regras_temperatura_negocios`, perfil de 4 perguntas de um toque e bloco "O lead" na ficha.
-  - **#487 (PR 2, base `feat/perfil-lead-mercado`)** — quadro da temperatura ao tocar no selo, rótulos novos das regras, chance no selo da etapa e conta da chance no Forecast. Sem migration.
-  - **PR 3 (base `feat/temperatura-visivel`)** — cartão do Kanban com chance, data prevista e próximo passo; pergunta de prazo e decisor ao avançar para etapa com chance ≥ 40% ("Salvar e mover" ou "Agora não, só mover"). Corrige também o corte de 1000 linhas do PostgREST em negócios parados, tarefas do cartão e Forecast. Sem migration.
-  - Ordem do merge: #486 (depois da migration aplicada), mudar a base da #487 para `main`, mesclar; idem com a PR 3.
+- **Produção:** `main` em `31cd335` (#488). Migration `20270102100000_perfil_lead_mercado` aplicada em produção em 04/12 pelo `banco-producao.yml` (tag `migracao-pr486-f252c42`, conferir e aplicar aprovados pelo Evandro) antes do merge da #486.
+- **Perfil do lead em 4 perguntas e temperatura visível** (desenho aprovado em 04/12, `docs/superpowers/specs/2026-12-04-perfil-lead-mercado-design.md`; plano em `docs/superpowers/plans/2026-12-04-perfil-lead-mercado.md`). Três PRs, mescladas em ordem com o CI verde contra a `main`:
+  - **#486:** coluna `qualif_forma_pagamento`, gatilhos novos de `deal.energy_bill_received` e `deal.qualified` (só daqui para frente), regra "Vai financiar", RPC `regras_temperatura_negocios`, perfil de 4 perguntas de um toque e bloco "O lead" na ficha.
+  - **#487:** quadro da temperatura ao tocar no selo, rótulos novos das regras, chance no selo da etapa e conta da chance no Forecast.
+  - **#488:** cartão do Kanban com chance, data prevista e próximo passo; pergunta de prazo e decisor ao avançar para etapa com chance ≥ 40% ("Salvar e mover" ou "Agora não, só mover"). Corrige também o corte de 1000 linhas do PostgREST em negócios parados, tarefas do cartão e Forecast.
 - **Pendências pequenas registradas (não bloqueiam):**
   - `carregarTemperaturas` (`src/lib/temperatura.ts`) manda todos os ids numa RPC e é cortado em 1000 linhas: no Forecast com mais de 1000 negócios, o excedente fica sem temperatura (já era assim). Corrigir em lotes de 200.
   - Quadro de Negócios com `.limit(500)`; contador de notas do cartão lê as linhas só para contar.
@@ -14,7 +14,7 @@
   - Telefone preenchido depois de prazo e decisor respondidos não gera `deal.qualified` (o gatilho só olha mudança de prazo ou decisor).
   - Kanban, lista e Forecast mostram o motivo curto da temperatura; só a ficha mostra o rótulo completo da regra.
   - Arrastar no Kanban não tem e2e (o arrasto não ativa no navegador automatizado); a regra da pergunta tem teste de unidade e o "Avançar" da ficha tem e2e (`46-pergunta-ao-avancar`).
-- **Pendências do Evandro:** aplicar a migration da #486; conferir no app as três telas (ficha com "O lead" e o quadro da temperatura, Forecast, Kanban). Continuam as anteriores (abaixo).
+- **Pendências do Evandro:** conferir no app a ficha (bloco "O lead" e quadro da temperatura), o Forecast e o Kanban, inclusive a pergunta ao arrastar um cartão para frente (único caminho sem e2e). Continuam as anteriores (abaixo).
 - **Próximo:** aguardando comando.
 
 ## Ponto de retomada anterior (04/12/2026)
