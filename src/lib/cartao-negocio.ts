@@ -1,4 +1,8 @@
-import type { Card } from "@/app/(app)/negocios/kanban";
+import { chanceAjustada } from "@/lib/forecast";
+import type { Temperatura } from "@/lib/temperatura";
+
+/** O que a linha de próximo passo precisa do cartão. */
+type DadosProximoPasso = { tarefaTitulo: string | null; tarefaVenceEm: string | null; diasSemAtividade: number | null };
 
 const FUSO = "America/Sao_Paulo";
 const DIA_MS = 86_400_000;
@@ -40,7 +44,7 @@ function diaRelativo(iso: string, agora: Date) {
  * "Sem atividade há 9 dias · sem próximo passo". Sem tarefa e não parado, nada.
  */
 export function linhaProximoPasso(
-  card: Pick<Card, "tarefaTitulo" | "tarefaVenceEm" | "diasSemAtividade">,
+  card: DadosProximoPasso,
   agora: Date,
 ): { tipo: "tarefa"; texto: string } | { tipo: "parado"; texto: string } | null {
   if (card.tarefaVenceEm) {
@@ -63,4 +67,29 @@ export function textoChancePrevisto(chance: number | null, previsto: { data: str
     partes.push(`previsto ${dia}/${mes}${previsto.estimada ? " (estimada)" : ""}`);
   }
   return partes.length > 0 ? partes.join(" · ") : null;
+}
+
+/**
+ * Chance, data prevista e dias sem atividade do cartão. A chance é a da etapa ajustada pela temperatura (a conta do
+ * Forecast); etapa sem chance fica sem número. Negócio fora do mapa de previsões fica sem data, e fora do mapa de
+ * última atividade (só os parados entram) fica sem dias.
+ */
+export function dadosDoCartao(
+  id: string,
+  entrada: {
+    chanceBase: number | null;
+    temperatura: Temperatura | null;
+    previsoes: Map<string, { data: string; estimada: boolean }>;
+    ultimaAtividade: Map<string, string>;
+    agora: number;
+  },
+): { chance: number | null; previsto: { data: string; estimada: boolean } | null; diasSemAtividade: number | null } {
+  const atividadeEm = entrada.ultimaAtividade.get(id);
+  return {
+    chance: entrada.chanceBase == null ? null : chanceAjustada(entrada.chanceBase, entrada.temperatura),
+    previsto: entrada.previsoes.get(id) ?? null,
+    diasSemAtividade: atividadeEm
+      ? Math.max(1, Math.floor((entrada.agora - new Date(atividadeEm).getTime()) / DIA_MS))
+      : null,
+  };
 }

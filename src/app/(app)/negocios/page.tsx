@@ -15,7 +15,7 @@ import { COOKIE_VISAO_NEGOCIOS, exigirPapel } from "@/lib/sessao";
 import { FILTRAR_NEGOCIOS_POR_RESPONSAVEL, FUNIL, NEGOCIOS, REGRAS_TEMPERATURA, pode } from "@/lib/permissoes";
 import { criarClienteServidor } from "@/lib/supabase/server";
 import { carregarTemperaturas, type Temperatura, type TemperaturaNegocio } from "@/lib/temperatura";
-import { chanceAjustada } from "@/lib/forecast";
+import { dadosDoCartao } from "@/lib/cartao-negocio";
 import { informadaDe, carregarPrevisoesFechamento } from "@/lib/forecast-dados";
 import { carregarLeadsParados, type LeadParado } from "@/lib/leads-parados";
 import { NovoNegocio } from "@/components/novo-negocio";
@@ -102,7 +102,7 @@ export default async function Negocios({ searchParams }: PageProps<"/negocios">)
     );
   }
   const trintaDiasAtras = dataLimite(30);
-  const [{ data }, { data: pendentes }, { data: notas }, { count: ganhos30d }, { count: perdidos30d }] = await Promise.all([
+  const [{ data }, { data: pendentes }, { data: notas }, { count: ganhos30d }, { count: perdidos30d }, parados] = await Promise.all([
     consulta,
     // Tarefas em aberto dos negócios, para o indicador de próxima ação no card.
     supabase
@@ -134,10 +134,12 @@ export default async function Negocios({ searchParams }: PageProps<"/negocios">)
           .eq("status", "perdido")
           .gte("fechado_em", trintaDiasAtras)
       : { count: 0 },
+    // Parados não dependem dos negócios do quadro; só em negócio aberto.
+    status === "aberto" ? carregarLeadsParados(supabase, atual.empresaId, { diasLimite: config.diasConsideradoParado }) : [],
   ]);
 
-  // Temperatura, previsão de fechamento e "parado" só existem para negócio aberto; carregam em paralelo.
-  const [temperaturas, previsoes, parados] =
+  // Temperatura e previsão de fechamento só existem para negócio aberto; carregam em paralelo.
+  const [temperaturas, previsoes] =
     status === "aberto"
       ? await Promise.all([
           carregarTemperaturas(supabase, (data ?? []).map((n) => n.id)),
@@ -146,9 +148,8 @@ export default async function Negocios({ searchParams }: PageProps<"/negocios">)
             atual.empresaId,
             (data ?? []).map((n) => ({ id: n.id, dataInformada: informadaDe(n) })),
           ),
-          carregarLeadsParados(supabase, atual.empresaId, { diasLimite: config.diasConsideradoParado }),
         ])
-      : [new Map<string, TemperaturaNegocio>(), new Map<string, { data: string; estimada: boolean }>(), []];
+      : [new Map<string, TemperaturaNegocio>(), new Map<string, { data: string; estimada: boolean }>()];
   let cards = montarCards(data ?? [], config, pendentes ?? [], notas ?? [], temperaturas, previsoes, parados);
   if (atrasados) cards = cards.filter((c) => c.tarefa === "atrasada");
   if (semProxima) cards = cards.filter((c) => c.tarefa === "nenhuma");
@@ -504,7 +505,6 @@ function montarCards(
     const tarefaProxima = proxima.get(n.id);
     const temperatura = temperaturas.get(n.id) ?? null;
     const chanceBase = etapaPorId.get(n.etapa_id)?.chanceFechamento ?? null;
-    const atividadeEm = ultimaAtividade.get(n.id);
     return {
       id: n.id,
       numero: n.numero,
@@ -526,10 +526,7 @@ function montarCards(
       }),
       comentarios: contagemNotas.get(n.id) ?? 0,
       temperatura,
-      // A chance da etapa ajustada pela temperatura, a mesma conta do Forecast. Etapa sem chance: sem número.
-      chance: chanceBase == null ? null : chanceAjustada(chanceBase, temperatura?.temperatura ?? null),
-      previsto: previsoes.get(n.id) ?? null,
-      diasSemAtividade: atividadeEm ? Math.max(1, Math.floor((agora - new Date(atividadeEm).getTime()) / 86_400_000)) : null,
+      ...dadosDoCartao(n.id, { chanceBase, temperatura: temperatura?.temperatura ?? null, previsoes, ultimaAtividade, agora }),
       prazoInstalacao: n.qualif_prazo_instalacao,
       eDecisor: n.qualif_e_decisor,
     };

@@ -211,7 +211,7 @@ function ProximoPasso({ card }: { card: Card }) {
   return (
     <p className={`mt-2.5 flex items-center gap-2 border-t border-linha pt-2.5 text-[13px] ${tom}`}>
       <CalendarDays size={14} className="shrink-0" aria-hidden />
-      <span className="min-w-0 truncate">{linha.texto}</span>
+      <span title={card.tarefaTitulo ?? undefined} className="min-w-0 truncate">{linha.texto}</span>
     </p>
   );
 }

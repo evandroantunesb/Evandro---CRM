@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { linhaProximoPasso, textoChancePrevisto } from "@/lib/cartao-negocio";
+import { dadosDoCartao, linhaProximoPasso, textoChancePrevisto } from "@/lib/cartao-negocio";
 
 // 04/12/2026, 12h em Brasília.
 const agora = new Date("2026-12-04T15:00:00Z");
@@ -52,5 +52,37 @@ describe("textoChancePrevisto", () => {
 
   it("sem nenhum dos dois, nada", () => {
     expect(textoChancePrevisto(null, null)).toBeNull();
+  });
+});
+
+describe("dadosDoCartao", () => {
+  const base = { chanceBase: 60, temperatura: null, previsoes: new Map(), ultimaAtividade: new Map<string, string>(), agora: agora.getTime() };
+
+  it("etapa sem chance fica sem número", () => {
+    expect(dadosDoCartao("a", { ...base, chanceBase: null }).chance).toBeNull();
+  });
+
+  it("quente soma pontos, frio tira e morno mantém", () => {
+    expect(dadosDoCartao("a", { ...base, temperatura: "quente" }).chance).toBe(70);
+    expect(dadosDoCartao("a", { ...base, temperatura: "frio" }).chance).toBe(50);
+    expect(dadosDoCartao("a", { ...base, temperatura: "morno" }).chance).toBe(60);
+  });
+
+  it("negócio sem chave no mapa de previsões fica sem data", () => {
+    const previsoes = new Map([["b", { data: "2026-12-20", estimada: false }]]);
+    expect(dadosDoCartao("a", { ...base, previsoes }).previsto).toBeNull();
+    expect(dadosDoCartao("b", { ...base, previsoes }).previsto).toEqual({ data: "2026-12-20", estimada: false });
+  });
+
+  it("repassa a data estimada, que o texto marca como (estimada)", () => {
+    const previsoes = new Map([["a", { data: "2027-01-10", estimada: true }]]);
+    const { chance, previsto } = dadosDoCartao("a", { ...base, previsoes });
+    expect(textoChancePrevisto(chance, previsto)).toBe("60% · previsto 10/01 (estimada)");
+  });
+
+  it("dias sem atividade só para quem está no mapa dos parados", () => {
+    const ultimaAtividade = new Map([["b", "2026-11-25T15:00:00Z"]]);
+    expect(dadosDoCartao("a", { ...base, ultimaAtividade }).diasSemAtividade).toBeNull();
+    expect(dadosDoCartao("b", { ...base, ultimaAtividade }).diasSemAtividade).toBe(9);
   });
 });

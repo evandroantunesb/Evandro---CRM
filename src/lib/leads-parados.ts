@@ -35,18 +35,21 @@ export async function carregarLeadsParados(
   const { data: negocios } = await consulta.limit(2000);
   if (!negocios?.length) return [];
 
-  const { data: notas } = await supabase
-    .from("notas")
-    .select("negocio_id, created_at")
-    .in(
-      "negocio_id",
-      negocios.map((n) => n.id),
-    )
-    .order("created_at", { ascending: false });
-
+  // Em lotes: a lista de ids vai na URL da consulta e estoura com muitos negócios.
   const ultimaNotaPorNegocio = new Map<string, string>();
-  for (const n of notas ?? []) {
-    if (!ultimaNotaPorNegocio.has(n.negocio_id)) ultimaNotaPorNegocio.set(n.negocio_id, n.created_at);
+  const ids = negocios.map((n) => n.id);
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data: notas, error } = await supabase
+      .from("notas")
+      .select("negocio_id, created_at")
+      .in("negocio_id", ids.slice(i, i + 200))
+      .order("created_at", { ascending: false });
+    // Sem as notas não dá para saber a última atividade: cair em `etapa_desde` marcaria como parado quem não está.
+    // Nenhum parado é o resultado seguro, e a página segue funcionando.
+    if (error) return [];
+    for (const n of notas ?? []) {
+      if (!ultimaNotaPorNegocio.has(n.negocio_id)) ultimaNotaPorNegocio.set(n.negocio_id, n.created_at);
+    }
   }
 
   return negocios
