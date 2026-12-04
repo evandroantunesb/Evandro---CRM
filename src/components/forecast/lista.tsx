@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { SeloTemperatura } from "@/components/selo-temperatura";
 import { Selo } from "@/components/ui";
 import {
+  AJUSTE_TEMPERATURA,
   CATEGORIAS,
   MOTIVOS_FORA,
   ROTULO_CATEGORIA,
@@ -11,11 +12,12 @@ import {
   mesCurto,
   nomeDoMes,
   semana,
-  textoChance,
+  partesChance,
   type ForecastVM,
   type NegocioForecast,
 } from "@/lib/forecast";
 import { formatarMoeda } from "@/lib/formatacao";
+import type { Temperatura } from "@/lib/temperatura";
 import { MarcaCategoria, queryForecast, type FiltrosForecast } from "./comum";
 
 const LIMITE_LISTA = 10;
@@ -141,25 +143,33 @@ export function ListaForecast({
   );
 }
 
-/** Selo da temperatura só para quente e frio (morno é o padrão e não ganha selo); o porquê do frio é o risco. */
+/** O "porquê" do selo: no frio, o risco; no quente e no frio sem risco, o ajuste de `AJUSTE_TEMPERATURA`; no morno, que não muda. */
+function porqueDaChance(n: NegocioForecast, temperatura: Temperatura) {
+  const pontos = Math.abs(AJUSTE_TEMPERATURA[temperatura]);
+  if (temperatura === "quente") return `soma ${pontos} pontos na chance`;
+  if (temperatura === "frio") return n.risco ?? `tira ${pontos} pontos na chance`;
+  return "não muda a chance";
+}
+
+/** Selo da temperatura em todo negócio que tem temperatura (o morno também, como no desenho); sem temperatura, sem selo. */
 function SeloDaChance({ n }: { n: NegocioForecast }) {
-  if (n.temperatura !== "quente" && n.temperatura !== "frio") return null;
-  return <SeloTemperatura valor={{ temperatura: n.temperatura, porque: n.risco ?? "soma 10 pontos na chance" }} />;
+  if (!n.temperatura) return null;
+  return <SeloTemperatura valor={{ temperatura: n.temperatura, porque: porqueDaChance(n, n.temperatura) }} />;
 }
 
 /** A conta da chance ("60% etapa + 10 quente = 70%"), com o total em destaque. */
 function ContaChance({ n }: { n: NegocioForecast }) {
-  const texto = textoChance(n.chanceBase ?? n.chance, n.temperatura);
-  const [conta, total] = texto.split(" = ");
+  const { conta, total, comAjuste } = partesChance(n.chanceBase ?? n.chance, n.temperatura);
+  const destaque = <strong className="text-texto">{total}</strong>;
   return (
     <span className="tabular-nums" data-testid="conta-chance">
-      {total ? (
+      {comAjuste ? (
         <>
-          {conta} = <strong className="text-texto">{total}</strong>
+          {conta} = {destaque}
         </>
       ) : (
         <>
-          <strong className="text-texto">{conta.split(" ")[0]}</strong> {conta.split(" ").slice(1).join(" ")}
+          {destaque} {conta}
         </>
       )}
     </span>
