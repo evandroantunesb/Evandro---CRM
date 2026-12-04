@@ -1,6 +1,16 @@
 # Estado do projeto — Raion CRM
 
-## Ponto de retomada (02/12/2026, tarde)
+## Ponto de retomada (04/12/2026)
+
+- **Produção:** `main` em `adb028f` (#483), sem migration e sem PR aberta. Depois do status anterior foram mescladas a #481 (status da #479 e #480), a #482 e a #483, as duas só de documentação.
+- **Decisões do Evandro em 04/12/2026 (#482):** Meta Ads → CRM (item 7) fica fora por enquanto; os leads continuam entrando pelo cadastro do SDR e dos comerciais e pelos formulários de captura. WhatsApp pela API oficial (item 3, parte 2) não será feito agora, só no futuro, com o CRM já em uso comercial. Registradas em `docs/ROADMAP.md` e na linha "Próximo" do `CLAUDE.md`.
+- **Item 0 do roadmap concluído (#483):** conferido em 04/12 (`gh secret list`, só os nomes) que não há mais secret no nível do repositório; os de produção ficam só nos environments.
+- **Limpeza:** a branch `backup/wt-calendario-operacional-20261103-wip` já não existia; apagada a `docs/claude-sem-branch-backup` (da #475, mesclada), no GitHub e no clone de `R:\`. O clone de `R:\` está desatualizado (o `CLAUDE.md` dele ainda é de 18/11): trabalhe pelos worktrees em `C:\dev\` partindo de `origin/main`.
+- **Roadmap:** nenhum item pronto para começar. Destravam: item 5, opção B (ficha técnica elétrica de módulo e inversor), com os campos e limites do engenheiro; item 7, leitura de documentos por IA, se o Evandro decidir contratar uma API que leia imagens; ou ajustes dos testes de uso.
+- **Pendências do Evandro:** conferir no app a ficha nova (#479) e o pedido de desconto nas condições (#480); verificar o domínio no Resend e criar na Vercel (Production) `RESEND_API_KEY`, `EMAIL_REMETENTE` e `CRON_SECRET`; mandar as colunas do CSV real de equipamentos; procuração (colar o modelo e conferir um PDF real com o logo).
+- **Próximo:** aguardando comando.
+
+## Ponto de retomada anterior (02/12/2026, tarde)
 
 - **Produção:** `main` em `ba08d6a` (#480), sem migration. Depois do status anterior foram mescladas a #477 (este status), a #478 (`CLAUDE.md`: nenhuma PR aberta), a #479 e a #480. Desenhos das duas aprovados pelo Evandro em 02/12 no canvas https://claude.ai/artifact/HsuU9gzfSF3Lj4SVLxFZE8.
   - #479: a ficha perde a faixa "Fechamento da venda"; "Marcar como ganho", "Marcar como perdido" e "Reabrir negócio" vão para o cabeçalho (nunca dois botões dourados); as abas Proposta e Contrato mostram a situação curta (`· v1`, `· não gerado`...); Conta e sistema vem primeiro.
