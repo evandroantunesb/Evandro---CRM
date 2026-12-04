@@ -69,7 +69,7 @@
   - `conta recebida: outro tipo de anexo não conta`: `categoria` diferente de `fatura_gerador`, então 0.
   - `possui conta não gera mais`: `qualif_possui_conta_energia` para `true`, então 0.
   - `forma de pagamento: check`: `'boleto'` é recusado; os 4 valores passam.
-  - `forma de pagamento: RLS`: o usuário de outra empresa não altera `qualif_forma_pagamento` do negócio (0 linhas afetadas, valor igual). O preenchimento a partir de `qualif_busca_financiamento` é provado no Step 4, porque a migration já rodou no `db:reset`.
+  - `forma de pagamento: RLS`: o usuário de outra empresa não altera `qualif_forma_pagamento` do negócio (0 linhas afetadas, valor igual). O preenchimento a partir de `qualif_busca_financiamento` é provado no Step 4, porque a migration já foi aplicada antes dos testes.
   - `regra vai financiar`: regra `busca_financiamento` ligada como quente (ordem 1). Com `qualif_forma_pagamento = 'financiamento'`, `temperatura_negocios` retorna quente com sinal `busca_financiamento`. Com `'a_vista'`, retorna morno. `qualif_busca_financiamento = true` sozinho retorna morno.
   - `regras por negócio`: `regras_temperatura_negocios` retorna uma linha por regra ligada, `atendida` coerente com os campos, e `dias` de `sem_atividade` preenchido mesmo sem atender. Regra desligada não aparece. Usuário de outra empresa recebe 0 linhas.
   - `temperatura igual à de antes`: os casos que já existem em `tests/temperatura-negocio-db.test.ts` continuam passando sem mudança (é a prova de que a reescrita não mudou o resultado).
@@ -93,7 +93,7 @@
 
 - [ ] **Step 4: Aplicar localmente, gerar os tipos e provar o preenchimento**
 
-  Run: `pnpm db:reset && pnpm db:types`
+  Nunca `pnpm db:reset` (regra do `.claude/AURORA.md`): o banco local tem dados. A sessão principal já guardou uma cópia dele. Aplique só a migration nova com `pnpm exec supabase migration up` e rode `pnpm db:types`.
   Depois, no banco local (via `psql` com o `DB_URL` de `pnpm exec supabase status -o env`), crie um negócio com `qualif_busca_financiamento = true`, rode o `update` de preenchimento da migration e confira `qualif_forma_pagamento = 'financiamento'` e nenhum evento novo para o negócio. Expected: 1 linha preenchida, 0 eventos.
 
 - [ ] **Step 5: Rodar os testes do banco**
@@ -115,15 +115,15 @@
 - Modify: `src/lib/qualificacao.ts`
 - Modify: `src/lib/tipos.ts` (perto de `PRAZOS_INSTALACAO_QUALIF`, linha ~325)
 - Modify: `src/lib/acoes/negocios.ts` (`atualizarQualificacao` ~246, `enviarParaVendas` ~291)
-- Test: `tests/qualificacao.test.ts` (crie se não existir) e `tests/perfil-lead-acao.test.ts`
+- Test: `tests/qualificacao.test.ts` (crie se não existir; inclui os testes de `esquemaRespostaPerfil`) e o caso novo em `tests/perfil-lead-mercado-db.test.ts`
 
 **Interfaces:**
 - Consumes: coluna `qualif_forma_pagamento` (Task 1).
 - Produces:
   - `calcularStatusQualificacao(telefoneValido: boolean, prazo: string | null, eDecisor: boolean | null): StatusQualificacao` (mesmo tipo de retorno; critérios `[telefoneValido, prazo !== null, eDecisor !== null]`).
   - `FORMAS_PAGAMENTO_QUALIF` (lista `{ valor, rotulo }` no mesmo formato de `PRAZOS_INSTALACAO_QUALIF`), `type FormaPagamento`, e `ROTULO_CURTO_PRAZO_INSTALACAO: Record<PrazoInstalacao, string>` com os rótulos curtos.
-  - `type CampoPerfil = "qualif_prazo_instalacao" | "qualif_e_decisor" | "qualif_participantes_decisao" | "qualif_forma_pagamento" | "qualif_orcamento_outra_empresa" | "qualif_observacoes"`.
-  - `esquemaRespostaPerfil`: Zod, união discriminada por `campo`, com o valor aceito por campo (enum ou `null`; booleano ou `null`; texto aparado de até 500 caracteres, vazio vira `null`).
+  - Em `src/lib/qualificacao.ts` (arquivo puro; `src/lib/acoes/negocios.ts` é `"use server"` e só pode exportar funções assíncronas): `type CampoPerfil = "qualif_prazo_instalacao" | "qualif_e_decisor" | "qualif_participantes_decisao" | "qualif_forma_pagamento" | "qualif_orcamento_outra_empresa" | "qualif_observacoes"`.
+  - `esquemaRespostaPerfil`, também em `src/lib/qualificacao.ts`: Zod, união discriminada por `campo`, com o valor aceito por campo (enum ou `null`; booleano ou `null`; texto aparado de até 500 caracteres, vazio vira `null`).
   - `salvarRespostaPerfil(negocioId: string, campo: CampoPerfil, valor: string | boolean | null): Promise<ResultadoAcao>`: grava **só** a coluna `campo`, recusa negócio que não está `aberto` com "Negócio fechado: o perfil fica só para leitura." e faz `revalidatePath` da ficha.
 
 - [ ] **Step 1: Testes que falham**
@@ -133,12 +133,11 @@
 
 - [ ] **Step 2: Rodar e ver falhar**
 
-  `pnpm test tests/qualificacao.test.ts tests/perfil-lead-acao.test.ts`
+  `pnpm test tests/qualificacao.test.ts tests/perfil-lead-mercado-db.test.ts`
 
 - [ ] **Step 3: Implementar**
   - Siga o padrão de autorização de `atualizarQualificacao` (sessão, empresa atual, cliente do usuário; o RLS de `negocios` decide quem escreve).
   - Em `enviarParaVendas`, use os critérios novos (`negocio.qualif_prazo_instalacao` no lugar do objetivo) e acrescente `qualif_forma_pagamento` ao `qualificacao_snapshot`.
-  - Depois da Task 3, procure usos de `atualizarQualificacao` e `esquemaQualificacao`. Se só o perfil antigo usava, apague os dois.
 
 - [ ] **Step 4: Rodar os testes**
 
@@ -180,6 +179,7 @@
   - Negócio não aberto: botões desabilitados e sem campos editáveis.
   - "Enviar para vendas" some quando o usuário é vendedor e é o responsável; continua para SDR, gestor e admin.
   - Mesmo perfil no solar e no eletroposto.
+- [ ] **Step 3b: Apagar o caminho antigo.** Procure usos de `atualizarQualificacao` e `esquemaQualificacao` (`grep -rn`). Se só o perfil antigo usava, apague os dois.
 - [ ] **Step 4: Rodar os testes e ajustar o e2e da ficha** (troque os seletores dos campos antigos pelos botões; inclua o caso "Anotado antes" se o e2e já prepara negócio com objetivo).
   Run: `pnpm test tests/qualificacao.test.ts` e `pnpm exec playwright test e2e/25-ficha-negocio-abas.spec.ts`
 - [ ] **Step 5: Commit** `feat(negocios): perfil do lead em 4 perguntas de um toque`
