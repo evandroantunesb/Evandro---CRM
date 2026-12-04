@@ -122,6 +122,17 @@ export function chanceAjustada(base: number, temperatura: Temperatura | null) {
   return Math.min(100, Math.max(0, base + (temperatura ? AJUSTE_TEMPERATURA[temperatura] : 0)));
 }
 
+/**
+ * A conta da chance em texto para a lista: "60% etapa + 10 quente = 70%" (frio com o sinal de menos tipográfico).
+ * Morno e sem temperatura não mudam a chance: "60% da etapa". O total vem de `chanceAjustada`, que aplica o limite de 0 a 100.
+ */
+export function textoChance(chanceBase: number, temperatura: Temperatura | null) {
+  const ajuste = temperatura ? AJUSTE_TEMPERATURA[temperatura] : 0;
+  if (!temperatura || ajuste === 0) return `${chanceBase}% da etapa`;
+  const sinal = ajuste > 0 ? "+" : "−";
+  return `${chanceBase}% etapa ${sinal} ${Math.abs(ajuste)} ${temperatura} = ${chanceAjustada(chanceBase, temperatura)}%`;
+}
+
 export function categoriaDaChance(chance: number): Categoria | null {
   if (chance >= 70) return "compromisso";
   if (chance >= 40) return "provavel";

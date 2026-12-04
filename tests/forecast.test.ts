@@ -13,6 +13,7 @@ import {
   CICLO_PADRAO_DIAS,
   dataDeFechamento,
   somarDias,
+  textoChance,
 } from "@/lib/forecast";
 
 const base: NegocioForecastEntrada = {
@@ -40,6 +41,14 @@ describe("chance e categoria", () => {
     expect(chanceAjustada(60, null)).toBe(60);
     expect(chanceAjustada(95, "quente")).toBe(100);
     expect(chanceAjustada(5, "frio")).toBe(0);
+  });
+
+  it("texto da conta da chance: base da etapa, ajuste da temperatura e total", () => {
+    expect(textoChance(60, "quente")).toBe("60% etapa + 10 quente = 70%");
+    expect(textoChance(60, "frio")).toBe("60% etapa − 10 frio = 50%");
+    expect(textoChance(60, "morno")).toBe("60% da etapa");
+    expect(textoChance(60, null)).toBe("60% da etapa");
+    expect(textoChance(95, "quente")).toBe("95% etapa + 10 quente = 100%");
   });
 
   it("categorias nas fronteiras do desenho", () => {

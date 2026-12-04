@@ -16,6 +16,7 @@ test("admin vê o previsto, filtra o mês e a vendedora vê só a carteira dela"
   const alfa = lista.getByRole("row").filter({ hasText: "Cliente Forecast Alfa" });
   await expect(alfa).toContainText("Provável");
   await expect(alfa).toContainText("60%");
+  await expect(alfa).toContainText("60% da etapa"); // morno: a conta da chance não soma nem tira pontos
   await expect(alfa).toContainText("R$ 48.000,00"); // ponderado: 80 mil × 60%
   await expect(lista).not.toContainText("Cliente Forecast Beta"); // é do mês seguinte
 
