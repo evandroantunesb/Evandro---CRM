@@ -57,10 +57,14 @@ export async function carregarForecast(
   if (error) throw error;
   if (erroMetas) throw erroMetas;
   if (erroCiclo) throw erroCiclo;
-  const cicloDias = ciclo ?? CICLO_PADRAO_DIAS;
-  const envios = await primeirosEnvios(
+  // Mês legado (de antes da data com dia) vale até o último dia do mês.
+  const informadaDe = (n: { fechamento_previsto_em: string | null; fechamento_previsto: string | null }) =>
+    n.fechamento_previsto_em ?? (n.fechamento_previsto ? fimDoMes(n.fechamento_previsto) : null);
+  const previsoes = await carregarPrevisoesFechamento(
     supabase,
-    (negocios ?? []).filter((n) => !n.fechamento_previsto_em && !n.fechamento_previsto).map((n) => n.id),
+    empresaId,
+    (negocios ?? []).map((n) => ({ id: n.id, dataInformada: informadaDe(n) })),
+    ciclo ?? CICLO_PADRAO_DIAS,
   );
 
   const temperaturas = await carregarTemperaturas(supabase, (negocios ?? []).map((n) => n.id));
@@ -70,9 +74,7 @@ export async function carregarForecast(
   const entrada: NegocioForecastEntrada[] = (negocios ?? []).map((n) => {
     const etapa = etapaPorId.get(n.etapa_id);
     const temperatura = temperaturas.get(n.id);
-    // Mês legado (de antes da data com dia) vale até o último dia do mês.
-    const informada = n.fechamento_previsto_em ?? (n.fechamento_previsto ? fimDoMes(n.fechamento_previsto) : null);
-    const previsao = dataDeFechamento(informada, envios.get(n.id) ?? null, cicloDias);
+    const previsao = previsoes.get(n.id) ?? { data: null, estimada: false };
     return {
       id: n.id,
       numero: n.numero,
@@ -99,6 +101,34 @@ export async function carregarForecast(
   }));
 
   return montarForecast(entrada, metasReceita, hoje);
+}
+
+/**
+ * Data prevista de fechamento dos negócios, a mesma regra do Forecast: a informada (`dataInformada`, já com o mês
+ * legado resolvido); sem ela, a estimada pelo primeiro envio da proposta somado ao ciclo da empresa. Negócio sem data
+ * informada e sem proposta enviada não entra no resultado. Usa o cliente de quem chama (RLS). `cicloDias` é opcional:
+ * quem já leu `ciclo_proposta_ganho_dias` o repassa e evita a segunda consulta.
+ */
+export async function carregarPrevisoesFechamento(
+  supabase: SupabaseClient<Database>,
+  empresaId: string,
+  negocios: { id: string; dataInformada: string | null }[],
+  cicloDias?: number,
+): Promise<Map<string, { data: string; estimada: boolean }>> {
+  const semData = negocios.filter((n) => !n.dataInformada).map((n) => n.id);
+  let ciclo = cicloDias;
+  if (ciclo === undefined && semData.length > 0) {
+    const { data, error } = await supabase.rpc("ciclo_proposta_ganho_dias", { p_empresa_id: empresaId });
+    if (error) throw error;
+    ciclo = data ?? CICLO_PADRAO_DIAS;
+  }
+  const envios = await primeirosEnvios(supabase, semData);
+  const previsoes = new Map<string, { data: string; estimada: boolean }>();
+  for (const n of negocios) {
+    const previsao = dataDeFechamento(n.dataInformada, envios.get(n.id) ?? null, ciclo ?? CICLO_PADRAO_DIAS);
+    if (previsao.data) previsoes.set(n.id, { data: previsao.data, estimada: previsao.estimada });
+  }
+  return previsoes;
 }
 
 /** Dia (em São Paulo) do primeiro envio de proposta de cada negócio, para os que não têm data prevista. */
