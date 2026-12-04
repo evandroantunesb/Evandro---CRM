@@ -20,7 +20,7 @@ Legenda da coluna Situação: **produção** = mesclado na `main` e em produçã
 | Gamificação | 88% | produção: motor, dashboards gerencial/pessoal, metas, comissões, loja, menu e tema escuro e imagem nas recompensas |
 | Interface/UX geral | 55% | produção: nova interface, telas por empresa, marca e cores |
 | Base Demo | 85% | **produção:** empresa separada "Raion Solar Demo" criada e validada (35 negócios, ranking conferido) · script (PR #132) fechado sem merge em 13/11/2026 |
-| Segurança/Produção | 70% | produção: RLS multiempresa, trava do ambiente local, migrations e seeds só por environment aprovado, backups diários · pendente: tirar os secrets de produção do nível do repositório (público desde 12/11/2026) |
+| Segurança/Produção | 70% | produção: RLS multiempresa, trava do ambiente local, migrations e seeds só por environment aprovado, backups diários, secrets de produção só nos environments |
 | Onboarding | 15% | produção: concluído em 13/11/2026 (telas por empresa, marca e cores, assistente de primeiro acesso, setores da obra e obra do Solo) |
 | Tipos de Solução | 10% | produção: eletroposto como segundo tipo de negócio, com proposta própria (#223, 26/10/2026); outros tipos — |
 | Pós-venda/Obras | 8% | produção: Obras (OPR, Apresentação, cronograma, financeiro da obra), Compras P1 a P4 e obra do Solo com link do cliente |
@@ -47,7 +47,7 @@ Situação em 17/11/2026:
 
 ## Próximas frentes (ordem aprovada pelo Evandro em 17/11/2026)
 
-0. **Segurança:** tirar os secrets de produção do nível do repositório (só o Evandro altera secrets).
+0. **Segurança:** concluído; os secrets de produção ficam só nos environments (`producao-banco`, `producao-seed`, `backup-producao`) e não há mais secret no nível do repositório (conferido em 04/12/2026). Só o Evandro altera secrets.
 1. **Documentos configuráveis:** contrato, proposta e **procuração** (em andamento: branch `feat/procuracao`, 17/11/2026).
 2. **Contrato: conferir, editar e enviar** (redefinido pelo Evandro em 18/11/2026). A assinatura eletrônica saiu: nenhum serviço privado assina "gov.br" (a API de assinatura do gov.br não é aberta ao setor privado), e o cliente assina como conseguir (gov.br, cartório). No lugar: o vendedor confere e ajusta o texto no CRM e envia pelo WhatsApp.
 3. **Avisos externos:** e-mail primeiro (resumo diário, #410). WhatsApp pela API oficial **não será feito agora** (decisões do Evandro em 01/12 e 04/12/2026): só no futuro, quando o CRM já estiver em uso comercial; até lá, WhatsApp só por link pronto.
