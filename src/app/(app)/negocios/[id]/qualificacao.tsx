@@ -5,7 +5,7 @@ import { BotoesResposta } from "@/components/botoes-resposta";
 import { SeloTemperatura } from "@/components/selo-temperatura";
 import { Botao, CLASSE_ENTRADA, Mensagem, Selecao, Selo } from "@/components/ui";
 import { enviarParaVendas, salvarRespostaPerfil } from "@/lib/acoes/negocios";
-import { calcularStatusQualificacao, type CampoPerfil } from "@/lib/qualificacao";
+import { calcularStatusQualificacao, valorAposFalha, type CampoPerfil } from "@/lib/qualificacao";
 import type { TemperaturaNegocio } from "@/lib/temperatura";
 import { FORMAS_PAGAMENTO_QUALIF, PRAZOS_INSTALACAO_QUALIF, ROTULO_CURTO_PRAZO_INSTALACAO, type FormaPagamento, type PrazoInstalacaoQualif } from "@/lib/tipos";
 
@@ -100,33 +100,43 @@ export function PerfilLead({
   const [respostas, setRespostas] = useState<Respostas>(inicial);
   const [aviso, setAviso] = useState<{ ok: boolean; mensagem: string } | null>(null);
   const [salvando, setSalvando] = useState(0);
-  // Último valor que o servidor confirmou, por campo: é para onde a tela volta se uma gravação falhar.
+  // Último valor que o servidor confirmou, por campo: é para onde os botões voltam se uma gravação falhar.
   const confirmado = useRef<Respostas>(inicial);
   // Gravação mais recente de cada campo: só ela decide o aviso e a volta ao valor confirmado.
   const ultima = useRef<Partial<Record<CampoPerfil, number>>>({});
   const contador = useRef(0);
+  const fila = useRef<Partial<Record<CampoPerfil, Promise<unknown>>>>({});
 
   const bloqueado = somenteLeitura != null;
   const status = calcularStatusQualificacao(!!telefoneContato, respostas.prazo, respostas.decisor);
   const respondidas = [respostas.prazo, respostas.decisor, respostas.pagamento, respostas.orcamento].filter((r) => r != null).length;
 
-  async function gravar<K extends keyof Respostas>(chave: K, campo: CampoPerfil, valor: Respostas[K], valorServidor: string | boolean | null) {
-    const anterior = confirmado.current[chave];
+  async function gravar<K extends keyof Respostas>(
+    chave: K,
+    campo: CampoPerfil,
+    valor: Respostas[K],
+    valorServidor: string | boolean | null,
+    tipo: "botao" | "texto" = "botao",
+  ) {
     setRespostas((r) => ({ ...r, [chave]: valor }));
     const numero = ++contador.current;
     ultima.current[campo] = numero;
     setSalvando((n) => n + 1);
-    let r: { ok: boolean; mensagem: string } | null;
-    try {
-      r = await salvarRespostaPerfil(negocio.id, campo, valorServidor);
-    } catch {
-      r = { ok: false, mensagem: "Não foi possível salvar. Confira a conexão e toque de novo." };
-    }
+    // Uma gravação por campo de cada vez e na ordem do toque: assim `confirmado` já reflete as anteriores quando esta responde.
+    const envio = (fila.current[campo] ?? Promise.resolve()).then(async () => {
+      try {
+        return await salvarRespostaPerfil(negocio.id, campo, valorServidor);
+      } catch {
+        return { ok: false, mensagem: "Não foi possível salvar. Confira a conexão e toque de novo." };
+      }
+    });
+    fila.current[campo] = envio;
+    const r = (await envio) ?? { ok: false, mensagem: "Não foi possível salvar." };
     setSalvando((n) => n - 1);
-    if (!r) return;
     if (r.ok) confirmado.current = { ...confirmado.current, [chave]: valor };
     if (ultima.current[campo] !== numero) return;
-    if (!r.ok) setRespostas((x) => ({ ...x, [chave]: anterior }));
+    // Falha: o botão volta ao que o servidor tem agora; o texto digitado fica no campo (sem perder o que a pessoa escreveu).
+    if (!r.ok) setRespostas((x) => ({ ...x, [chave]: valorAposFalha(tipo, confirmado.current[chave], x[chave]) }));
     setAviso(r);
   }
 
@@ -134,7 +144,7 @@ export function PerfilLead({
   function salvarTexto(chave: "participantes" | "observacoes", campo: CampoPerfil) {
     const texto = respostas[chave].trim();
     if (texto === confirmado.current[chave].trim()) return;
-    void gravar(chave, campo, texto, texto === "" ? null : texto);
+    void gravar(chave, campo, texto, texto === "" ? null : texto, "texto");
   }
 
   return (

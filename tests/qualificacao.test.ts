@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alternarResposta, calcularStatusQualificacao, esquemaRespostaPerfil, motivoPerfilSomenteLeitura } from "@/lib/qualificacao";
+import { alternarResposta, valorAposFalha, calcularStatusQualificacao, esquemaRespostaPerfil, motivoPerfilSomenteLeitura } from "@/lib/qualificacao";
 
 describe("calcularStatusQualificacao: telefone + prazo + decisor", () => {
   it("os 3 critérios dão Qualificado", () => {
@@ -100,5 +100,18 @@ describe("alternarResposta: um toque marca, tocar no marcado desmarca", () => {
     expect(alternarResposta<boolean>(false, false)).toBeNull();
     expect(alternarResposta<boolean>(false, true)).toBe(true);
     expect(alternarResposta<boolean>(null, false)).toBe(false);
+  });
+});
+
+describe("valorAposFalha: o botão volta ao confirmado; o texto digitado fica", () => {
+  it("botão: A salvo e B recusado volta para A (o confirmado de agora), não para o valor de antes do toque", () => {
+    const confirmadoAgora = "a"; // o envio de A gravou antes da resposta de B
+    expect(valorAposFalha("botao", confirmadoAgora, "b")).toBe("a");
+  });
+  it("botão sem nada salvo volta para vazio", () => {
+    expect(valorAposFalha<string | null>("botao", null, "b")).toBeNull();
+  });
+  it("texto: mantém o que foi digitado", () => {
+    expect(valorAposFalha("texto", "antigo", "novo texto")).toBe("novo texto");
   });
 });

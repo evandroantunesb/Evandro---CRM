@@ -204,3 +204,29 @@ test("Perfil do lead: SDR vê 'Enviar para vendas' e negócio fechado fica só p
   await expect(pergunta(page, "Quando quer instalar?").getByRole("button", { name: "Até 30 dias" })).toBeDisabled();
   await expect(page.getByLabel("Observações")).toHaveJSProperty("readOnly", true);
 });
+
+test("Perfil do lead: gravação que falha devolve o botão ao salvo e mantém o texto digitado", async ({ page }) => {
+  const id = await negocioAberto(`Perfil falha ${Date.now()}`, "vendedor");
+  await entrarComo(page, base.usuarios.admin, base.senha);
+  await page.goto(`/negocios/${id}`);
+  await abrirAba(page, "Negócio");
+
+  const prazo = pergunta(page, "Quando quer instalar?");
+  await prazo.getByRole("button", { name: "Até 30 dias" }).click();
+  await expect(prazo.getByRole("button", { name: "Até 30 dias" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("1 de 4 respondidas · um toque em cada")).toBeVisible();
+
+  // A partir daqui toda gravação (ação do servidor, POST na própria ficha) falha por rede.
+  await page.route(`**/negocios/${id}*`, (rota) => (rota.request().method() === "POST" ? rota.abort() : rota.continue()));
+
+  await prazo.getByRole("button", { name: "Já" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Não foi possível salvar" })).toBeVisible();
+  await expect(prazo.getByRole("button", { name: "Já" })).toHaveAttribute("aria-pressed", "false");
+  await expect(prazo.getByRole("button", { name: "Até 30 dias" })).toHaveAttribute("aria-pressed", "true");
+
+  const observacoes = page.getByLabel("Observações");
+  await observacoes.fill("texto que não pode sumir");
+  await page.getByRole("button", { name: "Financiamento" }).focus(); // sai do campo
+  await expect(page.getByRole("alert").filter({ hasText: "Não foi possível salvar" })).toBeVisible();
+  await expect(observacoes).toHaveValue("texto que não pode sumir");
+});

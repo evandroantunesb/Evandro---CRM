@@ -32,7 +32,7 @@ export function BotoesResposta<T extends string | boolean>({
             type="button"
             aria-pressed={valor === o.valor}
             onClick={() => aoMudar(alternarResposta(valor, o.valor))}
-            className={`min-h-11 rounded-full border border-linha bg-superficie px-4 text-sm font-medium text-texto transition-[background-color,border-color,transform] duration-200 ease-raion hover:border-texto-2 active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100 aria-pressed:border-dourado aria-pressed:bg-acao aria-pressed:font-semibold aria-pressed:text-sobre-acao ${FOCO}`}
+            className={`min-h-11 rounded-full border border-linha bg-superficie px-4 text-sm font-medium text-texto transition-[background-color,border-color,transform] duration-200 ease-raion hover:border-texto-2 active:scale-[0.97] disabled:opacity-70 disabled:active:scale-100 aria-pressed:border-texto aria-pressed:bg-texto aria-pressed:font-semibold aria-pressed:text-fundo ${FOCO}`}
           >
             {o.rotulo}
           </button>

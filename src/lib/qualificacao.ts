@@ -59,3 +59,11 @@ export function motivoPerfilSomenteLeitura(status: string, arquivadoEm: string |
 export function alternarResposta<T extends string | boolean>(atual: T | null, tocado: T): T | null {
   return atual === tocado ? null : tocado;
 }
+
+/**
+ * O que a tela mostra depois que uma gravação do perfil falha: o botão volta ao valor que o servidor tem agora
+ * (`confirmado`, lido na hora da resposta, não no toque); o texto digitado (`mostrado`) fica no campo, com o erro à vista.
+ */
+export function valorAposFalha<T>(tipo: "botao" | "texto", confirmado: T, mostrado: T): T {
+  return tipo === "botao" ? confirmado : mostrado;
+}
