@@ -1,6 +1,7 @@
 import { formatarDataHora } from "@/lib/crm";
 import {
-  ROTULO_PRAZO_INSTALACAO_QUALIF,
+  FORMAS_PAGAMENTO_QUALIF,
+  ROTULO_CURTO_PRAZO_INSTALACAO,
   ROTULO_TIPO_CLIENTE_QUALIF,
   type PrazoInstalacaoQualif,
   type TipoClienteQualif,
@@ -9,25 +10,35 @@ import {
 type Valor = string | boolean | null | undefined;
 
 /** Campos da cópia que o handoff grava (`handoffs.qualificacao_snapshot`), na ordem do formulário. */
-const CAMPOS: { chave: string; rotulo: string; formatar?: (v: string) => string }[] = [
+type Campo = {
+  chave: string;
+  rotulo: string;
+  formatar?: (v: string) => string;
+  /** Rótulos de `true` e `false`, quando não são "Sim" e "Não". */
+  booleano?: { sim: string; nao: string };
+};
+
+/**
+ * As 4 perguntas do perfil do lead (04/12/2026) mais o que ficou fora delas. "Possui conta", "Imóvel próprio",
+ * "Busca financiamento" e "Outro decisor" estão congeladas (não são mais perguntadas) e não aparecem; a cópia antiga
+ * delas continua gravada no handoff. Cópia anterior à forma de pagamento aparece como "Não informado".
+ */
+const CAMPOS: Campo[] = [
   { chave: "tipo_cliente", rotulo: "Tipo de cliente", formatar: (v) => ROTULO_TIPO_CLIENTE_QUALIF[v as TipoClienteQualif] ?? v },
-  { chave: "possui_conta_energia", rotulo: "Possui conta de energia" },
   { chave: "distribuidora", rotulo: "Distribuidora" },
-  { chave: "imovel_proprio", rotulo: "Imóvel próprio" },
   { chave: "objetivo", rotulo: "Objetivo principal" },
-  { chave: "prazo_instalacao", rotulo: "Prazo para instalar", formatar: (v) => ROTULO_PRAZO_INSTALACAO_QUALIF[v as PrazoInstalacaoQualif] ?? v },
-  { chave: "busca_financiamento", rotulo: "Busca financiamento" },
+  { chave: "prazo_instalacao", rotulo: "Quando quer instalar", formatar: (v) => ROTULO_CURTO_PRAZO_INSTALACAO[v as PrazoInstalacaoQualif] ?? v },
+  { chave: "e_decisor", rotulo: "Quem decide", booleano: { sim: "Ele mesmo", nao: "Com outra pessoa" } },
+  { chave: "participantes_decisao", rotulo: "Quem mais decide" },
+  { chave: "forma_pagamento", rotulo: "Como pretende pagar", formatar: (v) => FORMAS_PAGAMENTO_QUALIF.find((f) => f.valor === v)?.rotulo ?? v },
   { chave: "orcamento_outra_empresa", rotulo: "Orçamento de outra empresa" },
-  { chave: "e_decisor", rotulo: "É o decisor" },
-  { chave: "outro_decisor", rotulo: "Existe outro decisor" },
-  { chave: "participantes_decisao", rotulo: "Quem participa da decisão" },
 ];
 
-function texto(v: Valor, formatar?: (v: string) => string): string | null {
-  if (v === true) return "Sim";
-  if (v === false) return "Não";
+function texto(v: Valor, campo: Campo): string | null {
+  if (v === true) return campo.booleano?.sim ?? "Sim";
+  if (v === false) return campo.booleano?.nao ?? "Não";
   if (v == null || v === "") return null;
-  return formatar ? formatar(v) : v;
+  return campo.formatar ? campo.formatar(v) : v;
 }
 
 /**
@@ -48,8 +59,8 @@ export function QualificacaoEntregue({
 }) {
   const linhas = CAMPOS.map((c) => ({
     ...c,
-    entregue: texto(snapshot[c.chave], c.formatar),
-    agora: texto(atual[c.chave], c.formatar),
+    entregue: texto(snapshot[c.chave], c),
+    agora: texto(atual[c.chave], c),
   })).filter((l) => l.entregue != null || l.agora != null);
   if (!linhas.length) return null;
   const alterados = linhas.filter((l) => l.entregue !== l.agora).length;

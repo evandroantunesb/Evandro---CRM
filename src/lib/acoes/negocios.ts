@@ -5,16 +5,11 @@ import { z } from "zod";
 import { exigirPapel } from "@/lib/sessao";
 import { criarNegocioComCliente, editarNegocioComCliente, type ResultadoCriacao } from "@/lib/negocios-gravacao";
 import { ARQUIVAR_NEGOCIO, FECHAR_NEGOCIO, NEGOCIOS, pode } from "@/lib/permissoes";
+import type { TablesUpdate } from "@/lib/supabase/database.types";
 import { criarClienteServidor } from "@/lib/supabase/server";
 import { mensagemErro } from "@/lib/erros";
-import { calcularStatusQualificacao } from "@/lib/qualificacao";
-import { PRAZOS_INSTALACAO_QUALIF, TIPOS_CLIENTE_QUALIF, type ResultadoAcao } from "@/lib/tipos";
-
-/** Selects "sim"/"nao"/"" (não informado) viram boolean | null. */
-const boolOpcional = z
-  .enum(["sim", "nao", ""])
-  .optional()
-  .transform((v) => (v === "sim" ? true : v === "nao" ? false : null));
+import { calcularStatusQualificacao, esquemaRespostaPerfil, motivoPerfilSomenteLeitura, type CampoPerfil } from "@/lib/qualificacao";
+import type { ResultadoAcao } from "@/lib/tipos";
 
 /**
  * Cria o negócio pelo núcleo `criarNegocioComCliente`. Não redireciona: a tela ainda envia os
@@ -226,51 +221,32 @@ export async function buscarContatos(termo: string) {
   return data ?? [];
 }
 
-const esquemaQualificacao = z.object({
-  negocioId: z.string().uuid(),
-  qualif_tipo_cliente: z.enum([...TIPOS_CLIENTE_QUALIF, ""]).optional(),
-  qualif_possui_conta_energia: boolOpcional,
-  qualif_distribuidora: z.string().trim().max(80).optional(),
-  qualif_imovel_proprio: boolOpcional,
-  qualif_objetivo: z.string().trim().max(200).optional(),
-  qualif_prazo_instalacao: z.enum([...PRAZOS_INSTALACAO_QUALIF, ""]).optional(),
-  qualif_busca_financiamento: boolOpcional,
-  qualif_orcamento_outra_empresa: boolOpcional,
-  qualif_e_decisor: boolOpcional,
-  qualif_outro_decisor: boolOpcional,
-  qualif_participantes_decisao: z.string().trim().max(200).optional(),
-  qualif_observacoes: z.string().trim().max(2000).optional(),
-});
-
-/** Salva o bloco "Qualificação SDR" do negócio (spec RAION_SDR_REGRAS_PERMISSOES, fase 4). */
-export async function atualizarQualificacao(_: ResultadoAcao, formData: FormData): Promise<ResultadoAcao> {
+/**
+ * Salva uma resposta do perfil do lead por vez (a tela grava ao tocar; tocar de novo manda `null`). Grava só a
+ * coluna de `campo`, então as demais respostas (e o tipo de cliente, a distribuidora etc.) ficam intactas. Quem pode
+ * escrever é decidido pelo RLS de `negocios`: sem permissão, nenhuma linha é afetada.
+ */
+export async function salvarRespostaPerfil(negocioId: string, campo: CampoPerfil, valor: string | boolean | null): Promise<ResultadoAcao> {
   await exigirPapel(...NEGOCIOS);
-  const dados = esquemaQualificacao.safeParse(Object.fromEntries(formData));
-  if (!dados.success) return { ok: false, mensagem: dados.error.issues[0].message };
-  const d = dados.data;
+  const id = z.string().uuid().safeParse(negocioId);
+  if (!id.success) return { ok: false, mensagem: "Negócio inválido." };
+  const dados = esquemaRespostaPerfil.safeParse({ campo, valor });
+  if (!dados.success) return { ok: false, mensagem: dados.error.issues[0]?.message ?? "Resposta inválida." };
 
   const supabase = await criarClienteServidor();
+  const { data: negocio, error: erroBusca } = await supabase.from("negocios").select("status, arquivado_em").eq("id", id.data).maybeSingle();
+  if (erroBusca || !negocio) return { ok: false, mensagem: "Negócio não encontrado." };
+  const somenteLeitura = motivoPerfilSomenteLeitura(negocio.status, negocio.arquivado_em);
+  if (somenteLeitura) return { ok: false, mensagem: somenteLeitura };
+
   const { data, error } = await supabase
     .from("negocios")
-    .update({
-      qualif_tipo_cliente: d.qualif_tipo_cliente || null,
-      qualif_possui_conta_energia: d.qualif_possui_conta_energia,
-      qualif_distribuidora: d.qualif_distribuidora || null,
-      qualif_imovel_proprio: d.qualif_imovel_proprio,
-      qualif_objetivo: d.qualif_objetivo || null,
-      qualif_prazo_instalacao: d.qualif_prazo_instalacao || null,
-      qualif_busca_financiamento: d.qualif_busca_financiamento,
-      qualif_orcamento_outra_empresa: d.qualif_orcamento_outra_empresa,
-      qualif_e_decisor: d.qualif_e_decisor,
-      qualif_outro_decisor: d.qualif_outro_decisor,
-      qualif_participantes_decisao: d.qualif_participantes_decisao || null,
-      qualif_observacoes: d.qualif_observacoes || null,
-    })
-    .eq("id", d.negocioId)
+    .update({ [dados.data.campo]: dados.data.valor } as Pick<TablesUpdate<"negocios">, CampoPerfil>)
+    .eq("id", id.data)
     .select("id");
   if (error || !data?.length) return { ok: false, mensagem: mensagemErro(error, "Não foi possível salvar.") };
 
-  revalidatePath(`/negocios/${d.negocioId}`);
+  revalidatePath(`/negocios/${id.data}`);
   return { ok: true, mensagem: "Salvo." };
 }
 
@@ -298,14 +274,14 @@ export async function enviarParaVendas(_: ResultadoAcao, formData: FormData): Pr
   const { data: negocio, error: erroBusca } = await supabase
     .from("negocios")
     .select(
-      "id, empresa_id, contato_id, responsavel_id, qualif_tipo_cliente, qualif_possui_conta_energia, qualif_distribuidora, qualif_imovel_proprio, qualif_objetivo, qualif_prazo_instalacao, qualif_busca_financiamento, qualif_orcamento_outra_empresa, qualif_e_decisor, qualif_outro_decisor, qualif_participantes_decisao, contatos(telefone)",
+      "id, empresa_id, contato_id, responsavel_id, qualif_tipo_cliente, qualif_possui_conta_energia, qualif_distribuidora, qualif_imovel_proprio, qualif_objetivo, qualif_prazo_instalacao, qualif_busca_financiamento, qualif_forma_pagamento, qualif_orcamento_outra_empresa, qualif_e_decisor, qualif_outro_decisor, qualif_participantes_decisao, contatos(telefone)",
     )
     .eq("id", d.negocioId)
     .maybeSingle();
   if (erroBusca || !negocio) return { ok: false, mensagem: "Negócio não encontrado." };
 
   const contato = negocio.contatos as unknown as { telefone: string | null } | null;
-  const status = calcularStatusQualificacao(!!contato?.telefone, negocio.qualif_objetivo, negocio.qualif_e_decisor);
+  const status = calcularStatusQualificacao(!!contato?.telefone, negocio.qualif_prazo_instalacao, negocio.qualif_e_decisor);
   if (status.rotulo !== "Qualificado") {
     return { ok: false, mensagem: `Qualifique o negócio antes de enviar para vendas (${status.atendidos} de ${status.total} critérios atendidos).` };
   }
@@ -334,6 +310,7 @@ export async function enviarParaVendas(_: ResultadoAcao, formData: FormData): Pr
       objetivo: negocio.qualif_objetivo,
       prazo_instalacao: negocio.qualif_prazo_instalacao,
       busca_financiamento: negocio.qualif_busca_financiamento,
+      forma_pagamento: negocio.qualif_forma_pagamento,
       orcamento_outra_empresa: negocio.qualif_orcamento_outra_empresa,
       e_decisor: negocio.qualif_e_decisor,
       outro_decisor: negocio.qualif_outro_decisor,

@@ -320,13 +320,10 @@ describe("oportunidades_pendentes_equipe (lista restrita do Painel)", () => {
     "enviado_em",
     "status_qualificacao",
     "tipo_cliente",
-    "possui_conta_energia",
-    "imovel_proprio",
     "prazo_instalacao",
-    "busca_financiamento",
-    "orcamento_outra_empresa",
     "e_decisor",
-    "outro_decisor",
+    "forma_pagamento",
+    "orcamento_outra_empresa",
   ].sort();
 
   const listar = async (n: Nome, empresaId = empresa) => {
@@ -342,6 +339,17 @@ describe("oportunidades_pendentes_equipe (lista restrita do Painel)", () => {
       const ids = (await listar(n)).map((o) => o.handoff_id);
       expect(ids.includes(handoffId), n).toBe(veem.includes(n));
     }
+  });
+
+  it("traz a forma de pagamento do snapshot; snapshot sem a resposta (anterior à pergunta) devolve nulo", async () => {
+    const com = await handoffPendente("Lista com pagamento", { snapshot: { forma_pagamento: "financiamento", e_decisor: false } });
+    const sem = await handoffPendente("Lista sem pagamento", { snapshot: { e_decisor: true } });
+    const itens = await listar("gestorDest");
+    expect(itens.find((o) => o.handoff_id === com.handoffId)).toMatchObject({ forma_pagamento: "financiamento", e_decisor: false });
+    expect(itens.find((o) => o.handoff_id === sem.handoffId)).toMatchObject({ forma_pagamento: null, e_decisor: true });
+    // Pedir a empresa de outro tenant não devolve essas pendências (isolamento).
+    expect((await listar("adminOutra", empresa)).map((o) => o.handoff_id)).not.toContain(com.handoffId);
+    expect((await listar("adminOutra", outra)).map((o) => o.handoff_id)).not.toContain(com.handoffId);
   });
 
   it("usuário em duas empresas: cada empresa só devolve as próprias pendências", async () => {
@@ -378,11 +386,12 @@ describe("oportunidades_pendentes_equipe (lista restrita do Painel)", () => {
       distribuidora: "Distribuidora Livre Sigilosa",
       imovel_proprio: false,
       objetivo: "Objetivo Livre Sigiloso",
-        prazo_instalacao: null,
-        busca_financiamento: true,
-        orcamento_outra_empresa: false,
-        e_decisor: true,
-        outro_decisor: false,
+      prazo_instalacao: "ate_30_dias",
+      busca_financiamento: true,
+      forma_pagamento: "cartao",
+      orcamento_outra_empresa: false,
+      e_decisor: true,
+      outro_decisor: false,
       participantes_decisao: "Fulano Terceiro Secreto",
     };
     const { negocioId, handoffId } = await handoffPendente("Título Livre Sigiloso", {
@@ -402,13 +411,10 @@ describe("oportunidades_pendentes_equipe (lista restrita do Painel)", () => {
       destinatario_nome: expect.any(String),
       status_qualificacao: "qualificado",
       tipo_cliente: "residencial",
-      possui_conta_energia: true,
-      imovel_proprio: false,
-      prazo_instalacao: null,
-      busca_financiamento: true,
-      orcamento_outra_empresa: false,
+      prazo_instalacao: "ate_30_dias",
       e_decisor: true,
-      outro_decisor: false,
+      forma_pagamento: "cartao",
+      orcamento_outra_empresa: false,
     });
     const texto = JSON.stringify(item);
     for (const proibido of [

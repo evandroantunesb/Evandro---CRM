@@ -3877,6 +3877,7 @@ export type Database = {
           qualif_busca_financiamento: boolean | null;
           qualif_distribuidora: string | null;
           qualif_e_decisor: boolean | null;
+          qualif_forma_pagamento: string | null;
           qualif_imovel_proprio: boolean | null;
           qualif_objetivo: string | null;
           qualif_observacoes: string | null;
@@ -3932,6 +3933,7 @@ export type Database = {
           qualif_busca_financiamento?: boolean | null;
           qualif_distribuidora?: string | null;
           qualif_e_decisor?: boolean | null;
+          qualif_forma_pagamento?: string | null;
           qualif_imovel_proprio?: boolean | null;
           qualif_objetivo?: string | null;
           qualif_observacoes?: string | null;
@@ -3986,6 +3988,7 @@ export type Database = {
           qualif_busca_financiamento?: boolean | null;
           qualif_distribuidora?: string | null;
           qualif_e_decisor?: boolean | null;
+          qualif_forma_pagamento?: string | null;
           qualif_imovel_proprio?: boolean | null;
           qualif_objetivo?: string | null;
           qualif_observacoes?: string | null;
@@ -8939,20 +8942,17 @@ export type Database = {
       oportunidades_pendentes_equipe: {
         Args: { p_empresa_id: string };
         Returns: {
-          busca_financiamento: boolean;
           contato_cidade: string;
           contato_nome: string;
           contato_uf: string;
           destinatario_nome: string;
           e_decisor: boolean;
           enviado_em: string;
+          forma_pagamento: string;
           handoff_id: string;
-          imovel_proprio: boolean;
           negocio_id: string;
           negocio_numero: number;
           orcamento_outra_empresa: boolean;
-          outro_decisor: boolean;
-          possui_conta_energia: boolean;
           prazo_instalacao: string;
           sdr_nome: string;
           status_qualificacao: string;
@@ -9348,6 +9348,19 @@ export type Database = {
         Args: { p_itens: Json; p_pedido_id: string };
         Returns: undefined;
       };
+      regras_temperatura_negocios: {
+        Args: { p_negocio_ids: string[] };
+        Returns: {
+          atendida: boolean;
+          dias: number;
+          negocio_id: string;
+          ordem: number;
+          parametros: Json;
+          regra_id: string;
+          sinal: string;
+          temperatura: string;
+        }[];
+      };
       remover_anexo_tarefa_setor: { Args: { p_anexo_id: string }; Returns: string };
       reservar_resumo_email: {
         Args: {
@@ -9570,6 +9583,7 @@ export type Database = {
           qualif_busca_financiamento: boolean | null;
           qualif_distribuidora: string | null;
           qualif_e_decisor: boolean | null;
+          qualif_forma_pagamento: string | null;
           qualif_imovel_proprio: boolean | null;
           qualif_objetivo: string | null;
           qualif_observacoes: string | null;
@@ -9633,6 +9647,7 @@ export type Database = {
           qualif_busca_financiamento: boolean | null;
           qualif_distribuidora: string | null;
           qualif_e_decisor: boolean | null;
+          qualif_forma_pagamento: string | null;
           qualif_imovel_proprio: boolean | null;
           qualif_objetivo: string | null;
           qualif_observacoes: string | null;
