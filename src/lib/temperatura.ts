@@ -144,7 +144,8 @@ export function detalheRegra(sinal: SinalTemperatura, dias: number | null, negoc
       if (dias == null || dias < 0) return null;
       return dias === 0 ? "Última atividade hoje" : `Última atividade há ${plural(dias)}`;
     case "tarefa_atrasada":
-      return dias == null || dias < 0 ? "Nenhuma tarefa atrasada" : `Tarefa atrasada há ${plural(dias)}`;
+      if (dias == null || dias < 0) return "Nenhuma tarefa atrasada";
+      return dias === 0 ? "Tarefa atrasada desde hoje" : `Tarefa atrasada há ${plural(dias)}`;
     case "proposta_emitida":
       if (dias == null || dias < 0) return "Nenhuma proposta emitida";
       return dias === 0 ? "Proposta emitida hoje" : `Proposta emitida há ${plural(dias)}`;

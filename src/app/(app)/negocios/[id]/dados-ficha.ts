@@ -25,7 +25,7 @@ import { type DadosClienteFicha } from "./dados-cliente";
 import { pendenciasDadosContrato } from "@/lib/dados-cliente-contrato";
 import { carregarRecusasDocumentos } from "@/lib/documentos-cliente-recusas";
 import { type SituacaoRegistro } from "./pagamento-solo";
-import { carregarTemperaturas } from "@/lib/temperatura";
+import { carregarRegrasDoNegocio, carregarTemperaturas } from "@/lib/temperatura";
 
 /**
  * Tudo o que a ficha do negócio lê do banco e o que deriva disso, sem JSX: a página e cada aba usam a sua parte.
@@ -313,6 +313,26 @@ export async function carregarFicha(atual: Vinculo, id: string, abaParam: string
     membro: (i: string) => membros.get(i) ?? "usuário removido",
     motivo: (i: string) => motivos.get(i) ?? "motivo removido",
   };
+  // Quadro da temperatura (toque no selo): as regras da empresa e o que cada uma diz deste negócio. Só negócio aberto tem temperatura.
+  const regrasTemperatura = temperatura
+    ? await carregarRegrasDoNegocio(
+        supabase,
+        negocio.id,
+        {
+          prazo: negocio.qualif_prazo_instalacao,
+          eDecisor: negocio.qualif_e_decisor,
+          formaPagamento: negocio.qualif_forma_pagamento,
+          orcamentoOutra: negocio.qualif_orcamento_outra_empresa,
+        },
+        etapas,
+      )
+    : [];
+  // O selo diz o "porquê" completo (com etapas e dias): a primeira regra atendida é a que decidiu a temperatura.
+  const regraQueDecidiu =
+    temperatura && temperatura.temperatura !== "morno"
+      ? regrasTemperatura.find((r) => r.atendida && r.temperatura === temperatura.temperatura)
+      : undefined;
+  const temperaturaFicha = temperatura && regraQueDecidiu ? { ...temperatura, porque: regraQueDecidiu.rotulo } : temperatura;
   const souAdmin = atual.papel === "admin";
   const etiquetasMarcadas = new Set((marcadas ?? []).map((m) => m.etiqueta_id));
   const etiquetasVisiveis = config.etiquetas.filter((e) => e.ativa || etiquetasMarcadas.has(e.id));
@@ -353,7 +373,7 @@ export async function carregarFicha(atual: Vinculo, id: string, abaParam: string
     ? { ...(await carregarProcuracaoNegocio(supabase, atual.empresaId, negocio.id)), podeCadastrarModelo: pode(atual.papel, EDITAR_MODELO_CONTRATO) } : null;
 
   return {
-    atual, negocio, config, parametros, temperatura, atividades, notas, tarefas, anexos, calculo, conferencia, semArquivo,
+    atual, negocio, config, parametros, temperatura: temperaturaFicha, regrasTemperatura, atividades, notas, tarefas, anexos, calculo, conferencia, semArquivo,
     componentes, materiaisKit, precoSugeridoKit, ehEletroposto, eletroposto, propostaEletroposto, outrosNegocios, eletropostoNaEmpresa, proposta, modelosProposta,
     emissoesAusente, emissoes, conteudoModelo, regrasCondicoes, validadePadraoDias, geracaoConfirmada, aberturas, contrato, statusPagamento,
     economiaEmissao: avisoDaEconomia(modeloPadrao?.proposta_modelo_blocos, carregamento, lerTipoSistema(negocio.tipo_sistema)), registroManualIndisponivel, registrosPagamento, situacaoPagamentoSolo, mostrarPagamentoSolo, mostrarPagamentoPro, ultimoHandoff,

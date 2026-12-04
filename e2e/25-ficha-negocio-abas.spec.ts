@@ -305,3 +305,52 @@ test("Resumo do lead: negócio fechado fica só para leitura, sem 'Editar' nem '
   const { data: n } = await clienteServico().from("negocios").select("qualif_prazo_instalacao").eq("id", obra!.negocio_id).single();
   if (n!.qualif_prazo_instalacao == null) await expect(bloco.getByText("Não informado").first()).toBeVisible();
 });
+
+test("Temperatura: tocar no selo abre o quadro das regras; Esc e toque fora fecham e o foco volta ao selo", async ({ page }) => {
+  const id = await negocioAberto(`Quadro temperatura ${Date.now()}`, "vendedor");
+  const s = clienteServico();
+  const { data: neg } = await s.from("negocios").select("etapa_id").eq("id", id).single();
+  const { data: etapa } = await s.from("etapas").select("nome, chance_fechamento").eq("id", neg!.etapa_id).single();
+  await entrarComo(page, base.usuarios.admin, base.senha);
+  await page.goto(`/negocios/${id}`);
+
+  // O selo da etapa diz a chance quando a etapa tem uma.
+  if (etapa!.chance_fechamento != null) await expect(page.getByText(`${etapa!.nome} · ${etapa!.chance_fechamento}%`)).toBeVisible();
+
+  const selo = page.getByRole("button", { name: /Ver as regras da temperatura/ });
+  await expect(selo).toHaveAttribute("aria-haspopup", "dialog");
+  expect((await selo.boundingBox())!.height).toBeGreaterThanOrEqual(32);
+  await selo.click();
+
+  const quadro = page.getByRole("dialog");
+  await expect(quadro).toBeVisible();
+  await expect(quadro.getByRole("heading", { name: "Esquenta · +10 pontos na chance" })).toBeVisible();
+  await expect(quadro.getByRole("heading", { name: "Esfria · −10 pontos na chance" })).toBeVisible();
+  await expect(quadro.getByText("Regras definidas pela empresa em Configurações › Temperatura")).toBeVisible();
+  await expect(quadro.getByRole("link", { name: "Responder no perfil do lead" })).toHaveAttribute("href", `/negocios/${id}?aba=visao`);
+
+  await page.keyboard.press("Escape");
+  await expect(quadro).toHaveCount(0);
+  await expect(selo).toBeFocused();
+
+  // Tocar fora (no fundo escurecido) também fecha.
+  await selo.click();
+  await expect(quadro).toBeVisible();
+  await page.mouse.click(4, 4);
+  await expect(quadro).toHaveCount(0);
+  await expect(selo).toBeFocused();
+
+  // O botão do quadro leva ao perfil do lead.
+  await selo.click();
+  await quadro.getByRole("link", { name: "Responder no perfil do lead" }).click();
+  await expect(page).toHaveURL(new RegExp(`/negocios/${id}[?]aba=visao`));
+  await expect(page.getByRole("heading", { name: "Perfil do lead" })).toBeVisible();
+});
+
+test("Temperatura: negócio fechado não tem o selo de temperatura", async ({ page }) => {
+  const { data: obra } = await clienteServico().from("obras").select("negocio_id").eq("id", base.obras.o02).single();
+  await entrarComo(page, base.usuarios.admin, base.senha);
+  await page.goto(`/negocios/${obra!.negocio_id}`);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Ver as regras da temperatura/ })).toHaveCount(0);
+});

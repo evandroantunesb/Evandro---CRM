@@ -76,6 +76,7 @@ describe("detalheRegra", () => {
     expect(detalheRegra("tarefa_atrasada", null, vazio)).toBe("Nenhuma tarefa atrasada");
     expect(detalheRegra("tarefa_atrasada", -1, vazio)).toBe("Nenhuma tarefa atrasada");
     expect(detalheRegra("tarefa_atrasada", 3, vazio)).toBe("Tarefa atrasada há 3 dias");
+    expect(detalheRegra("tarefa_atrasada", 0, vazio)).toBe("Tarefa atrasada desde hoje");
     expect(detalheRegra("proposta_emitida", 5, vazio)).toBe("Proposta emitida há 5 dias");
     expect(detalheRegra("proposta_emitida", null, vazio)).toBe("Nenhuma proposta emitida");
   });
