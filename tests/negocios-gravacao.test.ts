@@ -161,19 +161,29 @@ describe("regressões de tela", () => {
     expect(cadastro).toContain("evento.preventDefault()");
     expect(cadastro).toContain("onSubmit={enviar}");
     expect(cadastro).not.toContain("action={");
-    // "Dados do negócio" e a qualificação salvam sozinhos (01/12/2026): o envio nunca passa pelo reset do formulário.
+    // "Dados do negócio" e o contato salvam sozinhos (01/12/2026): o envio nunca passa pelo reset do formulário.
     const salvarAoSair = fonte("src", "components", "salvar-ao-sair.tsx");
     expect(salvarAoSair).toContain("onSubmit: (e: FormEvent<HTMLFormElement>) => e.preventDefault()");
     expect(salvarAoSair).not.toContain("action");
     for (const partes of [
       ["src", "app", "(app)", "negocios", "[id]", "edicao.tsx"],
-      ["src", "app", "(app)", "negocios", "[id]", "qualificacao.tsx"],
       ["src", "app", "(app)", "contatos", "[id]", "edicao.tsx"],
     ]) {
       const tela = fonte(...partes);
       expect(tela, partes.join("/")).toContain("useSalvarAoSair(");
       expect(tela, partes.join("/")).toContain("<form {...propsForm}");
     }
+    // O perfil do lead grava por toque, uma resposta por vez (`salvarRespostaPerfil`), sem formulário: não há envio a resetar
+    // e a volta em erro passa por `valorAposFalha` (que mantém o texto digitado). A asserção olha só o trecho do perfil,
+    // porque o `EnviarParaVendas` do mesmo arquivo tem o próprio `<form action={...}>` (envio de handoff, não do perfil).
+    const qualificacao = fonte("src", "app", "(app)", "negocios", "[id]", "qualificacao.tsx");
+    const perfil = qualificacao.slice(qualificacao.indexOf("export function PerfilLead("));
+    expect(perfil.length).toBeGreaterThan(0);
+    expect(perfil).toContain("await salvarRespostaPerfil(");
+    expect(perfil).toContain("valorAposFalha(");
+    expect(perfil).not.toContain("action={");
+    expect(perfil).not.toContain("<form");
+    expect(perfil).not.toMatch(/.reset()|requestFormReset/);
     for (const partes of [
       ["src", "app", "(app)", "negocios", "[id]", "kit-personalizado.tsx"],
     ]) {
