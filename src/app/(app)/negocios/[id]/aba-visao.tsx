@@ -5,11 +5,11 @@ import { Cartao, CartaoRecolhivel, Selo } from "@/components/ui";
 import { alternarEtiqueta } from "@/lib/acoes/negocios";
 import { formatarMoeda } from "@/lib/crm";
 import { FECHAR_NEGOCIO, pode } from "@/lib/permissoes";
-import { calcularStatusQualificacao } from "@/lib/qualificacao";
+import { calcularStatusQualificacao, motivoPerfilSomenteLeitura } from "@/lib/qualificacao";
 import { opcoesDoRegistro, rotuloOpcao } from "@/lib/eletroposto";
 import { FeedbackHandoff } from "./feedback-handoff";
 import { HandoffAceite } from "./handoff-aceite";
-import { Qualificacao } from "./qualificacao";
+import { PerfilLead } from "./qualificacao";
 import { QualificacaoEntregue } from "./qualificacao-entregue";
 import type { Ficha } from "./dados-ficha";
 import { EdicaoDados } from "./edicao-dados";
@@ -30,6 +30,7 @@ export function AbaVisao({ ficha, arquivamento }: { ficha: Ficha; arquivamento: 
     podeResponderHandoff,
     notas,
     souAdmin,
+    temperatura,
     etiquetasMarcadas,
     etiquetasVisiveis,
   } = ficha;
@@ -52,7 +53,6 @@ export function AbaVisao({ ficha, arquivamento }: { ficha: Ficha; arquivamento: 
   const resumoQualificacao = [
     `${statusQualificacao.rotulo} · ${statusQualificacao.atendidos} de ${statusQualificacao.total} critérios`,
     simNao(negocio.qualif_e_decisor) && `Decisor: ${simNao(negocio.qualif_e_decisor)}`,
-    simNao(negocio.qualif_imovel_proprio) && `Imóvel próprio: ${simNao(negocio.qualif_imovel_proprio)}`,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -87,25 +87,22 @@ export function AbaVisao({ ficha, arquivamento }: { ficha: Ficha; arquivamento: 
             );
           const blocoQualificacao = (
         <CartaoRecolhivel titulo="Perfil do lead" resumo={resumoQualificacao} aberto>
-          <Qualificacao
+          <PerfilLead
             negocio={{
               id: negocio.id,
-              qualifTipoCliente: negocio.qualif_tipo_cliente,
-              qualifPossuiContaEnergia: negocio.qualif_possui_conta_energia,
-              qualifDistribuidora: negocio.qualif_distribuidora,
-              qualifImovelProprio: negocio.qualif_imovel_proprio,
               qualifObjetivo: negocio.qualif_objetivo,
               qualifPrazoInstalacao: negocio.qualif_prazo_instalacao,
-              qualifBuscaFinanciamento: negocio.qualif_busca_financiamento,
+              qualifFormaPagamento: negocio.qualif_forma_pagamento,
               qualifOrcamentoOutraEmpresa: negocio.qualif_orcamento_outra_empresa,
               qualifEDecisor: negocio.qualif_e_decisor,
-              qualifOutroDecisor: negocio.qualif_outro_decisor,
               qualifParticipantesDecisao: negocio.qualif_participantes_decisao,
               qualifObservacoes: negocio.qualif_observacoes,
             }}
             telefoneContato={contato.telefone}
             vendedores={config.membros.filter((m) => m.ativo && m.papel === "vendedor")}
-            eletroposto={ehEletroposto}
+            temperatura={temperatura}
+            somenteLeitura={motivoPerfilSomenteLeitura(negocio.status, negocio.arquivado_em)}
+            esconderEnvio={atual.papel === "vendedor" && negocio.responsavel_id === atual.membroId}
           />
           {/* Depois do aceite, o que o SDR entregou fica à vista (só leitura), com o que mudou desde então. */}
           {ultimoHandoff?.status === "aceito" && (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcularStatusQualificacao, esquemaRespostaPerfil, motivoPerfilSomenteLeitura } from "@/lib/qualificacao";
+import { alternarResposta, calcularStatusQualificacao, esquemaRespostaPerfil, motivoPerfilSomenteLeitura } from "@/lib/qualificacao";
 
 describe("calcularStatusQualificacao: telefone + prazo + decisor", () => {
   it("os 3 critérios dão Qualificado", () => {
@@ -83,5 +83,22 @@ describe("motivoPerfilSomenteLeitura", () => {
 
   it("aberto porém arquivado fica só para leitura", () => {
     expect(motivoPerfilSomenteLeitura("aberto", "2026-12-01T10:00:00Z")).toBe(mensagem);
+  });
+});
+
+describe("alternarResposta: um toque marca, tocar no marcado desmarca", () => {
+  it("tocar no marcado devolve null", () => {
+    expect(alternarResposta("a", "a")).toBeNull();
+  });
+  it("sem resposta, tocar marca", () => {
+    expect(alternarResposta<string>(null, "a")).toBe("a");
+  });
+  it("tocar em outra opção troca a resposta", () => {
+    expect(alternarResposta("a", "b")).toBe("b");
+  });
+  it("vale para sim/não: false é uma resposta, não ausência", () => {
+    expect(alternarResposta<boolean>(false, false)).toBeNull();
+    expect(alternarResposta<boolean>(false, true)).toBe(true);
+    expect(alternarResposta<boolean>(null, false)).toBe(false);
   });
 });

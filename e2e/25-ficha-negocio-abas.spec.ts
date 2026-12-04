@@ -121,3 +121,86 @@ test("SDR: sem ações de fechamento e sem a aba de proposta e contrato", async 
   await expect(cartao(page, "Perfil do lead")).toBeVisible();
   await expect(cartao(page, "Oportunidade")).toBeVisible();
 });
+
+const pergunta = (page: Page, legenda: string) => page.getByRole("group", { name: legenda });
+
+test("Perfil do lead: um toque salva, tocar de novo limpa, e 'Com outra pessoa' pede quem mais decide", async ({ page }) => {
+  const id = await negocioAberto(`Perfil toque ${Date.now()}`, "vendedor");
+  await entrarComo(page, base.usuarios.admin, base.senha);
+  await page.goto(`/negocios/${id}`);
+  await abrirAba(page, "Negócio");
+
+  await expect(page.getByText("0 de 4 respondidas · um toque em cada")).toBeVisible();
+  const prazo = pergunta(page, "Quando quer instalar?");
+  const ate30 = prazo.getByRole("button", { name: "Até 30 dias" });
+  expect((await ate30.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await ate30.click();
+  await expect(ate30).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("1 de 4 respondidas · um toque em cada")).toBeVisible();
+
+  await pergunta(page, "Como pretende pagar?").getByRole("button", { name: "Financiamento" }).click();
+  await pergunta(page, "Tem orçamento de outra empresa?").getByRole("button", { name: "Não" }).click();
+  await expect(page.getByText("3 de 4 respondidas · um toque em cada")).toBeVisible();
+
+  // Sem "Com outra pessoa", o campo dos demais decisores não aparece.
+  await expect(page.getByLabel("Quem mais decide?")).toHaveCount(0);
+  await pergunta(page, "Quem decide?").getByRole("button", { name: "Com outra pessoa" }).click();
+  await page.getByLabel("Quem mais decide?").fill("Esposa");
+  await page.getByLabel("Observações").click(); // sai do campo: salva
+  await expect(page.getByText("Salva ao tocar. As respostas mudam a temperatura na hora.")).toBeVisible();
+
+  const s = clienteServico();
+  await expect
+    .poll(async () => (await s.from("negocios").select("qualif_prazo_instalacao, qualif_forma_pagamento, qualif_orcamento_outra_empresa, qualif_e_decisor, qualif_participantes_decisao").eq("id", id).single()).data)
+    .toEqual({
+      qualif_prazo_instalacao: "ate_30_dias",
+      qualif_forma_pagamento: "financiamento",
+      qualif_orcamento_outra_empresa: false,
+      qualif_e_decisor: false,
+      qualif_participantes_decisao: "Esposa",
+    });
+
+  // Recarregada, a tela mostra o que foi salvo; tocar de novo na marcada limpa a resposta.
+  await page.reload();
+  await expect(ate30).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("Quem mais decide?")).toHaveValue("Esposa");
+  await ate30.click();
+  await expect(ate30).toHaveAttribute("aria-pressed", "false");
+  await expect
+    .poll(async () => (await s.from("negocios").select("qualif_prazo_instalacao").eq("id", id).single()).data?.qualif_prazo_instalacao)
+    .toBeNull();
+});
+
+test("Perfil do lead: 'Anotado antes' só aparece com objetivo; vendedor responsável não vê 'Enviar para vendas', o SDR vê", async ({ page }) => {
+  const semObjetivo = await negocioAberto(`Perfil sem objetivo ${Date.now()}`, "vendedor");
+  const comObjetivo = await negocioAberto(`Perfil com objetivo ${Date.now()}`, "vendedor");
+  const { error } = await clienteServico().from("negocios").update({ qualif_objetivo: "reduzir a conta de luz" }).eq("id", comObjetivo);
+  if (error) throw error;
+
+  await entrarComo(page, base.usuarios.vendedor, base.senha);
+  await page.goto(`/negocios/${semObjetivo}`);
+  await abrirAba(page, "Negócio");
+  await expect(page.getByRole("group", { name: "Quando quer instalar?" })).toBeVisible();
+  await expect(page.getByText("Anotado antes:")).toHaveCount(0);
+  await expect(page.getByText("Enviar para vendas")).toHaveCount(0);
+
+  await page.goto(`/negocios/${comObjetivo}`);
+  await abrirAba(page, "Negócio");
+  await expect(page.getByText("Anotado antes: reduzir a conta de luz")).toBeVisible();
+});
+
+test("Perfil do lead: SDR vê 'Enviar para vendas' e negócio fechado fica só para leitura", async ({ page }) => {
+  const id = await negocioAberto(`Perfil SDR ${Date.now()}`, "sdr");
+  await entrarComo(page, base.usuarios.sdr, base.senha);
+  await page.goto(`/negocios/${id}`);
+  await abrirAba(page, "Negócio");
+  await expect(page.getByText("Enviar para vendas")).toBeVisible();
+
+  const { data: obra } = await clienteServico().from("obras").select("negocio_id").eq("id", base.obras.o02).single();
+  await entrarComo(page, base.usuarios.admin, base.senha);
+  await page.goto(`/negocios/${obra!.negocio_id}`);
+  await abrirAba(page, "Negócio");
+  await expect(page.getByText("Negócio fechado: o perfil fica só para leitura.")).toBeVisible();
+  await expect(pergunta(page, "Quando quer instalar?").getByRole("button", { name: "Até 30 dias" })).toBeDisabled();
+  await expect(page.getByLabel("Observações")).toHaveJSProperty("readOnly", true);
+});

@@ -51,3 +51,11 @@ export const esquemaRespostaPerfil = z.discriminatedUnion("campo", [
 export function motivoPerfilSomenteLeitura(status: string, arquivadoEm: string | null): string | null {
   return status !== "aberto" || arquivadoEm ? "Negócio fechado: o perfil fica só para leitura." : null;
 }
+
+/**
+ * Um toque marca a opção; tocar de novo na marcada desmarca (devolve `null`); tocar em outra troca a resposta.
+ * Serve aos botões de resposta do perfil do lead (`false` é uma resposta, não ausência).
+ */
+export function alternarResposta<T extends string | boolean>(atual: T | null, tocado: T): T | null {
+  return atual === tocado ? null : tocado;
+}

@@ -1,23 +1,26 @@
 "use client";
 
-import { useActionState } from "react";
-import { SituacaoSalvamento, useSalvarAoSair } from "@/components/salvar-ao-sair";
-import { Botao, Campo, Mensagem, Selecao, Selo } from "@/components/ui";
-import { atualizarQualificacao, enviarParaVendas } from "@/lib/acoes/negocios";
-import { calcularStatusQualificacao } from "@/lib/qualificacao";
-import { PRAZOS_INSTALACAO_QUALIF, ROTULO_PRAZO_INSTALACAO_QUALIF, ROTULO_TIPO_CLIENTE_QUALIF, TIPOS_CLIENTE_QUALIF } from "@/lib/tipos";
+import { useActionState, useRef, useState } from "react";
+import { BotoesResposta } from "@/components/botoes-resposta";
+import { SeloTemperatura } from "@/components/selo-temperatura";
+import { Botao, CLASSE_ENTRADA, Mensagem, Selecao, Selo } from "@/components/ui";
+import { enviarParaVendas, salvarRespostaPerfil } from "@/lib/acoes/negocios";
+import { calcularStatusQualificacao, type CampoPerfil } from "@/lib/qualificacao";
+import type { TemperaturaNegocio } from "@/lib/temperatura";
+import { FORMAS_PAGAMENTO_QUALIF, PRAZOS_INSTALACAO_QUALIF, ROTULO_CURTO_PRAZO_INSTALACAO, type FormaPagamento, type PrazoInstalacaoQualif } from "@/lib/tipos";
 
 type Bool = boolean | null;
 
-function SelecaoSimNao({ rotulo, name, defaultValue }: { rotulo: string; name: string; defaultValue: Bool }) {
-  return (
-    <Selecao rotulo={rotulo} name={name} defaultValue={defaultValue === true ? "sim" : defaultValue === false ? "nao" : ""}>
-      <option value="">Não informado</option>
-      <option value="sim">Sim</option>
-      <option value="nao">Não</option>
-    </Selecao>
-  );
-}
+const OPCOES_PRAZO = PRAZOS_INSTALACAO_QUALIF.map((p) => ({ valor: p, rotulo: ROTULO_CURTO_PRAZO_INSTALACAO[p] }));
+/** "Ele mesmo" é decisor (`true`); "Com outra pessoa" é `false`. */
+const OPCOES_DECISOR = [
+  { valor: true, rotulo: "Ele mesmo" },
+  { valor: false, rotulo: "Com outra pessoa" },
+];
+const OPCOES_ORCAMENTO = [
+  { valor: true, rotulo: "Sim" },
+  { valor: false, rotulo: "Não" },
+];
 
 /** "Enviar para vendas" (handoff SDR → vendedor). Só habilitado quando o negócio está qualificado. */
 function EnviarParaVendas({ negocioId, habilitado, vendedores }: { negocioId: string; habilitado: boolean; vendedores: { id: string; nome: string }[] }) {
@@ -45,103 +48,200 @@ function EnviarParaVendas({ negocioId, habilitado, vendedores }: { negocioId: st
   );
 }
 
-export function Qualificacao({
+
+type Respostas = {
+  prazo: PrazoInstalacaoQualif | null;
+  decisor: Bool;
+  pagamento: FormaPagamento | null;
+  orcamento: Bool;
+  participantes: string;
+  observacoes: string;
+};
+
+/**
+ * Perfil do lead em 4 perguntas de um toque (04/12/2026): prazo, decisor, forma de pagamento e orçamento de outra
+ * empresa, mais observações. Cada toque salva só aquela resposta (`salvarRespostaPerfil`); a tela já mostra a
+ * escolha e, se o servidor recusar, volta ao que estava salvo e diz o motivo. A temperatura vem do servidor.
+ */
+export function PerfilLead({
   negocio,
   telefoneContato,
   vendedores,
-  eletroposto = false,
+  temperatura,
+  somenteLeitura,
+  esconderEnvio,
 }: {
   negocio: {
     id: string;
-    qualifTipoCliente: string | null;
-    qualifPossuiContaEnergia: Bool;
-    qualifDistribuidora: string | null;
-    qualifImovelProprio: Bool;
     qualifObjetivo: string | null;
     qualifPrazoInstalacao: string | null;
-    qualifBuscaFinanciamento: Bool;
+    qualifFormaPagamento: string | null;
     qualifOrcamentoOutraEmpresa: Bool;
     qualifEDecisor: Bool;
-    qualifOutroDecisor: Bool;
     qualifParticipantesDecisao: string | null;
     qualifObservacoes: string | null;
   };
   telefoneContato: string | null;
   vendedores: { id: string; nome: string }[];
-  /** Eletroposto: sem conta de energia, distribuidora e imóvel próprio (o local próprio fica no eletroposto). */
-  eletroposto?: boolean;
+  temperatura: TemperaturaNegocio | null;
+  /** Motivo de o perfil não aceitar edição (negócio fechado ou arquivado), ou `null`. */
+  somenteLeitura: string | null;
+  /** O vendedor responsável não entrega o negócio a si mesmo: sem "Enviar para vendas". */
+  esconderEnvio: boolean;
 }) {
-  // Salva sozinho (01/12/2026): cada campo ao sair dele, lista ao mudar.
-  const { props: propsForm, salvando, resultado } = useSalvarAoSair((dados) => atualizarQualificacao(null, dados));
-  const status = calcularStatusQualificacao(!!telefoneContato, negocio.qualifPrazoInstalacao, negocio.qualifEDecisor);
+  const inicial: Respostas = {
+    prazo: (negocio.qualifPrazoInstalacao as PrazoInstalacaoQualif | null) ?? null,
+    decisor: negocio.qualifEDecisor,
+    pagamento: (negocio.qualifFormaPagamento as FormaPagamento | null) ?? null,
+    orcamento: negocio.qualifOrcamentoOutraEmpresa,
+    participantes: negocio.qualifParticipantesDecisao ?? "",
+    observacoes: negocio.qualifObservacoes ?? "",
+  };
+  const [respostas, setRespostas] = useState<Respostas>(inicial);
+  const [aviso, setAviso] = useState<{ ok: boolean; mensagem: string } | null>(null);
+  const [salvando, setSalvando] = useState(0);
+  // Último valor que o servidor confirmou, por campo: é para onde a tela volta se uma gravação falhar.
+  const confirmado = useRef<Respostas>(inicial);
+  // Gravação mais recente de cada campo: só ela decide o aviso e a volta ao valor confirmado.
+  const ultima = useRef<Partial<Record<CampoPerfil, number>>>({});
+  const contador = useRef(0);
+
+  const bloqueado = somenteLeitura != null;
+  const status = calcularStatusQualificacao(!!telefoneContato, respostas.prazo, respostas.decisor);
+  const respondidas = [respostas.prazo, respostas.decisor, respostas.pagamento, respostas.orcamento].filter((r) => r != null).length;
+
+  async function gravar<K extends keyof Respostas>(chave: K, campo: CampoPerfil, valor: Respostas[K], valorServidor: string | boolean | null) {
+    const anterior = confirmado.current[chave];
+    setRespostas((r) => ({ ...r, [chave]: valor }));
+    const numero = ++contador.current;
+    ultima.current[campo] = numero;
+    setSalvando((n) => n + 1);
+    let r: { ok: boolean; mensagem: string } | null;
+    try {
+      r = await salvarRespostaPerfil(negocio.id, campo, valorServidor);
+    } catch {
+      r = { ok: false, mensagem: "Não foi possível salvar. Confira a conexão e toque de novo." };
+    }
+    setSalvando((n) => n - 1);
+    if (!r) return;
+    if (r.ok) confirmado.current = { ...confirmado.current, [chave]: valor };
+    if (ultima.current[campo] !== numero) return;
+    if (!r.ok) setRespostas((x) => ({ ...x, [chave]: anterior }));
+    setAviso(r);
+  }
+
+  /** Texto livre: salva ao sair do campo, só se mudou desde o último valor salvo. */
+  function salvarTexto(chave: "participantes" | "observacoes", campo: CampoPerfil) {
+    const texto = respostas[chave].trim();
+    if (texto === confirmado.current[chave].trim()) return;
+    void gravar(chave, campo, texto, texto === "" ? null : texto);
+  }
 
   return (
-    <div className="flex flex-col gap-3">
-      <form {...propsForm} className="flex flex-col gap-3">
-        <input type="hidden" name="negocioId" value={negocio.id} />
-      <div className="flex items-center gap-2">
-        <Selo tom={status.tom}>{status.rotulo}</Selo>
-        <span className="text-xs text-zinc-500">
-          {status.atendidos} de {status.total} critérios atendidos
-        </span>
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+          {temperatura && <SeloTemperatura valor={temperatura} detalhado />}
+          <Selo tom={status.tom}>{status.rotulo}</Selo>
+        </div>
+        <p className="text-[13px] text-texto-2">{respondidas} de 4 respondidas · um toque em cada</p>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-2">
-        <Selecao rotulo="Tipo de cliente" name="qualif_tipo_cliente" defaultValue={negocio.qualifTipoCliente ?? ""}>
-          <option value="">Não informado</option>
-          {TIPOS_CLIENTE_QUALIF.map((t) => (
-            <option key={t} value={t}>
-              {ROTULO_TIPO_CLIENTE_QUALIF[t]}
-            </option>
-          ))}
-        </Selecao>
-        {!eletroposto && (
-          <>
-            <SelecaoSimNao rotulo="Possui conta de energia?" name="qualif_possui_conta_energia" defaultValue={negocio.qualifPossuiContaEnergia} />
-            <Campo rotulo="Distribuidora" name="qualif_distribuidora" defaultValue={negocio.qualifDistribuidora ?? ""} />
-            <SelecaoSimNao rotulo="Imóvel próprio?" name="qualif_imovel_proprio" defaultValue={negocio.qualifImovelProprio} />
-          </>
+      {bloqueado && (
+        <p role="note" className="rounded-lg bg-superficie-2 px-3 py-2 text-sm text-texto-2">
+          {somenteLeitura}
+        </p>
+      )}
+
+      <BotoesResposta
+        id="pergunta-prazo"
+        legenda="Quando quer instalar?"
+        opcoes={OPCOES_PRAZO}
+        valor={respostas.prazo}
+        aoMudar={(v) => void gravar("prazo", "qualif_prazo_instalacao", v, v)}
+        desabilitado={bloqueado}
+      />
+
+      <div className="flex flex-col gap-3">
+        <BotoesResposta
+          id="pergunta-decisor"
+          legenda="Quem decide?"
+          opcoes={OPCOES_DECISOR}
+          valor={respostas.decisor}
+          aoMudar={(v) => void gravar("decisor", "qualif_e_decisor", v, v)}
+          desabilitado={bloqueado}
+        />
+        {respostas.decisor === false && (
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium text-texto-2">Quem mais decide?</span>
+            <input
+              name="qualif_participantes_decisao"
+              value={respostas.participantes}
+              maxLength={200}
+              readOnly={bloqueado}
+              placeholder="Ex.: esposa, sócio"
+              onChange={(e) => setRespostas((r) => ({ ...r, participantes: e.target.value }))}
+              onBlur={() => salvarTexto("participantes", "qualif_participantes_decisao")}
+              className={CLASSE_ENTRADA}
+            />
+          </label>
         )}
-        <Campo
-          rotulo="Objetivo principal"
-          name="qualif_objetivo"
-          placeholder={eletroposto ? "Ex.: atender clientes com carro elétrico" : "Ex.: reduzir a conta de luz"}
-          defaultValue={negocio.qualifObjetivo ?? ""}
-        />
-        <Selecao rotulo="Pretende instalar em quanto tempo?" name="qualif_prazo_instalacao" defaultValue={negocio.qualifPrazoInstalacao ?? ""}>
-          <option value="">Não informado</option>
-          {PRAZOS_INSTALACAO_QUALIF.map((p) => (
-            <option key={p} value={p}>
-              {ROTULO_PRAZO_INSTALACAO_QUALIF[p]}
-            </option>
-          ))}
-        </Selecao>
-        <SelecaoSimNao rotulo="Busca financiamento?" name="qualif_busca_financiamento" defaultValue={negocio.qualifBuscaFinanciamento} />
-        <SelecaoSimNao
-          rotulo="Já possui orçamento de outra empresa?"
-          name="qualif_orcamento_outra_empresa"
-          defaultValue={negocio.qualifOrcamentoOutraEmpresa}
-        />
-        <SelecaoSimNao rotulo="É o decisor?" name="qualif_e_decisor" defaultValue={negocio.qualifEDecisor} />
-        <SelecaoSimNao rotulo="Existe outro decisor?" name="qualif_outro_decisor" defaultValue={negocio.qualifOutroDecisor} />
-        <Campo
-          rotulo="Quem participa da decisão?"
-          name="qualif_participantes_decisao"
-          defaultValue={negocio.qualifParticipantesDecisao ?? ""}
-        />
       </div>
-      <label className="flex flex-col gap-1 text-sm">
-        <span className="font-medium text-zinc-700">Observações comerciais</span>
-        <textarea
-          name="qualif_observacoes"
-          rows={3}
-          defaultValue={negocio.qualifObservacoes ?? ""}
-          className="rounded-lg border border-zinc-200 px-3 py-2 text-sm"
-        />
-      </label>
-        <SituacaoSalvamento salvando={salvando} resultado={resultado} />
-      </form>
-      <EnviarParaVendas negocioId={negocio.id} habilitado={status.rotulo === "Qualificado"} vendedores={vendedores} />
+
+      <BotoesResposta<FormaPagamento>
+        id="pergunta-pagamento"
+        legenda="Como pretende pagar?"
+        opcoes={FORMAS_PAGAMENTO_QUALIF}
+        valor={respostas.pagamento}
+        aoMudar={(v) => void gravar("pagamento", "qualif_forma_pagamento", v, v)}
+        desabilitado={bloqueado}
+      />
+
+      <BotoesResposta
+        id="pergunta-orcamento"
+        legenda="Tem orçamento de outra empresa?"
+        opcoes={OPCOES_ORCAMENTO}
+        valor={respostas.orcamento}
+        aoMudar={(v) => void gravar("orcamento", "qualif_orcamento_outra_empresa", v, v)}
+        desabilitado={bloqueado}
+      />
+
+      <div className="flex flex-col gap-2">
+        {negocio.qualifObjetivo?.trim() && (
+          <p className="text-sm text-texto-2">
+            <span className="font-medium">Anotado antes:</span> {negocio.qualifObjetivo}
+          </p>
+        )}
+        <label className="flex flex-col gap-1.5 text-[15px] font-semibold text-texto">
+          Observações
+          <textarea
+            name="qualif_observacoes"
+            rows={3}
+            value={respostas.observacoes}
+            maxLength={2000}
+            readOnly={bloqueado}
+            placeholder="Ex.: quer reduzir a conta, esposa decide junto"
+            onChange={(e) => setRespostas((r) => ({ ...r, observacoes: e.target.value }))}
+            onBlur={() => salvarTexto("observacoes", "qualif_observacoes")}
+            className={`${CLASSE_ENTRADA} min-h-[72px] resize-none text-sm font-normal`}
+          />
+        </label>
+      </div>
+
+      <div aria-live="polite" className="flex flex-col gap-1">
+        {aviso && !aviso.ok ? (
+          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
+            {aviso.mensagem}
+          </p>
+        ) : (
+          <p className="text-xs text-texto-2">
+            {salvando > 0 ? "Salvando..." : "Salva ao tocar. As respostas mudam a temperatura na hora."}
+            {aviso?.ok && salvando === 0 && <span className="sr-only"> {aviso.mensagem}</span>}
+          </p>
+        )}
+      </div>
+
+      {!esconderEnvio && <EnviarParaVendas negocioId={negocio.id} habilitado={status.rotulo === "Qualificado"} vendedores={vendedores} />}
     </div>
   );
 }
