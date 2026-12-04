@@ -271,6 +271,19 @@ test("Resumo do lead: 'Responder' em qualquer aba leva ao perfil e foca a pergun
   await expect(bloco.getByText("Não", { exact: true })).toBeVisible();
   await expect(bloco.getByRole("link", { name: /Responder/ })).toHaveCount(1);
 
+  // Já na aba do perfil, "Editar" foca a resposta marcada (não a primeira opção) e põe a pergunta no endereço.
+  await bloco.getByRole("link", { name: "Editar" }).click();
+  await expect(prazo.getByRole("button", { name: "Até 30 dias" })).toBeFocused();
+  await expect(page).toHaveURL(new RegExp(`/negocios/${id}[?]aba=visao#pergunta-prazo$`));
+
+  // Ctrl+clique não é interceptado: o link abre em nova aba e esta fica onde está.
+  const [nova] = await Promise.all([
+    page.context().waitForEvent("page"),
+    bloco.getByRole("link", { name: /Como paga/ }).click({ modifiers: ["Control"] }),
+  ]);
+  await expect(nova).toHaveURL(new RegExp(`/negocios/${id}[?]aba=visao#pergunta-pagamento$`));
+  await nova.close();
+
   // Em outra aba o bloco continua lá, com as respostas.
   await abrirAba(page, "Atividades");
   await expect(bloco.getByText("Até 30 dias")).toBeVisible();

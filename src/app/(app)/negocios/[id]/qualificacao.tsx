@@ -32,7 +32,7 @@ export function focarPergunta(id: string) {
   const cartao = pergunta.closest("details");
   if (cartao) cartao.open = true;
   pergunta.scrollIntoView({ block: "start" });
-  pergunta.querySelector<HTMLElement>("button[aria-pressed='true']:not(:disabled), button:not(:disabled)")?.focus({ preventScroll: true });
+  (pergunta.querySelector<HTMLElement>("button[aria-pressed='true']:not(:disabled)") ?? pergunta.querySelector<HTMLElement>("button:not(:disabled)"))?.focus({ preventScroll: true });
 }
 
 /** "Enviar para vendas" (handoff SDR → vendedor). Só habilitado quando o negócio está qualificado. */

@@ -46,8 +46,12 @@ export function ResumoLead({
   // Já na aba do perfil só a âncora muda e o Next não dispara `hashchange`: foca a pergunta daqui.
   function irPara(ancora: string) {
     return (e: MouseEvent) => {
+      // Clique com modificador (nova aba/janela) segue o comportamento normal do link.
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       if (!naAbaDoPerfil) return; // outra aba: o perfil monta e foca a pergunta do hash (ver `PerfilLead`)
       e.preventDefault();
+      // Mantém caminho e query atuais e põe a pergunta no endereço (link compartilhável, igual ao clique que navega).
+      window.history.replaceState(null, "", `#${ancora}`);
       focarPergunta(ancora);
     };
   }
