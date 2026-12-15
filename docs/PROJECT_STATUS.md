@@ -1,6 +1,17 @@
 # Estado do projeto — Raion CRM
 
-## Ponto de retomada (04/12/2026, noite)
+## Ponto de retomada (15/12/2026)
+
+- **Produção:** `main` em `9024fd0` (#493, resposta do perfil conta como atividade na temperatura). Migration `20270103100000_perfil_conta_como_atividade` aplicada em produção em 15/12 (tag `migracao-perfil-conta-como-atividade`) antes do merge.
+- **Tarefas em calendário (PR aberta, rascunho até aplicar a migration `20270104100000_tarefas_descricao_duracao`)**, prévia aprovada em 15/12:
+  - Tela `/tarefas` vira calendário com Mês, Semana e Agenda (no celular abre na Agenda), filtro Exibir (abertas/concluídas) e o seletor de pessoa para admin e gestor, que já vale ao escolher.
+  - "Nova tarefa" é uma janela (também na ficha do negócio) com tipo em botões, título até 100, descrição (até 2.000), data, horário e duração (15 min a 2 h; padrão 30). Na tela Tarefas dá para ligar a um negócio aberto.
+  - Janela "Tarefa" ao tocar numa tarefa: tipo, título e descrição salvam sozinhos; reagendar (Amanhã, +2 dias, Próx. semana, Outra data); cliente com WhatsApp e link do negócio; responsável (admin e gestor); abas Notas do negócio, Cliente e Histórico; resultado, concluir, reabrir e apagar.
+  - Banco: colunas `descricao` e `duracao_min`; reagendar tarefa aberta de negócio vira atividade `tarefa_reagendada` (gatilho próprio, sem mexer nos eventos da gamificação). Google Agenda: o evento usa a duração e é atualizado ao editar (troca de responsável muda de agenda).
+  - **Fora da prévia, decidido no código:** sem a opção "sem horário = dia inteiro", porque o prazo da tarefa é o horário que a gamificação usa ("no prazo" e a regra de só marcar visita/reunião como realizada depois do horário); o "De quem" do Exibir ficou no seletor de pessoa que já existia.
+  - **Para o Evandro decidir:** reagendar uma tarefa atrasada para frente faz a conclusão contar como "no prazo" (`no_prazo` do `task.completed` compara com o prazo atual). Já era possível pela API; agora a tela facilita. Se alguma regra de pontos usar `no_prazo`, dá para guardar o prazo original.
+
+## Ponto de retomada anterior (04/12/2026, noite)
 
 - **Produção:** `main` em `31cd335` (#488). Migration `20270102100000_perfil_lead_mercado` aplicada em produção em 04/12 pelo `banco-producao.yml` (tag `migracao-pr486-f252c42`, conferir e aplicar aprovados pelo Evandro) antes do merge da #486.
 - **Perfil do lead em 4 perguntas e temperatura visível** (desenho aprovado em 04/12, `docs/superpowers/specs/2026-12-04-perfil-lead-mercado-design.md`; plano em `docs/superpowers/plans/2026-12-04-perfil-lead-mercado.md`). Três PRs, mescladas em ordem com o CI verde contra a `main`:

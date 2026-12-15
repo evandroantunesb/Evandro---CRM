@@ -1,6 +1,6 @@
 import type { Json } from "@/lib/supabase/database.types";
 
-import { formatarDataIso } from "@/lib/formatacao";
+import { formatarDataHora, formatarDataIso } from "@/lib/formatacao";
 import { ROTULO_TIPO_TAREFA, type TipoTarefa } from "@/lib/tipos";
 
 type Nomes = {
@@ -42,6 +42,9 @@ export function descreverAtividade(tipo: string, dadosJson: Json, nomes: Nomes):
       return `Tarefa concluída${d.atrasada ? " com atraso" : ""}: ${d.titulo}`;
     case "tarefa_reaberta":
       return `Tarefa reaberta: ${d.titulo}`;
+    // Reagendada pela janela Tarefa (20270104100000_tarefas_descricao_duracao.sql).
+    case "tarefa_reagendada":
+      return `Tarefa reagendada: ${d.titulo}${typeof d.para === "string" ? `, para ${formatarDataHora(d.para)}` : ""}`;
     case "anexo_adicionado":
       return `Arquivo anexado: ${d.nome}`;
     case "anexo_removido":

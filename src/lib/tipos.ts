@@ -66,6 +66,18 @@ export const ROTULO_TIPO_TAREFA: Record<TipoTarefa, string> = {
   outro: "Outro",
 };
 
+/** Durações possíveis da tarefa, em minutos (mesma lista da checagem do banco). Padrão 30. */
+export const DURACOES_TAREFA = [15, 30, 45, 60, 90, 120] as const;
+
+export const ROTULO_DURACAO_TAREFA: Record<(typeof DURACOES_TAREFA)[number], string> = {
+  15: "15 min",
+  30: "30 min",
+  45: "45 min",
+  60: "1 h",
+  90: "1 h 30",
+  120: "2 h",
+};
+
 /**
  * Resultado estruturado ao concluir (Evandro, 2026-10-01): ligação/WhatsApp e reunião/visita
  * exigem um resultado pra concluir — e-mail/outro continuam concluindo sem exigir nada.
