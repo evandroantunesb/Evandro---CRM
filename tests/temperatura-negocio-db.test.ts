@@ -119,6 +119,33 @@ describe("cálculo", () => {
     expect(await temperatura(vendedor, n)).toMatchObject({ temperatura: "morno" });
   });
 
+  it("responder o perfil do lead conta como atividade; repetir a mesma resposta não conta", async () => {
+    const n = await novoNegocio();
+    await servico.from("negocios").update({ etapa_desde: new Date(Date.now() - 10 * 86_400_000).toISOString() }).eq("id", n);
+    expect(await temperatura(vendedor, n)).toMatchObject({ temperatura: "frio", sinal: "sem_atividade" });
+
+    // A mesma resposta de antes (nula) não muda nada: continua frio.
+    await vendedor.cliente.from("negocios").update({ qualif_e_decisor: null }).eq("id", n);
+    expect(await temperatura(vendedor, n)).toMatchObject({ temperatura: "frio", sinal: "sem_atividade" });
+
+    const { error } = await vendedor.cliente.from("negocios").update({ qualif_prazo_instalacao: "1_3_meses" }).eq("id", n);
+    expect(error).toBeNull();
+    expect(await temperatura(vendedor, n)).toMatchObject({ temperatura: "morno" });
+
+    // Prazo curto + decisor deixa quente na hora, mesmo com a etapa parada há 10 dias.
+    await vendedor.cliente.from("negocios").update({ qualif_prazo_instalacao: "imediatamente", qualif_e_decisor: true }).eq("id", n);
+    expect(await temperatura(vendedor, n)).toMatchObject({ temperatura: "quente", sinal: "prazo_instalacao" });
+  });
+
+  it("a data da resposta do perfil é só do gatilho: valor mandado direto é ignorado", async () => {
+    const n = await novoNegocio({ perfil_respondido_em: new Date().toISOString() });
+    await servico.from("negocios").update({ etapa_desde: new Date(Date.now() - 10 * 86_400_000).toISOString() }).eq("id", n);
+    await vendedor.cliente.from("negocios").update({ perfil_respondido_em: new Date().toISOString() }).eq("id", n);
+    const { data } = await servico.from("negocios").select("perfil_respondido_em").eq("id", n).single();
+    expect(data!.perfil_respondido_em).toBeNull();
+    expect(await temperatura(vendedor, n)).toMatchObject({ temperatura: "frio", sinal: "sem_atividade" });
+  });
+
   it("contrato gerado (rascunho) vence a falta de atividade, por estar em 1º", async () => {
     const n = await novoNegocio();
     await servico.from("negocios").update({ etapa_desde: new Date(Date.now() - 30 * 86_400_000).toISOString() }).eq("id", n);
