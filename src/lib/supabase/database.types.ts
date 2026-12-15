@@ -7247,6 +7247,7 @@ export type Database = {
           titulo: string;
           updated_at: string;
           vence_em: string;
+          vence_em_original: string;
         };
         ComputedFields: never;
         Insert: {
@@ -7266,6 +7267,7 @@ export type Database = {
           titulo: string;
           updated_at?: string;
           vence_em: string;
+          vence_em_original?: string;
         };
         Update: {
           concluida_em?: string | null;
@@ -7284,6 +7286,7 @@ export type Database = {
           titulo?: string;
           updated_at?: string;
           vence_em?: string;
+          vence_em_original?: string;
         };
         Relationships: [
           {
