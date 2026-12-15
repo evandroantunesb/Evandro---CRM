@@ -3874,6 +3874,7 @@ export type Database = {
           numero: number;
           origem_id: string | null;
           padrao_cliente: string | null;
+          perfil_respondido_em: string | null;
           qualif_busca_financiamento: boolean | null;
           qualif_distribuidora: string | null;
           qualif_e_decisor: boolean | null;
@@ -3930,6 +3931,7 @@ export type Database = {
           numero?: number;
           origem_id?: string | null;
           padrao_cliente?: string | null;
+          perfil_respondido_em?: string | null;
           qualif_busca_financiamento?: boolean | null;
           qualif_distribuidora?: string | null;
           qualif_e_decisor?: boolean | null;
@@ -3985,6 +3987,7 @@ export type Database = {
           numero?: number;
           origem_id?: string | null;
           padrao_cliente?: string | null;
+          perfil_respondido_em?: string | null;
           qualif_busca_financiamento?: boolean | null;
           qualif_distribuidora?: string | null;
           qualif_e_decisor?: boolean | null;
@@ -9580,6 +9583,7 @@ export type Database = {
           numero: number;
           origem_id: string | null;
           padrao_cliente: string | null;
+          perfil_respondido_em: string | null;
           qualif_busca_financiamento: boolean | null;
           qualif_distribuidora: string | null;
           qualif_e_decisor: boolean | null;
@@ -9644,6 +9648,7 @@ export type Database = {
           numero: number;
           origem_id: string | null;
           padrao_cliente: string | null;
+          perfil_respondido_em: string | null;
           qualif_busca_financiamento: boolean | null;
           qualif_distribuidora: string | null;
           qualif_e_decisor: boolean | null;

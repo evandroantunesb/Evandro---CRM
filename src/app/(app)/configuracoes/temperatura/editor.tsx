@@ -25,7 +25,7 @@ const EXPLICACAO: Record<SinalTemperatura, string> = {
   orcamento_outra_empresa: "Na qualificação, o cliente pediu orçamento em outra empresa.",
   busca_financiamento: "Na qualificação, o cliente busca financiamento.",
   somente_pesquisando: "Na qualificação, o prazo de instalação é \"somente pesquisando\".",
-  sem_atividade: "Nenhuma mudança de etapa, nota ou tarefa concluída há pelo menos esse número de dias.",
+  sem_atividade: "Nenhuma mudança de etapa, nota, tarefa concluída ou resposta do perfil do lead há pelo menos esse número de dias.",
   tarefa_atrasada: "Há tarefa em aberto vencida há pelo menos esse número de dias.",
 };
 
