@@ -184,3 +184,21 @@ export async function apagarEvento(accessToken: string, eventoId: string): Promi
     headers: { Authorization: `Bearer ${accessToken}` },
   }).catch(() => {});
 }
+
+/** Atualiza título, descrição e horário de um evento já criado. Best-effort, como `apagarEvento`. */
+export async function atualizarEvento(
+  accessToken: string,
+  eventoId: string,
+  evento: { titulo: string; descricao?: string; inicioIso: string; fimIso: string },
+): Promise<void> {
+  await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(eventoId)}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      summary: evento.titulo,
+      description: evento.descricao ?? "",
+      start: { dateTime: evento.inicioIso },
+      end: { dateTime: evento.fimIso },
+    }),
+  }).catch(() => {});
+}

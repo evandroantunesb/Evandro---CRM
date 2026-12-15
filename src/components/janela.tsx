@@ -10,6 +10,8 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
  * a partir de md fica centralizada. Fecha pelo X, pelo Esc ou tocando fora; com `fechaSoPelosBotoes`,
  * só pelo X e pelos botões do conteúdo (para não perder o que foi digitado por um toque acidental).
  */
+const LARGURA = { md: "md:max-w-md", xl: "md:max-w-xl", "5xl": "md:max-w-5xl" };
+
 export function Janela({
   aberta,
   aoFechar,
@@ -17,6 +19,7 @@ export function Janela({
   sobretitulo,
   children,
   fechaSoPelosBotoes = false,
+  largura = "md",
 }: {
   aberta: boolean;
   aoFechar: () => void;
@@ -25,6 +28,8 @@ export function Janela({
   sobretitulo?: ReactNode;
   children: ReactNode;
   fechaSoPelosBotoes?: boolean;
+  /** Largura a partir de md: "md" (padrão, formulários curtos), "xl" (formulário mais largo), "5xl" (janela com painel ao lado). */
+  largura?: keyof typeof LARGURA;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const idTitulo = useId();
@@ -57,7 +62,7 @@ export function Janela({
       // A janela pode estar dentro de algo arrastável (cartão do Kanban): toques nela não chegam lá.
       onPointerDown={(e) => e.stopPropagation()}
       onTouchStart={(e) => e.stopPropagation()}
-      className="m-0 mt-auto max-h-[85dvh] w-full max-w-full overflow-y-auto overscroll-contain rounded-t-3xl bg-superficie p-0 text-texto shadow-2xl backdrop:bg-[rgb(15_15_16/0.55)] backdrop:backdrop-blur-[2px] open:animate-subir md:m-auto md:max-h-[85vh] md:max-w-md md:rounded-3xl"
+      className={`m-0 mt-auto max-h-[85dvh] w-full max-w-full overflow-y-auto overscroll-contain rounded-t-3xl bg-superficie p-0 text-texto shadow-2xl backdrop:bg-[rgb(15_15_16/0.55)] backdrop:backdrop-blur-[2px] open:animate-subir md:m-auto md:max-h-[85vh] ${LARGURA[largura]} md:rounded-3xl`}
     >
       <div className="flex flex-col gap-4 px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] md:px-6 md:pt-6">
         <span aria-hidden className="mx-auto h-1 w-10 rounded-full bg-linha md:hidden" />
