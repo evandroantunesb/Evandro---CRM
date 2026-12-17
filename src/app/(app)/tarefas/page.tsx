@@ -39,7 +39,8 @@ export default async function Tarefas({ searchParams }: PageProps<"/tarefas">) {
   const visaoNaUrl = VISOES_CALENDARIO.includes(texto("visao") as VisaoCalendario);
   const visao: VisaoCalendario = visaoNaUrl ? (texto("visao") as VisaoCalendario) : "mes";
   const ver = texto("ver");
-  const situacao: SituacaoVista = ver === "concluidas" || ver === "todas" ? ver : "abertas";
+  // Padrão: abertas e concluídas (17/12/2026). A concluída fica no dia, riscada, e abre para ver ou ajustar.
+  const situacao: SituacaoVista = ver === "concluidas" || ver === "abertas" ? ver : "todas";
   const hoje = hojeEmSaoPaulo();
   const dataUrl = texto("data");
   const ref = dataValida(dataUrl) ? dataUrl : hoje;
@@ -50,7 +51,7 @@ export default async function Tarefas({ searchParams }: PageProps<"/tarefas">) {
   // Filtros que a navegação do calendário mantém (a visão e a data o próprio calendário põe).
   const parametros: Record<string, string> = {};
   if (podeVerOutros && texto("responsavel") !== undefined) parametros.responsavel = responsavel;
-  if (situacao !== "abertas") parametros.ver = situacao;
+  if (situacao !== "todas") parametros.ver = situacao;
   const parametrosDaTela = { ...parametros, ...(visaoNaUrl ? { visao } : {}), data: ref };
 
   const config = await carregarConfiguracao(atual.empresaId);

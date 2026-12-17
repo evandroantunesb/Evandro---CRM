@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ICONE_TIPO_TAREFA, corDoTipo } from "@/components/tipo-tarefa";
+import { COR_TIPO_TAREFA, ICONE_TIPO_TAREFA } from "@/components/tipo-tarefa";
 import { DIAS_SEMANA_CURTOS, type IntervaloCalendario } from "@/lib/calendario-tarefas";
 import { ROTULO_TIPO_TAREFA } from "@/lib/tipos";
 import type { TarefaCalendario } from "./calendario";
@@ -48,9 +48,9 @@ export function ListaAgenda({
                     <span className="w-12 shrink-0 font-semibold tabular-nums">{g.comDia ? `${t.dia.slice(8)}/${t.dia.slice(5, 7)}` : t.hora}</span>
                     <span
                       aria-hidden
-                      className={`grid h-9 w-9 shrink-0 place-items-center rounded-[10px] ${t.tipo === "whatsapp" ? "bg-[#e8f4ee]" : "bg-amber-50"}`}
+                      className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-amber-50"
                     >
-                      <Icone size={16} className={corDoTipo(t.tipo)} />
+                      <Icone size={16} className={t.concluida ? "text-zinc-300" : COR_TIPO_TAREFA} />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className={`line-clamp-2 break-words ${t.concluida ? "text-zinc-400 line-through" : t.atrasada ? "text-erro" : "text-texto"}`}>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { NovaNota } from "@/app/(app)/negocios/[id]/nova-nota";
 import { Botao, CLASSE_ENTRADA, Mensagem } from "@/components/ui";
 import { alternarConclusao, apagarTarefa } from "@/lib/acoes/tarefas";
@@ -93,9 +93,16 @@ export function PainelNegocio({ negocio }: { negocio: NonNullable<DetalheTarefa[
   );
 }
 
-/** Rodapé: apagar à esquerda; resultado e concluir (ou reabrir) à direita. */
-export function RodapeTarefa({ tarefa, aoApagar }: { tarefa: DetalheTarefa; aoApagar: () => void }) {
+/** Rodapé: apagar à esquerda; resultado e concluir (ou reabrir) à direita. Concluir deu certo: a janela fecha. */
+export function RodapeTarefa({ tarefa, aoApagar, aoConcluir }: { tarefa: DetalheTarefa; aoApagar: () => void; aoConcluir: () => void }) {
   const [resultado, acao, pendente] = useActionState(alternarConclusao, null);
+  // A tela recarrega junto com a resposta (a tarefa já chega concluída): por isso guarda o que foi pedido no envio.
+  const concluindo = useRef(false);
+  useEffect(() => {
+    if (resultado?.ok && concluindo.current) aoConcluir();
+    // Só quando a conclusão chega; `aoConcluir` muda a cada render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resultado]);
   const [apagando, iniciar] = useTransition();
   const opcoes = RESULTADOS_POR_TIPO_TAREFA[tarefa.tipo];
   return (
@@ -121,7 +128,7 @@ export function RodapeTarefa({ tarefa, aoApagar }: { tarefa: DetalheTarefa; aoAp
         ) : (
           <span />
         )}
-        <form action={acao} className="flex flex-wrap items-center gap-2">
+        <form action={acao} onSubmit={() => (concluindo.current = !tarefa.concluida)} className="flex flex-wrap items-center gap-2">
           <input type="hidden" name="tarefaId" value={tarefa.id} />
           <input type="hidden" name="concluir" value={tarefa.concluida ? "false" : "true"} />
           {tarefa.concluida ? (
