@@ -1,6 +1,17 @@
 # Estado do projeto — Raion CRM
 
-## Ponto de retomada (15/12/2026)
+## Ponto de retomada (17/12/2026)
+
+- **Produção:** `main` em `4751295` (#495). Migrations até `20270105100000_tarefas_prazo_original` aplicadas em produção em 15/12.
+- **Ajustes de Tarefas (17/12, pedido do Evandro, PR em rascunho até aplicar a migration `20270106100000_tarefas_concluir_antes_do_horario`):**
+  - Calendário mostra abertas e concluídas por padrão; a concluída fica no dia, riscada, e abre para ajustar título, descrição e notas (tipo, data e responsável pedem "Reabrir", para o resultado continuar valendo para o tipo).
+  - "Exibir" abre num popover por cima de tudo (antes a faixa do cabeçalho o cortava). "Concluir tarefa" fecha a janela.
+  - Nota do negócio salva sozinha ao sair do campo, sem botão (vale na janela Tarefa e na ficha do negócio); fechar com texto no campo também salva.
+  - Ícone do WhatsApp dourado como os outros tipos (o botão que abre a conversa continua verde).
+  - Ícone de calendário ao lado do título do período abre o seletor de data do aparelho e leva direto à data.
+  - **Banco:** reunião e visita deixam de recusar "realizada" e "no_show" antes do horário previsto (a trava era contornável reagendando). Os pontos de `reuniao.realizada`/`visita.realizada` continuam limitados pelo teto da regra; "no prazo" segue o prazo original.
+
+## Ponto de retomada anterior (15/12/2026)
 
 - **Produção:** `main` em `9024fd0` (#493, resposta do perfil conta como atividade na temperatura). Migration `20270103100000_perfil_conta_como_atividade` aplicada em produção em 15/12 (tag `migracao-perfil-conta-como-atividade`) antes do merge.
 - **Tarefas em calendário (#494, mesclada; migration `20270104100000_tarefas_descricao_duracao` aplicada em 15/12)**, prévia aprovada em 15/12:
@@ -8,7 +19,7 @@
   - "Nova tarefa" é uma janela (também na ficha do negócio) com tipo em botões, título até 100, descrição (até 2.000), data, horário e duração (15 min a 2 h; padrão 30). Na tela Tarefas dá para ligar a um negócio aberto.
   - Janela "Tarefa" ao tocar numa tarefa: tipo, título e descrição salvam sozinhos; reagendar (Amanhã, +2 dias, Próx. semana, Outra data); cliente com WhatsApp e link do negócio; responsável (admin e gestor); abas Notas do negócio, Cliente e Histórico; resultado, concluir, reabrir e apagar.
   - Banco: colunas `descricao` e `duracao_min`; reagendar tarefa aberta de negócio vira atividade `tarefa_reagendada` (gatilho próprio, sem mexer nos eventos da gamificação). Google Agenda: o evento usa a duração e é atualizado ao editar (troca de responsável muda de agenda).
-  - **Fora da prévia, decidido no código:** sem a opção "sem horário = dia inteiro", porque o prazo da tarefa é o horário que a gamificação usa ("no prazo" e a regra de só marcar visita/reunião como realizada depois do horário); o "De quem" do Exibir ficou no seletor de pessoa que já existia.
+  - **Fora da prévia, decidido no código:** sem a opção "sem horário = dia inteiro", porque o prazo da tarefa é o horário que a gamificação usa ("no prazo"; a regra de só marcar visita/reunião como realizada depois do horário caiu em 17/12); o "De quem" do Exibir ficou no seletor de pessoa que já existia.
   - **No prazo pelo prazo original (decisão do Evandro, 15/12):** `tarefas.vence_em_original` guarda o prazo com que a tarefa nasceu (só o gatilho escreve). `no_prazo` do `task.completed` e `atrasada` da atividade comparam com ele, então reagendar uma atrasada para frente não a torna "no prazo". Tarefas antigas receberam o prazo atual como original.
 
 ## Ponto de retomada anterior (04/12/2026, noite)

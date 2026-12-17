@@ -43,7 +43,8 @@ export type DetalheTarefa = {
 
 /**
  * Janela Tarefa, aberta pelo calendário (`?tarefa=<id>`). Cada campo salva sozinho ao sair dele ou ao escolher; os
- * botões de reagendar mudam só a data e mantêm o horário. Concluída fica só para ver, com "Reabrir".
+ * botões de reagendar mudam só a data e mantêm o horário. Concluída ainda deixa ajustar título, descrição e notas
+ * (17/12/2026); tipo, data e responsável pedem "Reabrir". Concluir fecha a janela.
  * Notas vão para o negócio (contam como atividade), não ficam presas à tarefa.
  */
 export function JanelaTarefa({
@@ -62,6 +63,7 @@ export function JanelaTarefa({
   const fechar = () => router.push(hrefFechar, { scroll: false });
   const [salvo, setSalvo] = useState<ResultadoAcao>(null);
   const [salvando, iniciar] = useTransition();
+  // Título e descrição se ajustam sempre; o resto só com a tarefa aberta.
   const editavel = !tarefa.concluida;
 
   const salvar = (campos: EdicaoTarefa) =>
@@ -79,7 +81,7 @@ export function JanelaTarefa({
             key={`t${tarefa.titulo}`}
             rotulo="Título"
             valor={tarefa.titulo}
-            editavel={editavel}
+            editavel
             limite={LIMITE_TITULO_TAREFA}
             classe="font-titulo text-xl font-semibold tracking-tight"
             aoSalvar={(titulo) => salvar({ titulo })}
@@ -88,7 +90,7 @@ export function JanelaTarefa({
             key={`d${tarefa.descricao}`}
             rotulo="Descrição"
             valor={tarefa.descricao ?? ""}
-            editavel={editavel}
+            editavel
             multilinha
             limite={2000}
             vazio="Sem descrição."
@@ -158,7 +160,7 @@ export function JanelaTarefa({
         {n && <PainelNegocio negocio={n} />}
       </div>
 
-      <RodapeTarefa tarefa={tarefa} aoApagar={fechar} />
+      <RodapeTarefa tarefa={tarefa} aoApagar={fechar} aoConcluir={fechar} />
     </Janela>
   );
 }

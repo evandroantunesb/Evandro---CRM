@@ -1,9 +1,11 @@
+import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { RESOLUCOES, capturar, clienteDe, entrarComo, lerBase, semRolagemHorizontal, type Resolucao } from "./ajuda";
+import { PASTA_CAPTURAS, RESOLUCOES, capturar, clienteDe, entrarComo, lerBase, semRolagemHorizontal, type Resolucao } from "./ajuda";
 
 /**
  * Tarefas em calendário (15/12/2026): o vendedor cria a tarefa pela janela "Nova tarefa" (com descrição, duração e
- * negócio), acha no calendário, abre a janela Tarefa, reagenda para amanhã e conclui. As capturas mostram Mês, Semana,
+ * negócio), acha no calendário, abre a janela Tarefa, reagenda para amanhã, escreve uma nota (salva sozinha), conclui
+ * antes do horário (a janela fecha) e reabre a concluída para ajustar o título. As capturas mostram Mês, Semana,
  * Agenda e as duas janelas em cada resolução; nenhuma deve ter rolagem horizontal.
  */
 
@@ -77,11 +79,32 @@ test("vendedor cria, encontra, reagenda e conclui uma tarefa pelo calendário", 
   await page.reload();
   await expect(page.getByRole("dialog", { name: "Tarefa" }).getByLabel("Descrição")).toHaveValue("Confirmar se o sogro também decide.");
 
-  // Concluir exige o resultado (ligação).
+  // Nota do negócio salva sozinha ao sair do campo, sem botão.
   const reaberta = page.getByRole("dialog", { name: "Tarefa" });
+  const nota = reaberta.getByLabel("Nova nota");
+  await nota.fill("Cliente pediu simulação com financiamento.");
+  await nota.blur();
+  await expect(reaberta.getByText("Nota salva.")).toBeVisible();
+  await expect(reaberta.getByText("Cliente pediu simulação com financiamento.")).toBeVisible();
+  await expect(nota).toHaveValue("");
+
+  // Concluir exige o resultado (ligação), vale antes do horário previsto (a tarefa está para amanhã) e fecha a janela.
   await reaberta.getByLabel("Resultado").selectOption("contato_realizado");
   await reaberta.getByRole("button", { name: "Concluir tarefa" }).click();
-  await expect(reaberta.getByText("Concluída: Contato realizado")).toBeVisible();
+  await expect(reaberta).toBeHidden();
+
+  // A concluída continua no calendário (riscada) e ainda abre para ajustar título e descrição.
+  await page.goto("/tarefas?visao=agenda");
+  const concluida = page.getByRole("link", { name: new RegExp(TITULO) });
+  await expect(concluida).toBeVisible();
+  await concluida.click();
+  const vista = page.getByRole("dialog", { name: "Tarefa" });
+  await expect(vista.getByText("Concluída: Contato realizado")).toBeVisible();
+  const titulo = vista.getByLabel("Título");
+  await titulo.fill(`${TITULO} (ok)`);
+  await titulo.blur();
+  await page.reload();
+  await expect(page.getByRole("dialog", { name: "Tarefa" }).getByLabel("Título")).toHaveValue(`${TITULO} (ok)`);
 });
 
 /** Hoje + `dias`, às `hora`, em Brasília. */
@@ -118,6 +141,16 @@ test.beforeAll(async () => {
     })),
   );
   if (error) throw error;
+  // A concluída fica no calendário, riscada.
+  const { error: e2 } = await c.from("tarefas").insert({
+    empresa_id: empresaA,
+    titulo: `Enviar proposta assinada (${marca})`,
+    tipo: "email",
+    vence_em: emBrasilia(0, "08:30"),
+    concluida_em: new Date().toISOString(),
+    responsavel_id: v.membroId,
+  });
+  if (e2) throw e2;
 });
 
 for (const [resolucao, tamanho] of Object.entries(RESOLUCOES) as [Resolucao, { width: number; height: number }][]) {
@@ -131,5 +164,30 @@ for (const [resolucao, tamanho] of Object.entries(RESOLUCOES) as [Resolucao, { w
       await semRolagemHorizontal(page, `tarefas ${visao}`);
       await capturar(page, resolucao, `47-tarefas-${visao}`);
     }
+    // O menu "Exibir" abre por cima de tudo (antes ficava cortado pela faixa, atrás dos cards).
+    await page.goto("/tarefas?visao=mes&responsavel=");
+    await page.getByRole("button", { name: "Exibir" }).click();
+    const menu = page.getByRole("menu");
+    await expect(menu.getByLabel("Abertas")).toBeChecked();
+    await expect(menu.getByLabel("Concluídas")).toBeChecked();
+    const caixa = await menu.boundingBox();
+    expect(caixa!.x, "o menu Exibir não pode sair da tela").toBeGreaterThanOrEqual(0);
+    expect(caixa!.x + caixa!.width).toBeLessThanOrEqual(tamanho.width);
+    await page.waitForTimeout(300); // fim da animação de abertura
+    // Só a parte visível: a captura da página inteira redimensiona a tela, e o menu fecha ao redimensionar.
+    await page.screenshot({ path: join(PASTA_CAPTURAS, resolucao, "47-tarefas-exibir.png") });
   });
 }
+
+// 1024 px: a grade do mês passa a mostrar os títulos ao lado do menu lateral, o caso mais apertado.
+test("calendário em 1024 px sem rolagem horizontal", async ({ page }) => {
+  const { usuarios, senha } = lerBase();
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await entrarComo(page, usuarios.admin, senha);
+  for (const visao of ["mes", "semana"] as const) {
+    await page.goto(`/tarefas?visao=${visao}&responsavel=`);
+    await expect(page.getByRole("region", { name: "Calendário de tarefas" })).toBeVisible();
+    await semRolagemHorizontal(page, `tarefas ${visao} 1024`);
+    await page.screenshot({ path: join(PASTA_CAPTURAS, "notebook-1024", `47-tarefas-${visao}.png`), fullPage: true });
+  }
+});

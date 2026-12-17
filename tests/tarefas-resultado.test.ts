@@ -1,7 +1,7 @@
 /**
  * Resultado estruturado em tarefas (Evandro, 2026-10-01): ligação/WhatsApp e reunião/visita
- * exigem um resultado real pra concluir, com os valores corretos por tipo e checagem de
- * horário pra reunião/visita; e-mail/outro continuam concluindo sem exigir nada. Sem
+ * exigem um resultado real pra concluir, com os valores corretos por tipo, a qualquer hora
+ * (a checagem de horário saiu em 17/12/2026); e-mail/outro continuam concluindo sem exigir nada. Sem
  * pontuação automática — só confirma que o banco valida e registra na timeline/eventos.
  */
 import { beforeAll, describe, expect, it } from "vitest";
@@ -65,23 +65,24 @@ describe("ligação/WhatsApp exigem resultado", () => {
   });
 });
 
-describe("reunião/visita exigem resultado terminal e respeitam o horário", () => {
-  it("'realizada' antes do horário previsto é recusado", async () => {
+// O horário é previsão, não trava (Evandro, 17/12/2026): realizada e no_show valem antes de vence_em.
+describe("reunião/visita exigem resultado terminal, a qualquer hora", () => {
+  it("'realizada' antes do horário previsto é aceito", async () => {
     const { data: tarefa } = await criarTarefa("reuniao", FUTURO);
     const { error } = await vendedor.cliente
       .from("tarefas")
       .update({ concluida_em: new Date().toISOString(), resultado: "realizada" })
       .eq("id", tarefa!.id);
-    expect(error?.message).toContain("horário previsto");
+    expect(error).toBeNull();
   });
 
-  it("'no_show' antes do horário previsto também é recusado", async () => {
+  it("'no_show' antes do horário previsto também é aceito", async () => {
     const { data: tarefa } = await criarTarefa("visita", FUTURO);
     const { error } = await vendedor.cliente
       .from("tarefas")
       .update({ concluida_em: new Date().toISOString(), resultado: "no_show" })
       .eq("id", tarefa!.id);
-    expect(error?.message).toContain("horário previsto");
+    expect(error).toBeNull();
   });
 
   it("'cancelada' é aceito mesmo antes do horário previsto", async () => {

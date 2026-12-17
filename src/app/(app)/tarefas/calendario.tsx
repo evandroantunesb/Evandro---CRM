@@ -1,10 +1,10 @@
 "use client";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
-import { ICONE_TIPO_TAREFA, corDoTipo } from "@/components/tipo-tarefa";
+import { useEffect, useRef } from "react";
+import { COR_TIPO_TAREFA, ICONE_TIPO_TAREFA } from "@/components/tipo-tarefa";
 import { DIAS_SEMANA_CURTOS, dataPorExtenso, type IntervaloCalendario, type VisaoCalendario } from "@/lib/calendario-tarefas";
 import { ROTULO_TIPO_TAREFA, type TipoTarefa } from "@/lib/tipos";
 import { ListaAgenda } from "./agenda";
@@ -91,6 +91,7 @@ export function Calendario({
             <ChevronRight size={16} aria-hidden />
           </Link>
           <h2 className="ml-1 font-titulo text-lg font-semibold whitespace-nowrap">{intervalo.titulo}</h2>
+          <IrParaData valor={intervalo.inicio <= hoje && hoje <= intervalo.fim ? hoje : ref} aoEscolher={(d) => router.push(linkData(d), { scroll: false })} />
         </div>
         <nav aria-label="Visão do calendário" className="inline-flex gap-1 rounded-full bg-superficie-2 p-1">
           {(Object.keys(ROTULO_VISAO) as VisaoCalendario[]).map((v) => (
@@ -122,9 +123,53 @@ export function Calendario({
           <i aria-hidden className="inline-block h-2.5 w-2.5 rounded-[3px] bg-amber-50 outline outline-dourado" />
           Hoje
         </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span aria-hidden className="text-zinc-400 line-through">abc</span>
+          Concluída
+        </span>
         <span>Toque numa tarefa para ver, reagendar ou concluir.</span>
       </div>
     </section>
+  );
+}
+
+/**
+ * Ir direto a uma data (ano, mês e dia de uma vez): o ícone abre o seletor de data do aparelho e o calendário vai para
+ * a data escolhida, na visão atual. O campo fica invisível sob o botão; onde o navegador não abre o seletor por
+ * código, o foco vai para o campo e o seletor abre pelo teclado.
+ */
+function IrParaData({ valor, aoEscolher }: { valor: string; aoEscolher: (data: string) => void }) {
+  const campo = useRef<HTMLInputElement>(null);
+  return (
+    <span className="relative inline-flex">
+      <button
+        type="button"
+        aria-label="Ir para uma data"
+        title="Ir para uma data"
+        onClick={() => {
+          const c = campo.current;
+          if (!c) return;
+          try {
+            c.showPicker();
+          } catch {
+            c.focus();
+          }
+        }}
+        className={`${CLASSE_BOTAO_BARRA} w-10 justify-center px-0`}
+      >
+        <CalendarDays size={16} aria-hidden />
+      </button>
+      <input
+        ref={campo}
+        type="date"
+        tabIndex={-1}
+        aria-hidden
+        key={valor}
+        defaultValue={valor}
+        onChange={(e) => /^\d{4}-\d{2}-\d{2}$/.test(e.target.value) && aoEscolher(e.target.value)}
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-0 w-full opacity-0"
+      />
+    </span>
   );
 }
 
@@ -145,7 +190,8 @@ function rotuloTarefa(t: TarefaCalendario) {
 
 /**
  * Tarefa dentro do dia (Mês e Semana): ícone do tipo, hora e título em 13 px. O título quebra linha (até `linhas`) em
- * vez de cortar logo: a coluna do dia tem ~150 px e numa linha só caberiam ~10 letras.
+ * vez de cortar logo: a coluna do dia tem ~150 px e numa linha só caberiam ~10 letras. Entre 1024 e 1279 px a coluna
+ * tem ~95 px e a hora ocupa a primeira linha: o Mês ganha uma linha a mais (17/12/2026).
  */
 function ChipTarefa({ t, href, linhas }: { t: TarefaCalendario; href: string; linhas: 2 | 3 }) {
   const Icone = ICONE_TIPO_TAREFA[t.tipo];
@@ -159,8 +205,8 @@ function ChipTarefa({ t, href, linhas }: { t: TarefaCalendario; href: string; li
         t.concluida ? "bg-zinc-50 text-zinc-400 line-through" : "bg-superficie-2 text-texto hover:bg-[#ebe7dc]"
       } ${t.atrasada ? "shadow-[inset_3px_0_0_var(--color-erro)]" : ""}`}
     >
-      <Icone size={14} aria-hidden className={`mt-0.5 shrink-0 ${t.concluida ? "" : corDoTipo(t.tipo)}`} />
-      <span className={`min-w-0 break-words ${linhas === 2 ? "line-clamp-2" : "line-clamp-3"}`}>
+      <Icone size={14} aria-hidden className={`mt-0.5 shrink-0 ${t.concluida ? "" : COR_TIPO_TAREFA}`} />
+      <span className={`min-w-0 break-words ${linhas === 2 ? "line-clamp-3 xl:line-clamp-2" : "line-clamp-3"}`}>
         <b className="font-semibold tabular-nums">{t.hora}</b> {t.titulo}
       </span>
     </Link>
@@ -227,7 +273,7 @@ function GradeMes({
                       <Icone
                         key={t.id}
                         size={14}
-                        className={t.concluida ? "text-zinc-300" : t.atrasada ? "text-erro" : corDoTipo(t.tipo)}
+                        className={t.concluida ? "text-zinc-300" : t.atrasada ? "text-erro" : COR_TIPO_TAREFA}
                       />
                     );
                   })}

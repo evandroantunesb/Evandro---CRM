@@ -3,7 +3,7 @@
 import { Clock3, Mail, MapPin, MessageCircle, Phone, Users, type LucideIcon } from "lucide-react";
 import { ROTULO_TIPO_TAREFA, TIPOS_TAREFA, type TipoTarefa } from "@/lib/tipos";
 
-/** Ícone de cada tipo de tarefa. Dourado em todos, verde só no WhatsApp (identidade visual). */
+/** Ícone de cada tipo de tarefa, dourado em todos, WhatsApp inclusive (Evandro, 17/12/2026). */
 export const ICONE_TIPO_TAREFA: Record<TipoTarefa, LucideIcon> = {
   ligacao: Phone,
   whatsapp: MessageCircle,
@@ -13,9 +13,7 @@ export const ICONE_TIPO_TAREFA: Record<TipoTarefa, LucideIcon> = {
   outro: Clock3,
 };
 
-export function corDoTipo(tipo: TipoTarefa) {
-  return tipo === "whatsapp" ? "text-energia" : "text-dourado-texto";
-}
+export const COR_TIPO_TAREFA = "text-dourado-texto";
 
 /**
  * Escolha do tipo em botões com ícone (6 em linha; 3 por linha no celular). Com `name`, vai junto num formulário;
@@ -49,7 +47,7 @@ export function EscolhaTipoTarefa({
               ativo ? "border-carvao bg-carvao text-offwhite" : "border-linha bg-superficie text-zinc-700 hover:bg-superficie-2"
             }`}
           >
-            <Icone size={20} aria-hidden className={ativo ? "text-dourado" : corDoTipo(t)} />
+            <Icone size={20} aria-hidden className={ativo ? "text-dourado" : COR_TIPO_TAREFA} />
             {ROTULO_TIPO_TAREFA[t]}
           </button>
         );

@@ -176,8 +176,9 @@ const esquemaEdicao = z
 export type EdicaoTarefa = z.input<typeof esquemaEdicao>;
 
 /**
- * Edita uma tarefa aberta pela janela Tarefa. Cada campo salva sozinho ao sair dele, então chega só o que mudou.
- * Concluída não se edita (reabra antes). Quem pode editar é o RLS; passar a tarefa para outra pessoa, o banco só
+ * Edita uma tarefa pela janela Tarefa. Cada campo salva sozinho ao sair dele, então chega só o que mudou.
+ * Concluída aceita só título e descrição (Evandro, 17/12/2026); tipo, data, duração e responsável pedem reabrir, para o
+ * resultado continuar valendo para o tipo e o histórico não mudar de dia. Quem pode editar é o RLS; passar a tarefa para outra pessoa, o banco só
  * aceita de admin e gestor.
  */
 export async function editarTarefa(tarefaId: string, campos: EdicaoTarefa): Promise<ResultadoAcao> {
@@ -195,7 +196,9 @@ export async function editarTarefa(tarefaId: string, campos: EdicaoTarefa): Prom
     .eq("id", id.data)
     .maybeSingle();
   if (!antes) return { ok: false, mensagem: "Tarefa não encontrada." };
-  if (antes.concluida_em) return { ok: false, mensagem: "Reabra a tarefa para editar." };
+  if (antes.concluida_em && Object.keys(dados.data).some((c) => c !== "titulo" && c !== "descricao")) {
+    return { ok: false, mensagem: "Reabra a tarefa para mudar tipo, data ou responsável." };
+  }
 
   const mudancas = { ...resto, ...(data && horario ? { vence_em: prazoParaIso(`${data}T${horario}`) } : {}) };
   if (!Object.keys(mudancas).length) return { ok: true, mensagem: "Nada a salvar." };
@@ -230,8 +233,8 @@ const esquemaConclusao = z.object({
 
 /**
  * Marca como concluída ou volta para pendente. Ligação/WhatsApp e reunião/visita exigem
- * `resultado` pra concluir — o banco valida (inclusive o horário pra realizada/no_show) e
- * devolve a mensagem certa; reabrir sempre limpa o resultado, sem precisar informar nada.
+ * `resultado` pra concluir — o banco valida e devolve a mensagem certa. Pode concluir antes do
+ * horário previsto (17/12/2026); reabrir sempre limpa o resultado, sem precisar informar nada.
  */
 export async function alternarConclusao(_: ResultadoAcao, formData: FormData): Promise<ResultadoAcao> {
   await exigirPapel(...TAREFAS);
