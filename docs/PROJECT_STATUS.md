@@ -2,14 +2,15 @@
 
 ## Ponto de retomada (17/12/2026)
 
-- **Produção:** `main` em `4751295` (#495). Migrations até `20270105100000_tarefas_prazo_original` aplicadas em produção em 15/12.
-- **Ajustes de Tarefas (17/12, pedido do Evandro, PR em rascunho até aplicar a migration `20270106100000_tarefas_concluir_antes_do_horario`):**
+- **Produção:** `main` em `15164ab` (#496). Migrations até `20270106100000_tarefas_concluir_antes_do_horario` aplicadas em produção (a última em 17/12, tag `migracao-tarefas-concluir-antes-do-horario`, conferir e aplicar aprovados pelo Evandro, antes do merge).
+- **Ajustes de Tarefas (#496, mesclada em 17/12, pedido do Evandro):**
   - Calendário mostra abertas e concluídas por padrão; a concluída fica no dia, riscada, e abre para ajustar título, descrição e notas (tipo, data e responsável pedem "Reabrir", para o resultado continuar valendo para o tipo).
   - "Exibir" abre num popover por cima de tudo (antes a faixa do cabeçalho o cortava). "Concluir tarefa" fecha a janela.
   - Nota do negócio salva sozinha ao sair do campo, sem botão (vale na janela Tarefa e na ficha do negócio); fechar com texto no campo também salva.
   - Ícone do WhatsApp dourado como os outros tipos (o botão que abre a conversa continua verde).
   - Ícone de calendário ao lado do título do período abre o seletor de data do aparelho e leva direto à data.
   - **Banco:** reunião e visita deixam de recusar "realizada" e "no_show" antes do horário previsto (a trava era contornável reagendando). Os pontos de `reuniao.realizada`/`visita.realizada` continuam limitados pelo teto da regra; "no prazo" segue o prazo original.
+- **Próximo:** aguardando comando. PRs abertas: só as do Dependabot (#490 e #492), sem triagem.
 
 ## Ponto de retomada anterior (15/12/2026)
 
